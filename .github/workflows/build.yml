@@ -108,13 +108,29 @@ jobs:
             convert "$ICON" -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$RES/mipmap-$density/ic_launcher.png"
             cp "$RES/mipmap-$density/ic_launcher.png" "$RES/mipmap-$density/ic_launcher_round.png"
           done
+          # Adaptive icons reserve a 66% central safe zone for foreground artwork.
+          # Keep the complete square logo inside that zone to prevent launcher-mask cropping.
           for item in "mdpi 108" "hdpi 162" "xhdpi 216" "xxhdpi 324" "xxxhdpi 432"; do
             set -- $item
             density="$1"
             size="$2"
-            convert "$ICON" -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$RES/mipmap-$density/ic_launcher_foreground.png"
+            inner=$((size * 62 / 100))
+            convert -size "${size}x${size}" xc:none \
+              \( "$ICON" -resize "${inner}x${inner}" \) -gravity center -composite \
+              "$RES/mipmap-$density/ic_launcher_foreground.png"
           done
-          echo "Original Seyrbook logo installed as Android launcher icon."
+          mkdir -p "$RES/values" "$RES/mipmap-anydpi-v26"
+          cat > "$RES/values/ic_launcher_background.xml" <<'XML'
+          <resources><color name="ic_launcher_background">#112764</color></resources>
+          XML
+          cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<'XML'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          XML
+          cp "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+          echo "Seyrbook adaptive icon generated with 62% foreground safe-zone padding."
 
       - name: Prepare and verify signing key
         working-directory: ${{ env.PROJECT_DIR }}/android
