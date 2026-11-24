@@ -23,6 +23,12 @@ jobs:
           PROJECT_DIR="$(dirname "$PACKAGE_JSON")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
+      - name: Use updated extracted App.tsx
+        run: |
+          test -s source/src/App.tsx
+          cp source/src/App.tsx "$PROJECT_DIR/src/App.tsx"
+          echo "Using the committed extracted App.tsx source."
+
       - name: Add offline Vazirmatn Thin font and home logo
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
@@ -49,12 +55,6 @@ jobs:
           </svg>
           SVG
           sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/b9337e22-ef79-48b1-9cc1-9193c68273cc.png#/images/seyrbook-logo.svg#g' src/App.tsx
-
-      - name: Use updated extracted App.tsx
-        run: |
-          test -s source/src/App.tsx
-          cp source/src/App.tsx "$PROJECT_DIR/src/App.tsx"
-          echo "Using the committed extracted App.tsx source."
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
