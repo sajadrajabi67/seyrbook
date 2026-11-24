@@ -92,6 +92,28 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Apply Seyrbook launcher icon
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+          ICON="public/images/seyrbook-logo.png"
+          test -s "$ICON"
+          RES="android/app/src/main/res"
+          for item in "ldpi 36" "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+            set -- $item
+            density="$1"
+            size="$2"
+            mkdir -p "$RES/mipmap-$density"
+            convert "$ICON" -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$RES/mipmap-$density/ic_launcher.png"
+            cp "$RES/mipmap-$density/ic_launcher.png" "$RES/mipmap-$density/ic_launcher_round.png"
+          done
+          if [ -d "$RES/mipmap-anydpi-v26" ]; then
+            mkdir -p "$RES/drawable"
+            convert "$ICON" -resize 108x108 -gravity center -extent 108x108 "$RES/drawable/ic_launcher_foreground.png"
+          fi
+          echo "Original Seyrbook logo installed as Android launcher icon."
+
       - name: Prepare and verify signing key
         working-directory: ${{ env.PROJECT_DIR }}/android
         env:
