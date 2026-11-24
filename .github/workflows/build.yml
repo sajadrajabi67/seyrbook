@@ -1,4 +1,4 @@
-name: Build Seyrbook APK
+name: Build Seyrbook Release APK
 
 on:
   push:
@@ -65,15 +65,78 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Build debug APK
+      - name: Prepare and verify signing key
+        working-directory: ${{ env.PROJECT_DIR }}/android
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$SIGNING_KEYSTORE_BASE64" || { echo "Missing GitHub Secret: SIGNING_KEYSTORE_BASE64"; exit 1; }
+          test -n "$SIGNING_STORE_PASSWORD" || { echo "Missing GitHub Secret: SIGNING_STORE_PASSWORD"; exit 1; }
+          test -n "$SIGNING_KEY_ALIAS" || { echo "Missing GitHub Secret: SIGNING_KEY_ALIAS"; exit 1; }
+          test -n "$SIGNING_KEY_PASSWORD" || { echo "Missing GitHub Secret: SIGNING_KEY_PASSWORD"; exit 1; }
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > app/signing-keystore.p12
+          test -s app/signing-keystore.p12
+          ACTUAL_CERT="$(keytool -exportcert -rfc -alias "$SIGNING_KEY_ALIAS" -keystore app/signing-keystore.p12 -storetype PKCS12 -storepass "$SIGNING_STORE_PASSWORD" | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          EXPECTED_CERT="BB566F2C786485BDE712E0B2699168849E69C6F80E983892353D5850B4D4592B"
+          if [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
+            echo "Signing certificate does not match the Bazaar-installed Seyrbook app. APK will not be released."
+            exit 1
+          fi
+          echo "Signing certificate matches the Bazaar-installed APK."
+
+      - name: Configure release signing and version
+        working-directory: ${{ env.PROJECT_DIR }}/android
+        run: |
+          cat >> app/build.gradle <<'GRADLE'
+
+          android {
+              defaultConfig {
+                  versionCode 100010
+                  versionName "1.0.10"
+              }
+              signingConfigs {
+                  release {
+                      storeFile file("signing-keystore.p12")
+                      storeType "pkcs12"
+                      storePassword System.getenv("SIGNING_STORE_PASSWORD")
+                      keyAlias System.getenv("SIGNING_KEY_ALIAS")
+                      keyPassword System.getenv("SIGNING_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+              }
+          }
+          GRADLE
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+
+      - name: Build signed release APK
         working-directory: ${{ env.PROJECT_DIR }}/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
+          test -s app/build/outputs/apk/release/app-release.apk
 
-      - name: Upload installable APK
+      - name: Verify APK signature and package
+        working-directory: ${{ env.PROJECT_DIR }}/android
+        run: |
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -q "BB:56:6F:2C:78:64:85:BD:E7:12:E0:B2:69:91:68:84:9E:69:C6:F8:0E:98:38:92:35:3D:58:50:B4:D4:59:2B"
+
+      - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
-          name: seyrbook-debug-apk
-          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          name: seyrbook-release-apk
+          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
