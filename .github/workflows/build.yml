@@ -141,8 +141,14 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}/android
         run: |
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
-          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk
-          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -q "BB:56:6F:2C:78:64:85:BD:E7:12:E0:B2:69:91:68:84:9E:69:C6:F8:0E:98:38:92:35:3D:58:50:B4:D4:59:2B"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          CERT="$( "$APKSIGNER" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED="bb566f2c786485bde712e0b2699168849e69c6f80e983892353d5850b4d4592b"
+          test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100010' versionName='1.0.10'"
+          echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
         uses: actions/upload-artifact@v4
