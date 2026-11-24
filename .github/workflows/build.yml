@@ -108,10 +108,12 @@ jobs:
             convert "$ICON" -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$RES/mipmap-$density/ic_launcher.png"
             cp "$RES/mipmap-$density/ic_launcher.png" "$RES/mipmap-$density/ic_launcher_round.png"
           done
-          if [ -d "$RES/mipmap-anydpi-v26" ]; then
-            mkdir -p "$RES/drawable"
-            convert "$ICON" -resize 108x108 -gravity center -extent 108x108 "$RES/drawable/ic_launcher_foreground.png"
-          fi
+          for item in "mdpi 108" "hdpi 162" "xhdpi 216" "xxhdpi 324" "xxxhdpi 432"; do
+            set -- $item
+            density="$1"
+            size="$2"
+            convert "$ICON" -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$RES/mipmap-$density/ic_launcher_foreground.png"
+          done
           echo "Original Seyrbook logo installed as Android launcher icon."
 
       - name: Prepare and verify signing key
