@@ -29,32 +29,25 @@ jobs:
           cp source/src/App.tsx "$PROJECT_DIR/src/App.tsx"
           echo "Using the committed extracted App.tsx source."
 
-      - name: Add offline Vazirmatn Thin font and home logo
+      - name: Add standard Vazirmatn font and original Seyrbook logo
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          mkdir -p public/fonts
-          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-Thin.ttf" -o public/fonts/Vazirmatn-Thin.ttf
-          test -s public/fonts/Vazirmatn-Thin.ttf
+          mkdir -p public/fonts public/images
+          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-Regular.ttf" -o public/fonts/Vazirmatn-Regular.ttf
+          test -s public/fonts/Vazirmatn-Regular.ttf
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/b9337e22-ef79-48b1-9cc1-9193c68273cc.png" -o public/images/seyrbook-logo.png
+          test -s public/images/seyrbook-logo.png
           cat >> src/index.css <<'CSS'
 
           @font-face {
             font-family: 'Vazirmatn';
-            src: url('/fonts/Vazirmatn-Thin.ttf') format('truetype');
+            src: url('/fonts/Vazirmatn-Regular.ttf') format('truetype');
             font-style: normal;
             font-weight: 100 900;
             font-display: swap;
           }
           CSS
-          mkdir -p public/images
-          cat > public/images/seyrbook-logo.svg <<'SVG'
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-            <rect width="256" height="256" rx="28" fill="#0b1d50"/>
-            <path d="M22 78H177Q190 78 197 91L229 139Q238 153 227 165Q222 172 209 172H22" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="square" stroke-linejoin="round"/>
-            <path d="M175 137H208Q217 137 220 145Q223 153 214 158H190Q178 158 175 137Z" fill="#fff"/>
-            <path d="M190 148H211" stroke="#0b1d50" stroke-width="5" stroke-linecap="round"/>
-          </svg>
-          SVG
-          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/b9337e22-ef79-48b1-9cc1-9193c68273cc.png#/images/seyrbook-logo.svg#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/b9337e22-ef79-48b1-9cc1-9193c68273cc.png#/images/seyrbook-logo.png#g' src/App.tsx
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
