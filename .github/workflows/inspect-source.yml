@@ -1,0 +1,28 @@
+name: Inspect Seyrbook source ZIP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/inspect-source.yml'
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Extract source archive
+        run: |
+          mkdir -p inspected-source
+          unzip -q "سیربوک.zip" -d inspected-source
+          test -f "inspected-source/سیربوک/src/App.tsx"
+          echo "Source archive extracted successfully."
+          find inspected-source -maxdepth 4 -type f | sort
+      - name: Upload extracted source for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: seyrbook-inspected-source
+          path: inspected-source/
+          retention-days: 1
