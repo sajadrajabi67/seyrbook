@@ -2,8 +2,7 @@ name: Build Seyrbook Release APK
 # Re-run after signing secret correction
 
 on:
-  push:
-    branches: [main]
+  # APK builds are started manually only, after the user approves the final build.
   workflow_dispatch:
 
 jobs:
