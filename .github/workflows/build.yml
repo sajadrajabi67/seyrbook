@@ -108,9 +108,9 @@ jobs:
                   release {
                       storeFile file("signing-keystore.p12")
                       storeType "pkcs12"
-                      storePassword System.getenv("SIGNING_STORE_PASSWORD")
-                      keyAlias System.getenv("SIGNING_KEY_ALIAS")
-                      keyPassword System.getenv("SIGNING_KEY_PASSWORD")
+                      storePassword project.findProperty("SIGNING_STORE_PASSWORD")
+                      keyAlias project.findProperty("SIGNING_KEY_ALIAS")
+                      keyPassword project.findProperty("SIGNING_KEY_PASSWORD")
                   }
               }
               buildTypes {
@@ -129,9 +129,9 @@ jobs:
       - name: Build signed release APK
         working-directory: ${{ env.PROJECT_DIR }}/android
         env:
-          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          ORG_GRADLE_PROJECT_SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease
