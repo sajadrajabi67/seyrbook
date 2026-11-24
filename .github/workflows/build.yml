@@ -1,5 +1,5 @@
 name: Build Seyrbook Release APK
-# Re-run after signing secret correction
+# Build release APK for approved source updates
 
 on:
   push:
