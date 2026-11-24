@@ -98,7 +98,7 @@ jobs:
           set -euo pipefail
           MAIN_ACTIVITY="$(find android/app/src/main/java -name MainActivity.java -print -quit)"
           test -n "$MAIN_ACTIVITY"
-          PACKAGE="$(sed -n 's/^package \\(.*\\);/\\1/p' "$MAIN_ACTIVITY" | head -n 1)"
+          PACKAGE="$(sed -n 's/^package \\(.*\);/\1/p' "$MAIN_ACTIVITY" | head -n 1)"
           test -n "$PACKAGE"
           cat > "$MAIN_ACTIVITY" <<JAVA
           package $PACKAGE;
