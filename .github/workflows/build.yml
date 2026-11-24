@@ -1,4 +1,4 @@
-name: Build Seyrbook
+name: Build Seyrbook APK
 
 on:
   push:
@@ -6,16 +6,17 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  android-apk:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare project source
+      - name: Extract source archive
         run: |
-          test -f project.zip
-          unzip -q project.zip -d source
+          test -f "سیربوک.zip"
+          mkdir source
+          unzip -q "سیربوک.zip" -d source
           PROJECT_DIR="$(find source -name package.json -printf '%h\n' | head -n 1)"
           test -n "$PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
@@ -24,19 +25,50 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: ${{ env.PROJECT_DIR }}/package-lock.json
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install web dependencies and Capacitor
         working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          npm ci
+          npm install --save-exact @capacitor/core@7
+          npm install --save-dev --save-exact @capacitor/cli@7 @capacitor/android@7
 
       - name: Build web app
-        run: npm run build
         working-directory: ${{ env.PROJECT_DIR }}
+        run: npm run build
 
-      - name: Upload build output
+      - name: Configure Capacitor Android
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.appbuilder.aab16a2ba",
+            "appName": "سیربوک",
+            "webDir": "dist",
+            "bundledWebRuntime": false
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: seyrbook-web-build
-          path: ${{ env.PROJECT_DIR }}/dist
+          name: seyrbook-debug-apk
+          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
