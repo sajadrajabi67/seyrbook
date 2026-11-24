@@ -81,7 +81,12 @@ jobs:
           test -n "$SIGNING_KEY_PASSWORD" || { echo "Missing GitHub Secret: SIGNING_KEY_PASSWORD"; exit 1; }
           printf '%s' "$SIGNING_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > app/signing-keystore.p12
           test -s app/signing-keystore.p12
-          ACTUAL_CERT="$(keytool -exportcert -rfc -alias "$SIGNING_KEY_ALIAS" -keystore app/signing-keystore.p12 -storetype PKCS12 -storepass "$SIGNING_STORE_PASSWORD" | openssl x509 -noout -fingerprint -sha256 | sed 's/.*=//' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          echo "Checking whether the PKCS12 keystore can be opened..."
+          keytool -list -keystore app/signing-keystore.p12 -storetype PKCS12 -storepass "$SIGNING_STORE_PASSWORD"
+          echo "Checking the configured key alias..."
+          keytool -list -keystore app/signing-keystore.p12 -storetype PKCS12 -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS"
+          keytool -exportcert -rfc -alias "$SIGNING_KEY_ALIAS" -keystore app/signing-keystore.p12 -storetype PKCS12 -storepass "$SIGNING_STORE_PASSWORD" -file /tmp/seyrbook-signing-cert.pem
+          ACTUAL_CERT="$(openssl x509 -in /tmp/seyrbook-signing-cert.pem -noout -fingerprint -sha256 | sed 's/.*=//' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           EXPECTED_CERT="BB566F2C786485BDE712E0B2699168849E69C6F80E983892353D5850B4D4592B"
           if [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
             echo "Signing certificate does not match the Bazaar-installed Seyrbook app. APK will not be released."
@@ -123,6 +128,10 @@ jobs:
 
       - name: Build signed release APK
         working-directory: ${{ env.PROJECT_DIR }}/android
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease
