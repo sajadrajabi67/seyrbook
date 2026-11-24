@@ -46,6 +46,24 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: npm ci
 
+      - name: Install local Vazir Thin font
+        run: |
+          mkdir -p "$PROJECT_DIR/src/assets"
+          cp "$GITHUB_WORKSPACE/assets/Vazir-Thin.woff2" "$PROJECT_DIR/src/assets/Vazir-Thin.woff2"
+          cat >> "$PROJECT_DIR/src/index.css" <<'EOF'
+          @font-face {
+            font-family: 'Vazir Thin';
+            src: url('./assets/Vazir-Thin.woff2') format('woff2');
+            font-weight: 100;
+            font-style: normal;
+            font-display: swap;
+          }
+          :root, body, button, input, textarea, select {
+            font-family: 'Vazir Thin', sans-serif !important;
+            font-weight: 100;
+          }
+          EOF
+
       - name: Build web preview
         working-directory: ${{ env.PROJECT_DIR }}
         run: npm run build -- --base=/seyrbook/
