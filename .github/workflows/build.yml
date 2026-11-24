@@ -16,7 +16,7 @@ jobs:
       - name: Extract source archive
         run: |
           test -f "سیربوک.zip"
-          mkdir source
+          mkdir -p source
           unzip -q "سیربوک.zip" -d source
           PACKAGE_JSON="$(find source -name package.json -print -quit)"
           test -n "$PACKAGE_JSON"
