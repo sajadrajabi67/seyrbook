@@ -23,6 +23,12 @@ jobs:
           PROJECT_DIR="$(dirname "$PACKAGE_JSON")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
+      - name: Use updated extracted App.tsx
+        run: |
+          test -s source/src/App.tsx
+          cp source/src/App.tsx "$PROJECT_DIR/src/App.tsx"
+          echo "Using the committed extracted App.tsx source."
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
