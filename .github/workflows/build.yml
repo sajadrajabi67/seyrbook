@@ -17,7 +17,7 @@ jobs:
           test -f "سیربوک.zip"
           mkdir source
           unzip -q "سیربوک.zip" -d source
-          PROJECT_DIR="$(find source -name package.json -printf '%h\n' | head -n 1)"
+          PROJECT_DIR="$(find source -name package.json -printf '%h\\n' | head -n 1)"
           test -n "$PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
@@ -32,8 +32,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Install web dependencies and Capacitor
         working-directory: ${{ env.PROJECT_DIR }}
