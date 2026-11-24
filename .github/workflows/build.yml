@@ -17,8 +17,9 @@ jobs:
           test -f "سیربوک.zip"
           mkdir source
           unzip -q "سیربوک.zip" -d source
-          PROJECT_DIR="$(find source -name package.json -printf '%h\\n' | head -n 1)"
-          test -n "$PROJECT_DIR"
+          PACKAGE_JSON="$(find source -name package.json -print -quit)"
+          test -n "$PACKAGE_JSON"
+          PROJECT_DIR="$(dirname "$PACKAGE_JSON")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Set up Node.js
