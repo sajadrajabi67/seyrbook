@@ -92,6 +92,63 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Fix Android status bar and safe content insets
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          set -euo pipefail
+          MAIN_ACTIVITY="$(find android/app/src/main/java -name MainActivity.java -print -quit)"
+          test -n "$MAIN_ACTIVITY"
+          PACKAGE="$(sed -n 's/^package \\(.*\\);/\\1/p' "$MAIN_ACTIVITY" | head -n 1)"
+          test -n "$PACKAGE"
+          cat > "$MAIN_ACTIVITY" <<JAVA
+          package $PACKAGE;
+
+          import android.graphics.Color;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.view.WindowInsets;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  // Keep the status bar white and use dark system icons/text.
+                  getWindow().setStatusBarColor(Color.WHITE);
+                  getWindow().getDecorView().setBackgroundColor(Color.WHITE);
+                  getWindow().getDecorView().setSystemUiVisibility(
+                      View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                          | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                          | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                  );
+
+                  // Reserve the actual status-bar height above the WebView.
+                  // This prevents every screen, including scrollable screens,
+                  // from drawing underneath the clock and system indicators.
+                  final View content = findViewById(android.R.id.content);
+                  content.setOnApplyWindowInsetsListener((view, insets) -> {
+                      int topInset;
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                          topInset = insets.getInsets(WindowInsets.Type.statusBars()).top;
+                      } else {
+                          topInset = insets.getSystemWindowInsetTop();
+                      }
+                      view.setPadding(
+                          view.getPaddingLeft(),
+                          topInset,
+                          view.getPaddingRight(),
+                          view.getPaddingBottom()
+                      );
+                      return insets;
+                  });
+                  content.requestApplyInsets();
+              }
+          }
+          JAVA
+          echo "White status bar, dark system icons, and top safe inset configured."
+
       - name: Apply Seyrbook launcher icon
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
