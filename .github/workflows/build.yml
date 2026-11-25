@@ -102,25 +102,18 @@ jobs:
           # Sherpa-ONNX Android bindings are published through JitPack.
           python - <<'PY'
           from pathlib import Path
-          root = Path("android")
-          candidates = list(root.rglob("settings.gradle")) + list(root.rglob("settings.gradle.kts"))
-          print("Gradle settings files:", [str(p) for p in candidates])
-          for path in candidates:
+          for name in ("android/build.gradle", "android/settings.gradle", "android/capacitor.settings.gradle"):
+              path = Path(name)
+              if not path.exists():
+                  continue
               text = path.read_text()
-              if "jitpack.io" not in text:
-                  if "mavenCentral()" in text:
-                      text = text.replace(
-                          "mavenCentral()",
-                          'mavenCentral()\n            maven { url "https://jitpack.io" }'
-                      )
-                  elif "dependencyResolutionManagement" in text:
-                      text = text.replace(
-                          "repositories {",
-                          'repositories {\n            maven { url "https://jitpack.io" }',
-                          1
-                      )
+              if "jitpack.io" not in text and "mavenCentral()" in text:
+                  text = text.replace(
+                      "mavenCentral()",
+                      'mavenCentral()\\n        maven { url "https://jitpack.io" }'
+                  )
                   path.write_text(text)
-              print("JitPack configured in", path, "=", "jitpack.io" in path.read_text())
+              print("Gradle repositories in", path, "=>", [line.strip() for line in path.read_text().splitlines() if "maven" in line.lower() or "google()" in line])
           PY
           cat >> android/app/build.gradle <<'GRADLE'
 
