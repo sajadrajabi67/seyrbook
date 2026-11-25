@@ -135,6 +135,7 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
   ]);
   const transcriptRef = useRef('');
   const partialRef = useRef('');
+  const listeningRef = useRef(false);
   useEffect(() => {
     let active = true;
     const subscriptions: Array<{ remove: () => Promise<void> }> = [];
@@ -147,23 +148,24 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
         }),
         VoskSpeech.addListener('partialResult', (event) => {
           if (!active) return;
+          if (!listeningRef.current) return;
           const value = String(event?.text || '').trim();
           partialRef.current = value;
           setPartial(value);
         }),
         VoskSpeech.addListener('result', (event) => {
           if (!active) return;
+          if (!listeningRef.current) return;
           const value = String(event?.text || '').trim();
           if (!value) return;
-          if (!transcriptRef.current.endsWith(value)) {
-            transcriptRef.current = [transcriptRef.current, value].filter(Boolean).join(' ');
-          }
+          transcriptRef.current = [transcriptRef.current, value].filter(Boolean).join(' ');
           partialRef.current = '';
           setTranscript(transcriptRef.current);
           setPartial('');
         }),
         VoskSpeech.addListener('speechError', (event) => {
           if (!active) return;
+          listeningRef.current = false;
           setStatus('error');
           setErrorText(String(event?.message || 'خطا در تشخیص گفتار.'));
         })
@@ -179,11 +181,13 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
     });
     return () => {
       active = false;
+      listeningRef.current = false;
       subscriptions.forEach((item) => { void item.remove(); });
       void VoskSpeech.stop().catch(() => undefined);
     };
   }, []);
   const finishSpeech = async () => {
+    listeningRef.current = false;
     try {
       await VoskSpeech.stop();
     } catch { /* The final transcript is still shown if the native service has already stopped. */ }
@@ -205,6 +209,7 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
     setProgress(0);
     try {
       await VoskSpeech.prepare();
+      listeningRef.current = true;
       await VoskSpeech.start();
       setStatus('listening');
       setProgressPhase('');
@@ -213,6 +218,7 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
       transcriptRef.current = '';
       partialRef.current = '';
     } catch (error) {
+      listeningRef.current = false;
       setStatus('error');
       setErrorText(error instanceof Error ? error.message : 'راه‌اندازی موتور تشخیص گفتار ناموفق بود.');
     }
