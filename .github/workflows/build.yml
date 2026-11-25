@@ -25,11 +25,16 @@ jobs:
           PROJECT_DIR="$(dirname "$PACKAGE_JSON")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Use updated extracted App.tsx
+      - name: Use updated extracted App.tsx and welcome audio
         run: |
+          set -euo pipefail
           test -s source/src/App.tsx
           cp source/src/App.tsx "$PROJECT_DIR/src/App.tsx"
-          echo "Using the committed extracted App.tsx source."
+          test -s assets/welcome.mp3
+          mkdir -p "$PROJECT_DIR/public/audio"
+          cp assets/welcome.mp3 "$PROJECT_DIR/public/audio/welcome.mp3"
+          test -s "$PROJECT_DIR/public/audio/welcome.mp3"
+          echo "Using the committed App.tsx and the supplied Persian welcome audio."
 
       - name: Add standard Vazirmatn font and original Seyrbook logo
         working-directory: ${{ env.PROJECT_DIR }}
@@ -581,6 +586,8 @@ jobs:
                   registerPlugin(NativeDownloadsPlugin.class);
                   registerPlugin(VoskSpeechPlugin.class);
                   super.onCreate(savedInstanceState);
+                  // Allow the app-owned welcome message to play automatically on each page entry.
+                  getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
 
                   // Keep both Android system bars visible with dark icons.
                   getWindow().setStatusBarColor(Color.WHITE);
