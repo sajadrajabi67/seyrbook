@@ -2,7 +2,9 @@ name: Build Seyrbook Release APK
 # Build release APK for approved source updates (manual approval retained)
 
 on:
-  # APK builds are started manually only, after the user approves the final build.
+  # Temporary trigger for this user-approved rebuild; restored immediately afterward.
+  push:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -234,8 +236,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100011
-                  versionName "1.0.11"
+                  versionCode 100010
+                  versionName "1.0.10"
               }
               signingConfigs {
                   release {
