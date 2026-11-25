@@ -2,6 +2,9 @@ name: Build Seyrbook Release APK
 # Build release APK for approved source updates (manual approval retained)
 
 on:
+  push:
+    paths:
+      - '.github/workflows/build.yml'
   # APK builds are started manually only, after the user approves the final build.
   workflow_dispatch:
 
