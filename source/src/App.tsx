@@ -3,7 +3,7 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { registerPlugin } from '@capacitor/core';
 import { jsPDF } from 'jspdf';
 import * as XLSX from 'xlsx';
-import { AlertTriangle, Archive, ArrowRight, BarChart3, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Clock3, Download, EllipsisVertical, FileChartColumn, FileImage, FileSpreadsheet, FileText, Hash, Home, Printer, Info, Pencil, Plus, RotateCcw, Save, Search, Settings2, Share2, ShieldCheck, Trash2, Sparkles, TimerReset, TrainFront, Upload, UserRound, Utensils, X } from 'lucide-react';
+import { AlertTriangle, Archive, ArrowRight, BarChart3, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Clock3, Download, EllipsisVertical, FileChartColumn, FileImage, FileSpreadsheet, FileText, Hash, Home, Printer, Info, Mic, Pencil, Plus, RotateCcw, Save, Search, Settings2, Share2, ShieldCheck, Trash2, Sparkles, TimerReset, TrainFront, Upload, UserRound, Utensils, X } from 'lucide-react';
 import { jalaliDayNumber, jalaliMonthLength, jalaliMonthStartOffset, parseJalaliDate, todayJalali, toEnglishDigits } from './dateUtils';
 import FoodPlan from './FoodPlan';
 import BrakePercentage from './BrakePercentage';
