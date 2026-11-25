@@ -187,7 +187,6 @@ jobs:
           printf 'package %s;\n' "$PACKAGE" > "$PACKAGE_DIR/VoskSpeechPlugin.java"
           cat >> "$PACKAGE_DIR/VoskSpeechPlugin.java" <<'JAVA'
           import android.Manifest;
-          import android.content.Context;
           import com.getcapacitor.JSObject;
           import com.getcapacitor.PermissionState;
           import com.getcapacitor.Plugin;
@@ -290,7 +289,7 @@ jobs:
                       connection.disconnect();
                       throw new IOException("دریافت مدل فارسی از منبع رسمی ناموفق بود (HTTP " + code + ").");
                   }
-                  long total = connection.getContentLengthLong();
+                  long total = connection.getContentLength();
                   try (InputStream input = new BufferedInputStream(connection.getInputStream());
                        FileOutputStream output = new FileOutputStream(zipFile)) {
                       byte[] buffer = new byte[65536];
@@ -364,10 +363,14 @@ jobs:
               }
 
               private void emitProgress(String phase, int percent) {
-                  JSObject event = new JSObject();
-                  event.put("phase", phase);
-                  event.put("progress", percent);
-                  notifyListeners("modelProgress", event);
+                  Runnable publish = () -> {
+                      JSObject event = new JSObject();
+                      event.put("phase", phase);
+                      event.put("progress", percent);
+                      notifyListeners("modelProgress", event);
+                  };
+                  if (getActivity() != null) getActivity().runOnUiThread(publish);
+                  else publish.run();
               }
 
               private void deleteRecursively(File file) {
