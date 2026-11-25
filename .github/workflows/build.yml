@@ -2,10 +2,9 @@ name: Build Seyrbook Release APK
 # Build release APK for approved source updates (manual approval retained)
 
 on:
-  # Build only the explicitly approved feature branch; main remains untouched.
+  # Temporary build trigger for the isolated Sherpa prototype branch only.
   push:
     branches:
-      - feature/vosk-persian-live
       - feature/sherpa-offline-prototype
   workflow_dispatch:
 
