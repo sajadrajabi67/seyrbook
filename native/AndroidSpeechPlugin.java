@@ -222,6 +222,7 @@ public class AndroidSpeechPlugin extends Plugin {
                 if (reader != null && reader != Thread.currentThread()) reader.join(2500);
                 synchronized (audioLock) {
                     pcm = audioBytes.toByteArray();
+                    audioBytes.reset();
                     audioRecord = null;
                     audioThread = null;
                 }
