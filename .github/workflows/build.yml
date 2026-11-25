@@ -509,7 +509,7 @@ jobs:
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(NativeDownloadsPlugin.class);
-          registerPlugin(VoskSpeechPlugin.class);
+                  registerPlugin(VoskSpeechPlugin.class);
                   super.onCreate(savedInstanceState);
 
                   // Keep both Android system bars visible with dark icons.
@@ -642,8 +642,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100010
-                  versionName "1.0.10"
+                  versionCode 100011
+                  versionName "1.0.11"
               }
               signingConfigs {
                   release {
