@@ -189,11 +189,20 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
     };
   }, []);
   const finishSpeech = async () => {
+    if (stoppingRef.current) return;
     stoppingRef.current = true;
+    setStatus('preparing');
+    let stopResult: { stopped: boolean; text?: string } | undefined;
     try {
-      await VoskSpeech.stop();
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    } catch { /* The final transcript is still shown if the native service has already stopped. */ }
+      stopResult = await VoskSpeech.stop();
+    } catch { /* Keep all text already received if native finalization reports an error. */ }
+    const nativeFinalText = String(stopResult?.text || '').trim();
+    if (nativeFinalText) {
+      transcriptRef.current = nativeFinalText;
+      partialRef.current = '';
+      setTranscript(nativeFinalText);
+      setPartial('');
+    }
     listeningRef.current = false;
     stoppingRef.current = false;
     const finalText = [transcriptRef.current, partialRef.current].filter(Boolean).join(' ').trim();
