@@ -25,6 +25,8 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @CapacitorPlugin(name = "AndroidSpeech", permissions = {
     @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
@@ -38,6 +40,7 @@ public class AndroidSpeechPlugin extends Plugin {
         "https://huggingface.co/Reza2kn/Shenava-Rizeh-Pizeh-v1.0-sherpa-onnx/resolve/main/tokens.txt?download=true";
 
     private final Object audioLock = new Object();
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ByteArrayOutputStream audioBytes = new ByteArrayOutputStream();
     private volatile boolean recording = false;
     private AudioRecord audioRecord;
@@ -63,7 +66,7 @@ public class AndroidSpeechPlugin extends Plugin {
     }
 
     private void startAfterPermission(PluginCall call) {
-        getBridge().executeOnThreadPool(() -> {
+        worker.execute(() -> {
             try {
                 synchronized (audioLock) {
                     if (recording) {
@@ -206,7 +209,7 @@ public class AndroidSpeechPlugin extends Plugin {
 
     @PluginMethod
     public void stop(PluginCall call) {
-        getBridge().executeOnThreadPool(() -> {
+        worker.execute(() -> {
             try {
                 byte[] pcm;
                 AudioRecord recorder;
@@ -277,6 +280,7 @@ public class AndroidSpeechPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         stopRecorderQuietly();
+        worker.shutdownNow();
         if (recognizer != null) {
             try { recognizer.release(); } catch (Exception ignored) { }
             recognizer = null;
