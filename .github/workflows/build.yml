@@ -2,7 +2,9 @@ name: Build Seyrbook Release APK
 # Build release APK for approved source updates (manual approval retained)
 
 on:
-  # APK builds are started manually only, after the user approves the final build.
+  # Temporary trigger for this approved build; restored to manual-only immediately after it starts.
+  push:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -70,7 +72,7 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           npm ci
-          npm install --save-exact @capacitor/core@7
+          npm install --save-exact @capacitor/core@7 @capacitor/app@7
           npm install --save-dev --save-exact @capacitor/cli@7 @capacitor/android@7
 
       - name: Build web app
@@ -107,6 +109,7 @@ jobs:
           import android.os.Bundle;
           import android.view.View;
           import android.view.WindowInsets;
+          import android.view.WindowInsetsController;
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {
@@ -114,31 +117,41 @@ jobs:
               public void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
 
-                  // Keep the status bar white and use dark system icons/text.
+                  // Keep both Android system bars visible with dark icons.
                   getWindow().setStatusBarColor(Color.WHITE);
+                  getWindow().setNavigationBarColor(Color.WHITE);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                      getWindow().setNavigationBarContrastEnforced(false);
+                  }
                   getWindow().getDecorView().setBackgroundColor(Color.WHITE);
                   getWindow().getDecorView().setSystemUiVisibility(
                       View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                           | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                           | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                          | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
                   );
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                      WindowInsetsController controller = getWindow().getInsetsController();
+                      if (controller != null) controller.show(WindowInsets.Type.navigationBars());
+                  }
 
-                  // Reserve the actual status-bar height above the WebView.
-                  // This prevents every screen, including scrollable screens,
-                  // from drawing underneath the clock and system indicators.
+                  // Keep WebView content clear of the status and navigation bars.
                   final View content = findViewById(android.R.id.content);
                   content.setOnApplyWindowInsetsListener((view, insets) -> {
                       int topInset;
+                      int bottomInset;
                       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                           topInset = insets.getInsets(WindowInsets.Type.statusBars()).top;
+                          bottomInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
                       } else {
                           topInset = insets.getSystemWindowInsetTop();
+                          bottomInset = insets.getSystemWindowInsetBottom();
                       }
                       view.setPadding(
                           view.getPaddingLeft(),
                           topInset,
                           view.getPaddingRight(),
-                          view.getPaddingBottom()
+                          bottomInset
                       );
                       return insets;
                   });
@@ -223,8 +236,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100010
-                  versionName "1.0.10"
+                  versionCode 100011
+                  versionName "1.0.11"
               }
               signingConfigs {
                   release {
