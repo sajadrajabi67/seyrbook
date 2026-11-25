@@ -136,6 +136,7 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
   const transcriptRef = useRef('');
   const partialRef = useRef('');
   const listeningRef = useRef(false);
+  const stoppingRef = useRef(false);
   useEffect(() => {
     let active = true;
     const subscriptions: Array<{ remove: () => Promise<void> }> = [];
@@ -155,7 +156,7 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
         }),
         VoskSpeech.addListener('result', (event) => {
           if (!active) return;
-          if (!listeningRef.current) return;
+          if (!listeningRef.current && !stoppingRef.current) return;
           const value = String(event?.text || '').trim();
           if (!value) return;
           transcriptRef.current = [transcriptRef.current, value].filter(Boolean).join(' ');
@@ -187,10 +188,13 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
     };
   }, []);
   const finishSpeech = async () => {
-    listeningRef.current = false;
+    stoppingRef.current = true;
     try {
       await VoskSpeech.stop();
+      await new Promise((resolve) => setTimeout(resolve, 200));
     } catch { /* The final transcript is still shown if the native service has already stopped. */ }
+    listeningRef.current = false;
+    stoppingRef.current = false;
     const finalText = [transcriptRef.current, partialRef.current].filter(Boolean).join(' ').trim();
     setStatus('idle');
     setPartial('');
@@ -214,11 +218,13 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
       setTranscript('');
       transcriptRef.current = '';
       partialRef.current = '';
+      stoppingRef.current = false;
       listeningRef.current = true;
       await VoskSpeech.start();
       setStatus('listening');
     } catch (error) {
       listeningRef.current = false;
+      stoppingRef.current = false;
       setStatus('error');
       setErrorText(error instanceof Error ? error.message : 'راه‌اندازی موتور تشخیص گفتار ناموفق بود.');
     }
