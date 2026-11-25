@@ -124,7 +124,7 @@ function Header({ title, back, compact = false }: { title: string; back: () => v
 function DieselRobot({ size = 'normal' }: { size?: 'small' | 'medium' | 'normal' }) { const small = size === 'small'; const medium = size === 'medium'; return <svg aria-hidden="true" viewBox="0 0 120 112" className={small ? 'h-12 w-12' : medium ? 'h-28 w-28' : 'h-36 w-36'} fill="none"><path d="M34 14V7h52v7" stroke="#F8FAFC" strokeWidth="4" strokeLinecap="round"/><circle cx="60" cy="7" r="4" fill="#FBBF24"/><path d="M18 43 27 24q3-7 12-7h42q9 0 12 7l9 19v43q0 8-8 8H26q-8 0-8-8V43Z" fill="#E8F1FF" stroke="#A9C8F5" strokeWidth="3"/><path d="M27 37q1-9 10-9h46q9 0 10 9v24H27V37Z" fill="#17356F"/><rect x="33" y="35" width="21" height="17" rx="6" fill="#8DD8FF"/><rect x="66" y="35" width="21" height="17" rx="6" fill="#8DD8FF"/><path d="M39 43h9M72 43h9" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round"/><path d="M47 68q13 12 26 0" stroke="#17356F" strokeWidth="4" strokeLinecap="round"/><path d="M12 49h6M102 49h6" stroke="#FBBF24" strokeWidth="5" strokeLinecap="round"/><path d="M28 77h64" stroke="#17356F" strokeWidth="4" strokeLinecap="round"/><circle cx="36" cy="94" r="8" fill="#17356F" stroke="#A9C8F5" strokeWidth="3"/><circle cx="84" cy="94" r="8" fill="#17356F" stroke="#A9C8F5" strokeWidth="3"/><path d="M44 84h32" stroke="#FBBF24" strokeWidth="4" strokeLinecap="round"/></svg>; }
 // Experimental offline Persian speech input; kept isolated until validation passes.
 function VoiceAssistantPage({ back }: { back: () => void }) {
-  const [status, setStatus] = useState<'idle' | 'preparing' | 'listening' | 'error'>('idle');
+  const [status, setStatus] = useState<'idle' | 'preparing' | 'finishing' | 'listening' | 'error'>('idle');
   const [progress, setProgress] = useState(0);
   const [progressPhase, setProgressPhase] = useState<'download' | 'extract' | ''>('');
   const [partial, setPartial] = useState('');
@@ -191,7 +191,7 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
   const finishSpeech = async () => {
     if (stoppingRef.current) return;
     stoppingRef.current = true;
-    setStatus('preparing');
+    setStatus('finishing');
     let stopResult: { stopped: boolean; text?: string } | undefined;
     try {
       stopResult = await VoskSpeech.stop();
@@ -217,7 +217,7 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
   };
   const startSpeech = async () => {
     if (status === 'listening') { await finishSpeech(); return; }
-    if (status === 'preparing') return;
+    if (status === 'preparing' || status === 'finishing') return;
     setStatus('preparing');
     setErrorText('');
     setProgress(0);
@@ -267,7 +267,7 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
     </div>
     <div className="rounded-[26px] border border-blue-100 bg-white p-4 shadow-sm">
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-sm font-black text-slate-800">{status === 'preparing' ? 'در حال آماده‌سازی موتور فارسی…' : status === 'listening' ? 'دیزل‌یار در حال شنیدن است' : status === 'error' ? 'میکروفون آماده نشد' : 'برای صحبت آماده‌ام'}</span>
+        <span className="text-sm font-black text-slate-800">{status === 'preparing' ? 'در حال آماده‌سازی موتور فارسی…' : status === 'finishing' ? 'در حال تکمیل جمله…' : status === 'listening' ? 'دیزل‌یار در حال شنیدن است' : status === 'error' ? 'میکروفون آماده نشد' : 'برای صحبت آماده‌ام'}</span>
         <span className="text-xs text-slate-400">میکروفون</span>
       </div>
       {status === 'preparing' && <div className="mb-3">
@@ -275,7 +275,7 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
         <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-700 transition-all" style={{ width: progress + '%' }} /></div>
       </div>}
       <div className="flex flex-col items-center gap-3">
-        <button type="button" data-testid="voice-microphone" onClick={() => { void startSpeech(); }} disabled={status === 'preparing'} className={`grid h-20 w-20 place-items-center rounded-full text-white shadow-lg transition active:scale-95 disabled:opacity-60 ${status === 'listening' ? 'bg-rose-600 shadow-rose-200' : 'bg-[#112764] shadow-blue-200'}`} aria-label={status === 'listening' ? 'توقف شنیدن' : 'شروع تشخیص گفتار'}>
+        <button type="button" data-testid="voice-microphone" onClick={() => { void startSpeech(); }} disabled={status === 'preparing' || status === 'finishing'} className={`grid h-20 w-20 place-items-center rounded-full text-white shadow-lg transition active:scale-95 disabled:opacity-60 ${status === 'listening' ? 'bg-rose-600 shadow-rose-200' : 'bg-[#112764] shadow-blue-200'}`} aria-label={status === 'listening' ? 'توقف شنیدن' : 'شروع تشخیص گفتار'}>
           <span className={status === 'listening' ? 'animate-pulse' : ''}><Mic className="h-8 w-8" /></span>
         </button>
         <p className="text-center text-sm font-bold text-slate-600">{status === 'preparing' ? 'لطفاً تا آماده‌شدن موتور صبر کن' : status === 'listening' ? 'برای پایان صحبت، میکروفون را دوباره لمس کن' : status === 'error' ? 'برای تلاش دوباره، دکمه میکروفون را لمس کن' : 'برای شروع، میکروفون را لمس کن'}</p>
