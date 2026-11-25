@@ -184,6 +184,314 @@ jobs:
               }
           }
           JAVA
+          printf 'package %s;\n' "$PACKAGE" > "$PACKAGE_DIR/VoskSpeechPlugin.java"
+          cat >> "$PACKAGE_DIR/VoskSpeechPlugin.java" <<'JAVA'
+          import android.Manifest;
+          import android.content.Context;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.PermissionState;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.getcapacitor.annotation.Permission;
+          import com.getcapacitor.annotation.PermissionCallback;
+          import org.json.JSONObject;
+          import org.vosk.Model;
+          import org.vosk.Recognizer;
+          import org.vosk.android.RecognitionListener;
+          import org.vosk.android.SpeechService;
+          import java.io.BufferedInputStream;
+          import java.io.BufferedOutputStream;
+          import java.io.File;
+          import java.io.FileInputStream;
+          import java.io.FileOutputStream;
+          import java.io.IOException;
+          import java.io.InputStream;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import java.util.concurrent.ExecutorService;
+          import java.util.concurrent.Executors;
+          import java.util.concurrent.atomic.AtomicBoolean;
+          import java.util.zip.ZipEntry;
+          import java.util.zip.ZipInputStream;
+
+          @CapacitorPlugin(
+              name = "VoskSpeech",
+              permissions = {
+                  @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
+              }
+          )
+          public class VoskSpeechPlugin extends Plugin implements RecognitionListener {
+              private static final String MODEL_NAME = "vosk-model-small-fa-0.42";
+              private static final String MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip";
+              private final ExecutorService worker = Executors.newSingleThreadExecutor();
+              private final AtomicBoolean preparing = new AtomicBoolean(false);
+              private volatile Model model;
+              private SpeechService speechService;
+              private Recognizer recognizer;
+
+              @PluginMethod
+              public void prepare(PluginCall call) {
+                  if (model != null) {
+                      JSObject result = new JSObject();
+                      result.put("ready", true);
+                      result.put("downloaded", false);
+                      call.resolve(result);
+                      return;
+                  }
+                  if (!preparing.compareAndSet(false, true)) {
+                      call.reject("موتور تشخیص گفتار در حال آماده‌سازی است.");
+                      return;
+                  }
+                  worker.execute(() -> {
+                      boolean downloaded = false;
+                      try {
+                          File modelDir = new File(getContext().getFilesDir(), MODEL_NAME);
+                          if (!isValidModel(modelDir)) {
+                              downloadAndExtract(modelDir);
+                              downloaded = true;
+                          }
+                          Model loaded = new Model(modelDir.getAbsolutePath());
+                          model = loaded;
+                          final boolean wasDownloaded = downloaded;
+                          getActivity().runOnUiThread(() -> {
+                              preparing.set(false);
+                              JSObject progress = new JSObject();
+                              progress.put("phase", "ready");
+                              progress.put("progress", 100);
+                              notifyListeners("modelProgress", progress);
+                              JSObject result = new JSObject();
+                              result.put("ready", true);
+                              result.put("downloaded", wasDownloaded);
+                              call.resolve(result);
+                          });
+                      } catch (Exception error) {
+                          preparing.set(false);
+                          getActivity().runOnUiThread(() -> call.reject("آماده‌سازی موتور فارسی انجام نشد: " + error.getMessage(), error));
+                      }
+                  });
+              }
+
+              private boolean isValidModel(File dir) {
+                  return new File(dir, "am/final.mdl").isFile()
+                      && new File(dir, "conf/model.conf").isFile();
+              }
+
+              private void downloadAndExtract(File modelDir) throws Exception {
+                  File zipFile = new File(getContext().getCacheDir(), "vosk-fa-model.zip");
+                  HttpURLConnection connection = (HttpURLConnection) new URL(MODEL_URL).openConnection();
+                  connection.setConnectTimeout(20000);
+                  connection.setReadTimeout(45000);
+                  connection.setInstanceFollowRedirects(true);
+                  connection.connect();
+                  int code = connection.getResponseCode();
+                  if (code < 200 || code >= 300) {
+                      connection.disconnect();
+                      throw new IOException("دریافت مدل فارسی از منبع رسمی ناموفق بود (HTTP " + code + ").");
+                  }
+                  long total = connection.getContentLengthLong();
+                  try (InputStream input = new BufferedInputStream(connection.getInputStream());
+                       FileOutputStream output = new FileOutputStream(zipFile)) {
+                      byte[] buffer = new byte[65536];
+                      long copied = 0;
+                      int count;
+                      int lastProgress = -1;
+                      while ((count = input.read(buffer)) != -1) {
+                          output.write(buffer, 0, count);
+                          copied += count;
+                          if (total > 0) {
+                              int percent = (int) Math.min(99, copied * 100 / total);
+                              if (percent != lastProgress && percent % 2 == 0) {
+                                  lastProgress = percent;
+                                  emitProgress("download", percent);
+                              }
+                          }
+                      }
+                      output.flush();
+                  } finally {
+                      connection.disconnect();
+                  }
+
+                  File staging = new File(getContext().getFilesDir(), MODEL_NAME + ".installing");
+                  deleteRecursively(staging);
+                  if (!staging.mkdirs() && !staging.isDirectory()) throw new IOException("ساخت پوشه مدل ممکن نشد.");
+                  emitProgress("extract", 0);
+                  String stagingPath = staging.getCanonicalPath() + File.separator;
+                  try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(new FileInputStream(zipFile)))) {
+                      ZipEntry entry;
+                      byte[] buffer = new byte[32768];
+                      while ((entry = zip.getNextEntry()) != null) {
+                          String entryName = entry.getName();
+                          int slash = entryName.indexOf('/');
+                          if (slash < 0 || slash == entryName.length() - 1) {
+                              zip.closeEntry();
+                              continue;
+                          }
+                          String relative = entryName.substring(slash + 1);
+                          if (relative.isEmpty()) {
+                              zip.closeEntry();
+                              continue;
+                          }
+                          File target = new File(staging, relative);
+                          if (!target.getCanonicalPath().startsWith(stagingPath)) {
+                              throw new IOException("مسیر نامعتبر در فایل مدل شناسایی شد.");
+                          }
+                          if (entry.isDirectory()) {
+                              if (!target.mkdirs() && !target.isDirectory()) throw new IOException("ساخت پوشه مدل ممکن نشد.");
+                          } else {
+                              File parent = target.getParentFile();
+                              if (parent != null && !parent.mkdirs() && !parent.isDirectory()) throw new IOException("ساخت پوشه مدل ممکن نشد.");
+                              try (BufferedOutputStream output = new BufferedOutputStream(new FileOutputStream(target))) {
+                                  int count;
+                                  while ((count = zip.read(buffer)) != -1) output.write(buffer, 0, count);
+                              }
+                          }
+                          zip.closeEntry();
+                      }
+                  }
+                  if (!isValidModel(staging)) {
+                      deleteRecursively(staging);
+                      throw new IOException("فایل مدل فارسی ناقص یا نامعتبر است.");
+                  }
+                  deleteRecursively(modelDir);
+                  if (!staging.renameTo(modelDir)) {
+                      deleteRecursively(staging);
+                      throw new IOException("نصب مدل فارسی در حافظه گوشی ناموفق بود.");
+                  }
+                  zipFile.delete();
+                  emitProgress("extract", 100);
+              }
+
+              private void emitProgress(String phase, int percent) {
+                  JSObject event = new JSObject();
+                  event.put("phase", phase);
+                  event.put("progress", percent);
+                  notifyListeners("modelProgress", event);
+              }
+
+              private void deleteRecursively(File file) {
+                  if (file == null || !file.exists()) return;
+                  if (file.isDirectory()) {
+                      File[] children = file.listFiles();
+                      if (children != null) for (File child : children) deleteRecursively(child);
+                  }
+                  file.delete();
+              }
+
+              @PluginMethod
+              public void start(PluginCall call) {
+                  if (model == null) {
+                      call.reject("ابتدا باید موتور گفتار فارسی آماده شود.");
+                      return;
+                  }
+                  if (getPermissionState("microphone") != PermissionState.GRANTED) {
+                      requestPermissionForAlias("microphone", call, "microphonePermissionCallback");
+                      return;
+                  }
+                  beginListening(call);
+              }
+
+              @PermissionCallback
+              private void microphonePermissionCallback(PluginCall call) {
+                  if (getPermissionState("microphone") == PermissionState.GRANTED) beginListening(call);
+                  else call.reject("اجازه دسترسی به میکروفون داده نشد.");
+              }
+
+              private void beginListening(PluginCall call) {
+                  try {
+                      if (speechService != null) {
+                          call.resolve(new JSObject().put("listening", true));
+                          return;
+                      }
+                      recognizer = new Recognizer(model, 16000.0f);
+                      speechService = new SpeechService(recognizer, 16000.0f);
+                      speechService.startListening(this);
+                      JSObject result = new JSObject();
+                      result.put("listening", true);
+                      call.resolve(result);
+                  } catch (Exception error) {
+                      releaseSpeech();
+                      call.reject("شروع میکروفون ممکن نشد: " + error.getMessage(), error);
+                  }
+              }
+
+              @PluginMethod
+              public void stop(PluginCall call) {
+                  releaseSpeech();
+                  JSObject result = new JSObject();
+                  result.put("stopped", true);
+                  call.resolve(result);
+              }
+
+              private synchronized void releaseSpeech() {
+                  if (speechService != null) {
+                      try { speechService.stop(); } catch (Exception ignored) { }
+                      try { speechService.shutdown(); } catch (Exception ignored) { }
+                      speechService = null;
+                  }
+                  if (recognizer != null) {
+                      try { recognizer.close(); } catch (Exception ignored) { }
+                      recognizer = null;
+                  }
+              }
+
+              private String resultText(String json, String key) {
+                  try { return new JSONObject(json).optString(key, "").trim(); }
+                  catch (Exception ignored) { return ""; }
+              }
+
+              @Override
+              public void onPartialResult(String hypothesis) {
+                  String value = resultText(hypothesis, "partial");
+                  if (!value.isEmpty()) {
+                      JSObject event = new JSObject();
+                      event.put("text", value);
+                      notifyListeners("partialResult", event);
+                  }
+              }
+
+              @Override
+              public void onResult(String hypothesis) {
+                  emitRecognized(resultText(hypothesis, "text"));
+              }
+
+              @Override
+              public void onFinalResult(String hypothesis) {
+                  emitRecognized(resultText(hypothesis, "text"));
+              }
+
+              private void emitRecognized(String value) {
+                  if (value.isEmpty()) return;
+                  JSObject event = new JSObject();
+                  event.put("text", value);
+                  notifyListeners("result", event);
+              }
+
+              @Override
+              public void onError(Exception error) {
+                  JSObject event = new JSObject();
+                  event.put("message", error == null ? "خطای نامشخص در میکروفون." : String.valueOf(error.getMessage()));
+                  notifyListeners("speechError", event);
+                  releaseSpeech();
+              }
+
+              @Override
+              public void onTimeout() { }
+
+              @Override
+              protected void handleOnDestroy() {
+                  releaseSpeech();
+                  if (model != null) {
+                      try { model.close(); } catch (Exception ignored) { }
+                      model = null;
+                  }
+                  worker.shutdownNow();
+                  super.handleOnDestroy();
+              }
+          }
+          JAVA
+
           cat > "$MAIN_ACTIVITY" <<JAVA
           package $PACKAGE;
 
@@ -199,6 +507,7 @@ jobs:
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(NativeDownloadsPlugin.class);
+          registerPlugin(VoskSpeechPlugin.class);
                   super.onCreate(savedInstanceState);
 
                   // Keep both Android system bars visible with dark icons.
@@ -243,6 +552,17 @@ jobs:
               }
           }
           JAVA
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q 'android.permission.RECORD_AUDIO' "$MANIFEST"; then
+            sed -i 's#<application#    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application#' "$MANIFEST"
+          fi
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          dependencies {
+              implementation 'com.alphacephei:vosk-android:0.3.75'
+          }
+          GRADLE
+          echo "Offline Persian Vosk speech engine and microphone permission configured."
           echo "White status bar, dark system icons, and top safe inset configured."
 
       - name: Apply Seyrbook launcher icon
