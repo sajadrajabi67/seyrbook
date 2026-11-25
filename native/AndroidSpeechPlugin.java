@@ -1,55 +1,32 @@
 package __PACKAGE__;
 
 import android.Manifest;
-import android.media.AudioFormat;
-import android.media.AudioRecord;
-import android.media.MediaRecorder;
-import android.os.Build;
+import android.content.Intent;
+import android.os.Bundle;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import com.getcapacitor.JSObject;
-import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
-import com.k2fsa.sherpa.onnx.FeatureConfig;
-import com.k2fsa.sherpa.onnx.OfflineModelConfig;
-import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig;
-import com.k2fsa.sherpa.onnx.OfflineRecognizer;
-import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
-import com.k2fsa.sherpa.onnx.OfflineStream;
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.ArrayList;
 
 @CapacitorPlugin(name = "AndroidSpeech", permissions = {
     @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
 })
 public class AndroidSpeechPlugin extends Plugin {
-    private static final int SAMPLE_RATE = 16000;
-    private static final int MAX_AUDIO_BYTES = SAMPLE_RATE * 2 * 180;
-    private static final String MODEL_URL =
-        "https://huggingface.co/Reza2kn/Shenava-Rizeh-Pizeh-v1.0-sherpa-onnx/resolve/main/model.onnx?download=true";
-    private static final String TOKENS_URL =
-        "https://huggingface.co/Reza2kn/Shenava-Rizeh-Pizeh-v1.0-sherpa-onnx/resolve/main/tokens.txt?download=true";
-
-    private final Object audioLock = new Object();
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private final ByteArrayOutputStream audioBytes = new ByteArrayOutputStream();
-    private volatile boolean recording = false;
-    private AudioRecord audioRecord;
-    private Thread audioThread;
-    private OfflineRecognizer recognizer;
+    private SpeechRecognizer recognizer;
+    private PluginCall stopCall;
+    private boolean listening = false;
+    private String finalText = "";
 
     @PluginMethod
     public void start(PluginCall call) {
-        if (getPermissionState("microphone") != PermissionState.GRANTED) {
+        if (getPermissionState("microphone") != com.getcapacitor.PermissionState.GRANTED) {
             requestPermissionForAlias("microphone", call, "microphonePermissionCallback");
             return;
         }
@@ -58,7 +35,7 @@ public class AndroidSpeechPlugin extends Plugin {
 
     @PermissionCallback
     private void microphonePermissionCallback(PluginCall call) {
-        if (getPermissionState("microphone") == PermissionState.GRANTED) {
+        if (getPermissionState("microphone") == com.getcapacitor.PermissionState.GRANTED) {
             startAfterPermission(call);
         } else {
             call.reject("اجازه دسترسی به میکروفون داده نشد.");
@@ -66,225 +43,147 @@ public class AndroidSpeechPlugin extends Plugin {
     }
 
     private void startAfterPermission(PluginCall call) {
-        worker.execute(() -> {
-            try {
-                synchronized (audioLock) {
-                    if (recording) {
-                        JSObject result = new JSObject();
-                        result.put("listening", true);
-                        call.resolve(result);
-                        return;
-                    }
-                }
-                ensureModelAndRecognizer();
-                beginRecording();
-                JSObject result = new JSObject();
-                result.put("listening", true);
-                result.put("offline", true);
-                call.resolve(result);
-            } catch (Exception error) {
-                stopRecorderQuietly();
-                call.reject("آماده‌سازی تشخیص گفتار آفلاین ناموفق بود: " + error.getMessage(), error);
-            }
-        });
-    }
-
-    private synchronized void ensureModelAndRecognizer() throws Exception {
-        File modelDir = new File(getContext().getFilesDir(), "sherpa-persian-rizeh");
-        if (!modelDir.exists() && !modelDir.mkdirs()) {
-            throw new Exception("فضای ذخیره‌سازی برنامه آماده نشد.");
+        if (!SpeechRecognizer.isRecognitionAvailable(getContext())) {
+            call.reject("سرویس تشخیص گفتار روی این گوشی در دسترس نیست. لطفاً سرویس گفتار گوگل یا سرویس سازگار را نصب و فعال کنید.");
+            return;
         }
-        File modelFile = new File(modelDir, "model.onnx");
-        File tokensFile = new File(modelDir, "tokens.txt");
-        if (modelFile.length() < 1024) downloadFile(MODEL_URL, modelFile);
-        if (tokensFile.length() < 100) downloadFile(TOKENS_URL, tokensFile);
-
-        if (recognizer == null) {
-            OfflineNemoEncDecCtcModelConfig nemo = new OfflineNemoEncDecCtcModelConfig();
-            nemo.setModel(modelFile.getAbsolutePath());
-
-            OfflineModelConfig model = new OfflineModelConfig();
-            model.setNemo(nemo);
-            model.setTokens(tokensFile.getAbsolutePath());
-            model.setModelType("nemo_ctc");
-            model.setNumThreads(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors())));
-
-            FeatureConfig feature = new FeatureConfig();
-            feature.setSampleRate(SAMPLE_RATE);
-            feature.setFeatureDim(80);
-
-            OfflineRecognizerConfig config = new OfflineRecognizerConfig();
-            config.setFeatConfig(feature);
-            config.setModelConfig(model);
-            config.setDecodingMethod("greedy_search");
-            recognizer = new OfflineRecognizer(null, config);
-        }
-    }
-
-    private void downloadFile(String address, File destination) throws Exception {
-        File temporary = new File(destination.getParentFile(), destination.getName() + ".download");
-        HttpURLConnection connection = null;
         try {
-            connection = (HttpURLConnection) new URL(address).openConnection();
-            connection.setConnectTimeout(20000);
-            connection.setReadTimeout(60000);
-            connection.setInstanceFollowRedirects(true);
-            connection.setRequestProperty("User-Agent", "Seyrbook-Offline-ASR/1.0");
-            connection.connect();
-            int status = connection.getResponseCode();
-            if (status < 200 || status >= 300) {
-                throw new Exception("دریافت مدل از مخزن ناموفق بود (HTTP " + status + ").");
+            if (recognizer != null) {
+                try { recognizer.destroy(); } catch (Exception ignored) { }
+                recognizer = null;
             }
-            try (InputStream input = connection.getInputStream();
-                 FileOutputStream output = new FileOutputStream(temporary)) {
-                byte[] buffer = new byte[64 * 1024];
-                int count;
-                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                output.getFD().sync();
-            }
-            if (temporary.length() < 100) throw new Exception("فایل مدل ناقص دریافت شد.");
-            if (destination.exists() && !destination.delete()) {
-                throw new Exception("فایل مدل قبلی جایگزین نشد.");
-            }
-            if (!temporary.renameTo(destination)) throw new Exception("ذخیره فایل مدل کامل نشد.");
-        } finally {
-            if (connection != null) connection.disconnect();
-            if (temporary.exists()) temporary.delete();
-        }
-    }
-
-    private void beginRecording() throws Exception {
-        int minBuffer = AudioRecord.getMinBufferSize(
-            SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
-        );
-        if (minBuffer <= 0) throw new Exception("میکروفون با قالب صوتی موردنیاز آماده نشد.");
-        int bufferSize = Math.max(minBuffer * 2, 8192);
-        AudioRecord recorder;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            recorder = new AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
-                .setAudioFormat(new AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(SAMPLE_RATE)
-                    .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-                    .build())
-                .setBufferSizeInBytes(bufferSize)
-                .build();
-        } else {
-            recorder = new AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferSize
-            );
-        }
-        if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
-            recorder.release();
-            throw new Exception("شروع ضبط صدا ممکن نشد.");
-        }
-        synchronized (audioLock) {
-            audioBytes.reset();
-            audioRecord = recorder;
-            recording = true;
-        }
-        recorder.startRecording();
-        audioThread = new Thread(() -> {
-            byte[] buffer = new byte[4096];
-            while (recording) {
-                int count = recorder.read(buffer, 0, buffer.length);
-                if (count > 0) {
-                    synchronized (audioLock) {
-                        if (audioBytes.size() + count > MAX_AUDIO_BYTES) {
-                            recording = false;
-                            break;
-                        }
-                        audioBytes.write(buffer, 0, count);
-                    }
-                } else if (count < 0) {
-                    recording = false;
-                    break;
+            finalText = "";
+            stopCall = null;
+            recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
+            recognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) { notifyListeners("speechReady", new JSObject()); }
+                @Override public void onBeginningOfSpeech() { }
+                @Override public void onRmsChanged(float rmsdB) { }
+                @Override public void onBufferReceived(byte[] buffer) { }
+                @Override public void onEndOfSpeech() { }
+                @Override public void onError(int error) {
+                    listening = false;
+                    String message = errorMessage(error);
+                    JSObject event = new JSObject();
+                    event.put("message", message);
+                    notifyListeners("speechError", event);
+                    finishStopCall(false, message);
+                    releaseRecognizer();
                 }
-            }
-        }, "SeyrbookOfflineAudioCapture");
-        audioThread.start();
+                @Override public void onResults(Bundle results) {
+                    ArrayList<String> matches = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    finalText = matches == null || matches.isEmpty() ? "" : matches.get(0).trim();
+                    listening = false;
+                    JSObject event = new JSObject();
+                    event.put("text", finalText);
+                    notifyListeners("result", event);
+                    finishStopCall(true, finalText);
+                    releaseRecognizer();
+                }
+                @Override public void onPartialResults(Bundle results) {
+                    ArrayList<String> matches = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (matches != null && !matches.isEmpty()) {
+                        JSObject event = new JSObject();
+                        event.put("text", matches.get(0));
+                        notifyListeners("partialResult", event);
+                    }
+                }
+                @Override public void onEvent(int eventType, Bundle params) { }
+            });
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR");
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR");
+            intent.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false);
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            // Let the installed Android speech service decide online/offline availability.
+            intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
+            listening = true;
+            recognizer.startListening(intent);
+            JSObject result = new JSObject();
+            result.put("listening", true);
+            result.put("engine", "android");
+            call.resolve(result);
+        } catch (Exception error) {
+            listening = false;
+            releaseRecognizer();
+            call.reject("شروع سرویس تشخیص گفتار اندروید ناموفق بود: " + error.getMessage(), error);
+        }
     }
 
     @PluginMethod
     public void stop(PluginCall call) {
-        worker.execute(() -> {
-            try {
-                byte[] pcm;
-                AudioRecord recorder;
-                Thread reader;
-                synchronized (audioLock) {
-                    recording = false;
-                    recorder = audioRecord;
-                    reader = audioThread;
-                }
-                if (recorder != null) {
-                    try { recorder.stop(); } catch (Exception ignored) { }
-                }
-                if (reader != null && reader != Thread.currentThread()) reader.join(2500);
-                synchronized (audioLock) {
-                    pcm = audioBytes.toByteArray();
-                    audioBytes.reset();
-                    audioRecord = null;
-                    audioThread = null;
-                }
-                if (recorder != null) recorder.release();
-
-                if (pcm.length < SAMPLE_RATE / 4) {
-                    JSObject result = new JSObject();
-                    result.put("stopped", true);
-                    result.put("text", "");
-                    call.resolve(result);
-                    return;
-                }
-
-                float[] samples = new float[pcm.length / 2];
-                for (int i = 0, j = 0; i + 1 < pcm.length; i += 2, j++) {
-                    short value = (short) ((pcm[i] & 0xff) | (pcm[i + 1] << 8));
-                    samples[j] = value / 32768.0f;
-                }
-
-                ensureModelAndRecognizer();
-                OfflineStream stream = recognizer.createStream();
-                String text;
-                try {
-                    stream.acceptWaveform(samples, SAMPLE_RATE);
-                    recognizer.decode(stream);
-                    text = recognizer.getResult(stream).getText();
-                } finally {
-                    stream.release();
-                }
-                JSObject result = new JSObject();
-                result.put("stopped", true);
-                result.put("text", text == null ? "" : text.trim());
-                result.put("offline", true);
-                call.resolve(result);
-            } catch (Exception error) {
-                stopRecorderQuietly();
-                call.reject("تبدیل صدای ضبط‌شده به متن ناموفق بود: " + error.getMessage(), error);
-            }
-        });
+        if (!listening) {
+            JSObject result = new JSObject();
+            result.put("stopped", true);
+            result.put("text", finalText);
+            call.resolve(result);
+            return;
+        }
+        if (recognizer == null) {
+            listening = false;
+            JSObject result = new JSObject();
+            result.put("stopped", true);
+            result.put("text", finalText);
+            call.resolve(result);
+            return;
+        }
+        stopCall = call;
+        try {
+            recognizer.stopListening();
+        } catch (Exception error) {
+            finishStopCall(false, "پایان ضبط صدا ناموفق بود: " + error.getMessage());
+            releaseRecognizer();
+        }
     }
 
-    private void stopRecorderQuietly() {
-        recording = false;
-        AudioRecord recorder = audioRecord;
-        audioRecord = null;
-        if (recorder != null) {
-            try { recorder.stop(); } catch (Exception ignored) { }
-            try { recorder.release(); } catch (Exception ignored) { }
+    private void finishStopCall(boolean success, String value) {
+        PluginCall pending = stopCall;
+        stopCall = null;
+        if (pending == null) return;
+        if (!success) {
+            pending.reject(value);
+            return;
+        }
+        JSObject result = new JSObject();
+        result.put("stopped", true);
+        result.put("text", value == null ? "" : value);
+        result.put("engine", "android");
+        pending.resolve(result);
+    }
+
+    private String errorMessage(int code) {
+        switch (code) {
+            case SpeechRecognizer.ERROR_AUDIO: return "خطا در دریافت صدای میکروفون.";
+            case SpeechRecognizer.ERROR_CLIENT: return "سرویس تشخیص گفتار متوقف شد؛ دوباره تلاش کنید.";
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "اجازه میکروفون داده نشده است.";
+            case SpeechRecognizer.ERROR_NETWORK:
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "ارتباط اینترنت یا سرویس گفتار برقرار نیست.";
+            case SpeechRecognizer.ERROR_NO_MATCH: return "گفتاری تشخیص داده نشد؛ واضح‌تر و نزدیک‌تر به میکروفون صحبت کنید.";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: return "سرویس گفتار مشغول است؛ چند لحظه بعد دوباره تلاش کنید.";
+            case SpeechRecognizer.ERROR_SERVER: return "سرویس گفتار پاسخ مناسبی نداد.";
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: return "صدایی دریافت نشد.";
+            default: return "خطای سرویس تشخیص گفتار اندروید (کد " + code + ").";
+        }
+    }
+
+    private void releaseRecognizer() {
+        SpeechRecognizer current = recognizer;
+        recognizer = null;
+        if (current != null) {
+            try { current.destroy(); } catch (Exception ignored) { }
         }
     }
 
     @Override
     protected void handleOnDestroy() {
-        stopRecorderQuietly();
-        worker.shutdownNow();
-        if (recognizer != null) {
-            try { recognizer.release(); } catch (Exception ignored) { }
-            recognizer = null;
+        listening = false;
+        if (stopCall != null) {
+            stopCall.reject("صفحه تشخیص گفتار بسته شد.");
+            stopCall = null;
         }
+        releaseRecognizer();
         super.handleOnDestroy();
     }
 }
