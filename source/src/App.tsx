@@ -209,14 +209,14 @@ function VoiceAssistantPage({ back }: { back: () => void }) {
     setProgress(0);
     try {
       await VoskSpeech.prepare();
-      listeningRef.current = true;
-      await VoskSpeech.start();
-      setStatus('listening');
       setProgressPhase('');
       setPartial('');
       setTranscript('');
       transcriptRef.current = '';
       partialRef.current = '';
+      listeningRef.current = true;
+      await VoskSpeech.start();
+      setStatus('listening');
     } catch (error) {
       listeningRef.current = false;
       setStatus('error');
