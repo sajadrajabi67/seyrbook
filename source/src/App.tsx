@@ -123,171 +123,63 @@ function Card({ children, className = '' }: { children: React.ReactNode; classNa
 function Header({ title, back, compact = false }: { title: string; back: () => void; compact?: boolean }) { return <header className={`${compact ? 'mb-3' : 'mb-6'} grid grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2`}><button type="button" data-testid="back" onClick={back} className="grid h-11 w-11 place-items-center rounded-2xl bg-white shadow-sm ring-1 ring-slate-100"><ArrowRight className="h-5 w-5" /></button><h1 className="min-w-0 text-center text-xl font-black">{title}</h1><span /></header>; }
 function DieselRobot({ size = 'normal' }: { size?: 'small' | 'medium' | 'normal' }) { const small = size === 'small'; const medium = size === 'medium'; return <svg aria-hidden="true" viewBox="0 0 120 112" className={small ? 'h-12 w-12' : medium ? 'h-28 w-28' : 'h-36 w-36'} fill="none"><path d="M34 14V7h52v7" stroke="#F8FAFC" strokeWidth="4" strokeLinecap="round"/><circle cx="60" cy="7" r="4" fill="#FBBF24"/><path d="M18 43 27 24q3-7 12-7h42q9 0 12 7l9 19v43q0 8-8 8H26q-8 0-8-8V43Z" fill="#E8F1FF" stroke="#A9C8F5" strokeWidth="3"/><path d="M27 37q1-9 10-9h46q9 0 10 9v24H27V37Z" fill="#17356F"/><rect x="33" y="35" width="21" height="17" rx="6" fill="#8DD8FF"/><rect x="66" y="35" width="21" height="17" rx="6" fill="#8DD8FF"/><path d="M39 43h9M72 43h9" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round"/><path d="M47 68q13 12 26 0" stroke="#17356F" strokeWidth="4" strokeLinecap="round"/><path d="M12 49h6M102 49h6" stroke="#FBBF24" strokeWidth="5" strokeLinecap="round"/><path d="M28 77h64" stroke="#17356F" strokeWidth="4" strokeLinecap="round"/><circle cx="36" cy="94" r="8" fill="#17356F" stroke="#A9C8F5" strokeWidth="3"/><circle cx="84" cy="94" r="8" fill="#17356F" stroke="#A9C8F5" strokeWidth="3"/><path d="M44 84h32" stroke="#FBBF24" strokeWidth="4" strokeLinecap="round"/></svg>; }
 // Experimental offline Persian speech input; kept isolated until validation passes.
-function VoiceAssistantPage({ back }: { back: () => void }) {
-  const [status, setStatus] = useState<'idle' | 'preparing' | 'finishing' | 'listening' | 'error'>('idle');
-  const [progress, setProgress] = useState(0);
-  const [progressPhase, setProgressPhase] = useState<'download' | 'extract' | ''>('');
-  const [partial, setPartial] = useState('');
-  const [transcript, setTranscript] = useState('');
-  const [draft, setDraft] = useState('');
-  const [errorText, setErrorText] = useState('');
-  const [messages, setMessages] = useState<Array<{ role: 'assistant' | 'user'; text: string }>>([
-    { role: 'assistant', text: 'سلام همکار عزیز! من برای ثبت صوتی کارکردت آماده‌ام. 😊' }
-  ]);
-  const transcriptRef = useRef('');
-  const partialRef = useRef('');
-  const listeningRef = useRef(false);
-  const stoppingRef = useRef(false);
-  useEffect(() => {
-    let active = true;
-    const subscriptions: Array<{ remove: () => Promise<void> }> = [];
-    const attach = async () => {
-      const listeners = await Promise.all([
-        VoskSpeech.addListener('modelProgress', (event) => {
-          if (!active) return;
-          setProgress(Math.max(0, Math.min(100, Number(event?.progress || 0))));
-          setProgressPhase(event?.phase === 'extract' ? 'extract' : 'download');
-        }),
-        VoskSpeech.addListener('partialResult', (event) => {
-          if (!active) return;
-          if (!listeningRef.current) return;
-          const value = String(event?.text || '').trim();
-          partialRef.current = value;
-          setPartial(value);
-        }),
-        VoskSpeech.addListener('result', (event) => {
-          if (!active) return;
-          if (!listeningRef.current && !stoppingRef.current) return;
-          const value = String(event?.text || '').trim();
-          if (!value) return;
-          transcriptRef.current = [transcriptRef.current, value].filter(Boolean).join(' ');
-          partialRef.current = '';
-          setTranscript(transcriptRef.current);
-          setPartial('');
-        }),
-        VoskSpeech.addListener('speechError', (event) => {
-          if (!active) return;
-          listeningRef.current = false;
-          setStatus('error');
-          setErrorText(String(event?.message || 'خطا در تشخیص گفتار.'));
-        })
-      ]);
-      if (active) subscriptions.push(...listeners);
-      else listeners.forEach((item) => { void item.remove(); });
-    };
-    void attach().catch((error) => {
-      if (active) {
-        setStatus('error');
-        setErrorText(error instanceof Error ? error.message : 'اتصال میکروفون ممکن نشد.');
-      }
-    });
-    return () => {
-      active = false;
-      listeningRef.current = false;
-      subscriptions.forEach((item) => { void item.remove(); });
-      void VoskSpeech.stop().catch(() => undefined);
-    };
-  }, []);
-  const finishSpeech = async () => {
-    if (stoppingRef.current) return;
-    stoppingRef.current = true;
-    setStatus('finishing');
-    let stopResult: { stopped: boolean; text?: string } | undefined;
-    try {
-      stopResult = await VoskSpeech.stop();
-    } catch { /* Keep all text already received if native finalization reports an error. */ }
-    const nativeFinalText = String(stopResult?.text || '').trim();
-    if (nativeFinalText) {
-      transcriptRef.current = nativeFinalText;
-      partialRef.current = '';
-      setTranscript(nativeFinalText);
-      setPartial('');
-    }
-    listeningRef.current = false;
-    stoppingRef.current = false;
-    const finalText = [transcriptRef.current, partialRef.current].filter(Boolean).join(' ').trim();
-    setStatus('idle');
-    setPartial('');
-    partialRef.current = '';
-    if (finalText) {
-      setMessages((items) => [...items, { role: 'user', text: finalText }, { role: 'assistant', text: 'گفتارت دریافت شد. در مرحله بعد، اطلاعات سرویس را از متن استخراج می‌کنیم و پیش از ذخیره به تو نشان می‌دهیم.' }]);
-    }
-    transcriptRef.current = '';
-    setTranscript('');
+function VoiceAssistantPage({ back, monthId, serviceNumber, onComplete }: { back: () => void; monthId: string; serviceNumber: number; onComplete: (values: Partial<Service>) => void }) {
+  type Step = 'kind'|'dutyType'|'colleague'|'startDate'|'startTrain'|'startTime'|'endDate'|'endTrain'|'endTime'|'durationMode'|'durationHours'|'notes'|'review';
+  const [step,setStep]=useState<Step>('kind');
+  const [values,setValues]=useState<Partial<Service>>({});
+  const [status,setStatus]=useState<'idle'|'preparing'|'finishing'|'listening'|'error'>('idle');
+  const [progress,setProgress]=useState(0),[progressPhase,setProgressPhase]=useState<'download'|'extract'|''>('');
+  const [partial,setPartial]=useState(''),[transcript,setTranscript]=useState(''),[draft,setDraft]=useState(''),[errorText,setErrorText]=useState('');
+  const [messages,setMessages]=useState<Array<{role:'assistant'|'user';text:string}>>([{role:'assistant',text:'سلام همکار عزیز! مرحله‌به‌مرحله اطلاعات سرویس را ثبت می‌کنیم.'},{role:'assistant',text:'نوع سرویس را بفرمایید: مسافری یا کشیک؟'}]);
+  const transcriptRef=useRef(''),partialRef=useRef(''),listeningRef=useRef(false),stoppingRef=useRef(false);
+  const prompts:Record<Step,string>={kind:'نوع سرویس را بفرمایید: مسافری یا کشیک؟',dutyType:'نوع کشیک را بفرمایید: دپو یا مانور؟',colleague:'نام همکار را بفرمایید.',startDate:'تاریخ قطار رفت را بفرمایید؛ می‌توانید بگویید امروز.',startTrain:'کد عددی قطار رفت را بفرمایید.',startTime:'ساعت قطار رفت را بفرمایید.',endDate:'تاریخ قطار برگشت را بفرمایید.',endTrain:'کد عددی قطار برگشت را بفرمایید.',endTime:'ساعت قطار برگشت را بفرمایید.',durationMode:'جمع ساعت کار به صورت واقعی محاسبه شود یا دستی؟',durationHours:'ساعت را بفرمایید.',notes:'توضیحات را بفرمایید؛ اگر توضیحی ندارید بگویید رد.',review:'اطلاعات آماده بررسی است.'};
+  const numberWords:Record<string,number>={صفر:0,یک:1,یه:1,دو:2,سه:3,چهار:4,پنج:5,شش:6,هفت:7,هشت:8,نه:9,ده:10,یازده:11,دوازده:12,سیزده:13,چهارده:14,پانزده:15,شانزده:16,هفده:17,هجده:18,نوزده:19,بیست:20,سی:30,چهل:40,پنجاه:50,شصت:60,هفتاد:70,هشتاد:80,نود:90,صد:100,دویست:200,سیصد:300,چهارصد:400,پانصد:500,ششصد:600,هفتصد:700,هشتصد:800,نهصد:900};
+  const numberValue=(raw:string):number|null=>{const d=raw.match(/[۰-۹0-9]+/);if(d)return Number(toEnglishDigits(d[0]));const words=raw.replace(/ساعت|دقیقه|عدد/g,' ').split(/[\s،,]+/).filter(x=>x&&x!=='و');if(!words.length||words.some(x=>numberWords[x]===undefined))return null;return words.reduce((sum,x)=>sum+numberWords[x],0);};
+  const dateValue=(raw:string):string|null=>{if(/امروز|تاریخ امروز/.test(raw))return todayJalali();const v=toEnglishDigits(raw).replace(/[./]/g,'-').replace(/\s/g,'');const m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);if(!m)return null;const out=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');return parseJalaliDate(out)?out:null;};
+  const timeValue=(raw:string):string|null=>{const v=toEnglishDigits(raw);const m=v.match(/(\d{1,2})[:٫](\d{1,2})/);if(m){const h=Number(m[1]),n=Number(m[2]);return h<24&&n<60?String(h).padStart(2,'0')+':'+String(n).padStart(2,'0'):null;}const parts=v.replace(/ساعت|دقیقه/g,' ').split(/\s+و\s+/);const h=numberValue(parts[0]||v),n=parts.length>1?numberValue(parts[1]):0;if(h===null||n===null||h>23||n>59)return null;return String(h).padStart(2,'0')+':'+String(n).padStart(2,'0');};
+  const say=(text:string)=>setMessages(items=>[...items,{role:'assistant',text}]);
+  const ask=(s:Step)=>{setStep(s);say(prompts[s]);};
+  const advance=(current:Step,v:Partial<Service>):Step=>{if(current==='kind')return v.kind==='duty'?'dutyType':'colleague';if(current==='dutyType')return 'colleague';if(current==='colleague')return 'startDate';if(current==='startDate')return v.kind==='duty'?'startTime':'startTrain';if(current==='startTrain')return 'startTime';if(current==='startTime')return 'endDate';if(current==='endDate')return v.kind==='duty'?'endTime':'endTrain';if(current==='endTrain')return 'endTime';if(current==='endTime')return v.kind==='duty'?'notes':'durationMode';if(current==='durationMode')return v.manual?'durationHours':'notes';if(current==='durationHours')return 'notes';return 'review';};
+  const processAnswer=(raw:string)=>{const answer=raw.trim();if(!answer)return;setMessages(items=>[...items,{role:'user',text:answer}]);if(step==='review')return;
+    const v:Partial<Service>={...values};const retry=(reason:string)=>say(reason+' '+prompts[step]);
+    if(step==='kind'){if(/مسافری/.test(answer))v.kind='passenger';else if(/کشیک/.test(answer))v.kind='duty';else return retry('لطفاً مسافری یا کشیک را مشخص کنید.');}
+    else if(step==='dutyType'){if(/دپو/.test(answer))v.dutyType='دپو';else if(/مانور/.test(answer))v.dutyType='مانور';else return retry('نوع کشیک مشخص نشد.');}
+    else if(step==='colleague'){const name=answer.replace(/^(امروز\s*)?(با\s*)?(همکارم|همکار|رفیقم|آقای|اقای)\s*/,'').replace(/(هست|است|بود|رو|را|قطار بردیم).*$/,'').trim();if(name.length<2||/^(همکارم|رفیقم)$/.test(name))return retry('نام همکار را واضح‌تر بفرمایید.');v.colleague=name;}
+    else if(step==='startDate'||step==='endDate'){const d=dateValue(answer);if(!d)return retry('تاریخ را به شکل سال/ماه/روز بفرمایید یا بگویید امروز.');v[step]=d;}
+    else if(step==='startTrain'||step==='endTrain'){if(/ف\s*بیست|فوق.?العاده|گمیش|زنجان|قم\s*یک|رشت|سمنان|محلی/.test(answer))return retry('این نام قطار است، نه کد قطار. لطفاً کد عددی قطار را وارد کنید.');const n=numberValue(answer);if(n===null||n<1||n>9999)return retry('کد عددی قطار تشخیص داده نشد.');v[step]=String(n);}
+    else if(step==='startTime'||step==='endTime'){const t=timeValue(answer);if(!t)return retry('ساعت را واضح بفرمایید؛ مثلاً هجده یا هجده و سی دقیقه.');v[step]=t;}
+    else if(step==='durationMode'){if(/واقعی/.test(answer)){v.manual=false;v.workDuration='';}else if(/دستی/.test(answer))v.manual=true;else return retry('لطفاً واقعی یا دستی را مشخص کنید.');}
+    else if(step==='durationHours'){const n=numberValue(answer);if(n===null||n<0||n>999)return retry('تعداد ساعت تشخیص داده نشد؛ مثلاً هجده ساعت بفرمایید.');v.workDuration=String(n).padStart(2,'0')+':00';v.manual=true;}
+    else if(step==='notes')v.notes=/^(رد|ندارم|خیر|نه|بدون توضیح)$/.test(answer)?'':answer;
+    setValues(v);const next=advance(step,v);if(next==='review'){setStep('review');say('اطلاعات کامل شد. خلاصه را بررسی کنید و در صورت درستی تأیید بزنید.');}else ask(next);
   };
-  const startSpeech = async () => {
-    if (status === 'listening') { await finishSpeech(); return; }
-    if (status === 'preparing' || status === 'finishing') return;
-    setStatus('preparing');
-    setErrorText('');
-    setProgress(0);
-    try {
-      await VoskSpeech.prepare();
-      setProgressPhase('');
-      setPartial('');
-      setTranscript('');
-      transcriptRef.current = '';
-      partialRef.current = '';
-      stoppingRef.current = false;
-      listeningRef.current = true;
-      await VoskSpeech.start();
-      setStatus('listening');
-    } catch (error) {
-      listeningRef.current = false;
-      stoppingRef.current = false;
-      setStatus('error');
-      setErrorText(error instanceof Error ? error.message : 'راه‌اندازی موتور تشخیص گفتار ناموفق بود.');
-    }
-  };
-  const sendText = () => {
-    const value = draft.trim();
-    if (!value) return;
-    setMessages((items) => [...items, { role: 'user', text: value }, { role: 'assistant', text: 'متن دریافت شد. هنوز ثبت سرویسی انجام نمی‌شود؛ ابتدا باید اطلاعات را بررسی و تأیید کنی.' }]);
-    setDraft('');
-  };
+  useEffect(()=>{let active=true;const subscriptions:Array<{remove:()=>Promise<void>}>=[];
+    const attach=async()=>{const listeners=await Promise.all([
+      VoskSpeech.addListener('modelProgress',event=>{if(!active)return;setProgress(Math.max(0,Math.min(100,Number(event?.progress||0))));setProgressPhase(event?.phase==='extract'?'extract':'download');}),
+      VoskSpeech.addListener('partialResult',event=>{if(!active||!listeningRef.current)return;const value=String(event?.text||'').trim();partialRef.current=value;setPartial(value);}),
+      VoskSpeech.addListener('result',event=>{if(!active||(!listeningRef.current&&!stoppingRef.current))return;const value=String(event?.text||'').trim();if(!value)return;transcriptRef.current=[transcriptRef.current,value].filter(Boolean).join(' ');partialRef.current='';setTranscript(transcriptRef.current);setPartial('');}),
+      VoskSpeech.addListener('speechError',event=>{if(!active)return;listeningRef.current=false;setStatus('error');setErrorText(String(event?.message||'خطا در تشخیص گفتار.'));})
+    ]);if(active)subscriptions.push(...listeners);else listeners.forEach(x=>{void x.remove();});};
+    void attach().catch(error=>{if(active){setStatus('error');setErrorText(error instanceof Error?error.message:'اتصال میکروفون ممکن نشد.');}});
+    return()=>{active=false;listeningRef.current=false;subscriptions.forEach(x=>{void x.remove();});void VoskSpeech.stop().catch(()=>undefined);};
+  },[]);
+  const finishSpeech=async()=>{if(stoppingRef.current)return;stoppingRef.current=true;setStatus('finishing');let result:{stopped:boolean;text?:string}|undefined;try{result=await VoskSpeech.stop();}catch{}const finalNative=String(result?.text||'').trim();if(finalNative){transcriptRef.current=finalNative;partialRef.current='';}listeningRef.current=false;stoppingRef.current=false;const text=[transcriptRef.current,partialRef.current].filter(Boolean).join(' ').trim();setStatus('idle');setPartial('');setTranscript('');transcriptRef.current='';partialRef.current='';if(text)processAnswer(text);};
+  const startSpeech=async()=>{if(status==='listening'){await finishSpeech();return;}if(status==='preparing'||status==='finishing')return;setStatus('preparing');setErrorText('');setProgress(0);try{await VoskSpeech.prepare();setProgressPhase('');setPartial('');setTranscript('');transcriptRef.current='';partialRef.current='';stoppingRef.current=false;listeningRef.current=true;await VoskSpeech.start();setStatus('listening');}catch(error){listeningRef.current=false;stoppingRef.current=false;setStatus('error');setErrorText(error instanceof Error?error.message:'راه‌اندازی موتور تشخیص گفتار ناموفق بود.');}};
+  const sendText=()=>{const text=draft.trim();if(!text)return;setDraft('');processAnswer(text);};
+  const summary:Array<[string,string]>=[['نوع سرویس',values.kind==='duty'?'کشیک':'مسافری'],...(values.kind==='duty'?[['نوع کشیک',values.dutyType||'—'] as [string,string]]:[]),['نام همکار',values.colleague||'—'],['تاریخ شروع',values.startDate||'—'],...(values.kind==='passenger'?[['کد قطار رفت',values.startTrain||'—'] as [string,string]]:[]),['ساعت شروع',values.startTime||'—'],['تاریخ پایان',values.endDate||'—'],...(values.kind==='passenger'?[['کد قطار برگشت',values.endTrain||'—'] as [string,string]]:[]),['ساعت پایان',values.endTime||'—'],...(values.kind==='passenger'?[['روش جمع ساعت',values.manual?'دستی':'واقعی'] as [string,string],...(values.manual?[['جمع ساعت کار',values.workDuration||'—'] as [string,string]]:[])]:[]),['توضیحات',values.notes||'—']];
+  const confirm=()=>onComplete({...values,monthId,number:serviceNumber,createdAt:Date.now(),id:makeId(),belowRest:values.kind==='duty'?'۰۰:۰۰':'',startReserved:false,endReserved:false});
   return <section data-testid="voice-assistant-page" className="pb-5">
     <header className="mb-4 flex items-center justify-center"><h1 className="text-xl font-black">دستیار صوتی ثبت سرویس</h1></header>
-    <div className="mb-3 overflow-hidden rounded-[24px] bg-gradient-to-br from-[#112764] to-[#244887] px-3 py-3 text-white shadow-lg">
-      <div className="flex flex-col items-center">
-        <div className="grid h-28 w-28 place-items-center"><DieselRobot size="medium" /></div>
-        <h2 className="text-base font-black">همراه هوشمند لکوموتیوران</h2>
-        <p className="mt-1 text-[11px] text-blue-100">ثبت سرویس با گفت‌وگوی طبیعی</p>
-      </div>
+    <div className="mb-3 overflow-hidden rounded-[24px] bg-gradient-to-br from-[#112764] to-[#244887] px-3 py-3 text-white shadow-lg"><div className="flex flex-col items-center"><div className="grid h-28 w-28 place-items-center"><DieselRobot size="medium" /></div><h2 className="text-base font-black">همراه هوشمند لکوموتیوران</h2><p className="mt-1 text-[11px] text-blue-100">ثبت مرحله‌به‌مرحله با گفت‌وگوی آفلاین</p></div></div>
+    <div className="mb-3 flex items-center justify-between px-1"><h2 className="font-black text-slate-900">گفت‌وگو</h2><span className="text-xs font-bold text-slate-400">{step==='review'?'بررسی نهایی':'در حال تکمیل اطلاعات'}</span></div>
+    <div className="mb-4 max-h-72 space-y-3 overflow-y-auto rounded-[26px] border border-blue-100 bg-white p-3 shadow-sm">{messages.map((message,index)=><div key={index} className={message.role==='user'?'flex justify-start':'flex justify-end'}><div className={message.role==='user'?'max-w-[88%] rounded-2xl rounded-tr-md bg-blue-50 px-4 py-3 text-sm leading-7 text-blue-950':'max-w-[88%] rounded-2xl rounded-tl-md bg-slate-50 px-4 py-3 text-sm leading-7 text-slate-800'}>{message.role==='assistant'&&<div className="mb-1 text-xs font-black text-blue-800">دیزل‌یار</div>}{message.text}</div></div>)}{transcript&&<div className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900">{transcript}</div>}{partial&&<div className="rounded-xl border border-dashed border-blue-300 bg-blue-50/60 p-3 text-sm text-blue-800">{partial}<span className="ms-1 animate-pulse">…</span></div>}</div>
+    {step==='review'&&<div className="mb-4 rounded-2xl border border-blue-100 bg-white p-4"><h3 className="mb-3 font-black text-[#112764]">خلاصه اطلاعات</h3><div className="space-y-2">{summary.map(([label,value])=><div key={label} className="flex items-start justify-between gap-3 border-b border-slate-100 pb-2 text-sm"><span className="text-slate-500">{label}</span><b className="text-left text-slate-900">{value}</b></div>)}</div><div className="mt-4 flex gap-2"><button type="button" onClick={confirm} className="flex-1 rounded-xl bg-[#112764] px-3 py-3 text-sm font-black text-white">تأیید و انتقال به فرم</button><button type="button" onClick={()=>{setValues({});setStep('kind');setMessages([{role:'assistant',text:'از ابتدا شروع می‌کنیم. نوع سرویس را بفرمایید: مسافری یا کشیک؟'}]);}} className="rounded-xl border border-slate-200 px-3 py-3 text-sm font-bold text-slate-700">شروع مجدد</button></div></div>}
+    <div className="rounded-[26px] border border-blue-100 bg-white p-4 shadow-sm"><div className="mb-3 flex items-center justify-between"><span className="text-sm font-black text-slate-800">{status==='preparing'?'در حال آماده‌سازی موتور فارسی…':status==='finishing'?'در حال تکمیل جمله…':status==='listening'?'دیزل‌یار در حال شنیدن است':status==='error'?'میکروفون آماده نشد':step==='review'?'بررسی اطلاعات':'منتظر پاسخ شما'}</span><span className="text-xs text-slate-400">میکروفون</span></div>
+      {status==='preparing'&&<div className="mb-3"><div className="mb-1 flex justify-between text-[11px] text-slate-500"><span>{progressPhase==='extract'?'آماده‌سازی مدل فارسی':'دریافت مدل گفتار فارسی'}</span><span>{progress}%</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-700 transition-all" style={{width:progress+'%'}}/></div></div>}
+      <div className="flex flex-col items-center gap-3"><button type="button" data-testid="voice-microphone" onClick={()=>{void startSpeech();}} disabled={status==='preparing'||status==='finishing'||step==='review'} className={'grid h-20 w-20 place-items-center rounded-full text-white shadow-lg transition active:scale-95 disabled:opacity-40 '+(status==='listening'?'bg-rose-600 shadow-rose-200':'bg-[#112764] shadow-blue-200')} aria-label={status==='listening'?'توقف شنیدن':'شروع تشخیص گفتار'}><span className={status==='listening'?'animate-pulse':''}><Mic className="h-8 w-8"/></span></button><p className="text-center text-sm font-bold text-slate-600">{status==='preparing'?'لطفاً تا آماده‌شدن موتور صبر کن':status==='listening'?'برای پایان پاسخ، میکروفون را دوباره لمس کن':status==='error'?'برای تلاش دوباره، دکمه میکروفون را لمس کن':step==='review'?'اطلاعات را بررسی کنید':'برای پاسخ‌دادن، میکروفون را لمس کن'}</p>{status==='error'&&<p className="text-center text-xs leading-6 text-rose-700">{errorText}</p>}<p className="text-center text-[11px] leading-6 text-slate-500">پس از دریافت اولیه مدل، تشخیص گفتار روی گوشی و بدون اینترنت انجام می‌شود.</p></div>
+      {step!=='review'&&<div className="mt-4 flex items-end gap-2 border-t border-slate-100 pt-3"><textarea data-testid="voice-text-preview" rows={2} value={draft} onChange={event=>setDraft(event.target.value)} placeholder="یا پاسخ را اینجا تایپ کن..." className="min-h-12 min-w-0 flex-1 resize-none rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-blue-400"/><button type="button" data-testid="voice-send-preview" onClick={sendText} disabled={!draft.trim()} className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#112764] text-white disabled:opacity-40"><ArrowRight className="h-5 w-5"/></button></div>}
     </div>
-    <div className="mb-3 flex items-center justify-between px-1"><h2 className="font-black text-slate-900">گفت‌وگو</h2><span className="text-xs font-bold text-slate-400">دستیار صوتی آفلاین</span></div>
-    <div className="mb-4 space-y-3 rounded-[26px] border border-blue-100 bg-white p-3 shadow-sm">
-      {messages.map((message, index) => <div key={index} className={message.role === 'user' ? 'flex justify-start' : 'flex justify-end'}>
-        <div className={message.role === 'user' ? 'max-w-[88%] rounded-2xl rounded-tr-md bg-blue-50 px-4 py-3 text-sm leading-7 text-blue-950' : 'max-w-[88%] rounded-2xl rounded-tl-md bg-slate-50 px-4 py-3 text-sm leading-7 text-slate-800'}>
-          {message.role === 'assistant' && <div className="mb-1 flex items-center gap-2 text-xs font-black text-blue-800"><span className="grid h-6 w-6 place-items-center rounded-lg bg-blue-100"><TrainFront className="h-4 w-4"/></span>دیزل‌یار</div>}
-          {message.text}
-        </div>
-      </div>)}
-      {transcript && <div className="flex justify-start"><div className="max-w-[88%] rounded-2xl rounded-tr-md bg-blue-50 px-4 py-3 text-sm leading-7 text-blue-950">{transcript}</div></div>}
-      {partial && <div className="flex justify-start"><div className="max-w-[88%] rounded-2xl rounded-tr-md border border-dashed border-blue-300 bg-blue-50/60 px-4 py-3 text-sm leading-7 text-blue-800">{partial}<span className="ms-1 animate-pulse">…</span></div></div>}
-    </div>
-    <div className="rounded-[26px] border border-blue-100 bg-white p-4 shadow-sm">
-      <div className="mb-3 flex items-center justify-between">
-        <span className="text-sm font-black text-slate-800">{status === 'preparing' ? 'در حال آماده‌سازی موتور فارسی…' : status === 'finishing' ? 'در حال تکمیل جمله…' : status === 'listening' ? 'دیزل‌یار در حال شنیدن است' : status === 'error' ? 'میکروفون آماده نشد' : 'برای صحبت آماده‌ام'}</span>
-        <span className="text-xs text-slate-400">میکروفون</span>
-      </div>
-      {status === 'preparing' && <div className="mb-3">
-        <div className="mb-1 flex justify-between text-[11px] text-slate-500"><span>{progressPhase === 'extract' ? 'آماده‌سازی مدل فارسی' : 'دریافت مدل گفتار فارسی'}</span><span>{progress}%</span></div>
-        <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-700 transition-all" style={{ width: progress + '%' }} /></div>
-      </div>}
-      <div className="flex flex-col items-center gap-3">
-        <button type="button" data-testid="voice-microphone" onClick={() => { void startSpeech(); }} disabled={status === 'preparing' || status === 'finishing'} className={`grid h-20 w-20 place-items-center rounded-full text-white shadow-lg transition active:scale-95 disabled:opacity-60 ${status === 'listening' ? 'bg-rose-600 shadow-rose-200' : 'bg-[#112764] shadow-blue-200'}`} aria-label={status === 'listening' ? 'توقف شنیدن' : 'شروع تشخیص گفتار'}>
-          <span className={status === 'listening' ? 'animate-pulse' : ''}><Mic className="h-8 w-8" /></span>
-        </button>
-        <p className="text-center text-sm font-bold text-slate-600">{status === 'preparing' ? 'لطفاً تا آماده‌شدن موتور صبر کن' : status === 'listening' ? 'برای پایان صحبت، میکروفون را دوباره لمس کن' : status === 'error' ? 'برای تلاش دوباره، دکمه میکروفون را لمس کن' : 'برای شروع، میکروفون را لمس کن'}</p>
-        {status === 'error' && <p className="text-center text-xs leading-6 text-rose-700">{errorText}</p>}
-        <p className="text-center text-[11px] leading-6 text-slate-500">دریافت اولیه مدل به اینترنت نیاز دارد؛ پس از دریافت، تشخیص گفتار روی گوشی و بدون اینترنت انجام می‌شود. فایل صوتی ذخیره نمی‌شود.</p>
-      </div>
-      <div className="mt-4 flex items-end gap-2 border-t border-slate-100 pt-3">
-        <textarea data-testid="voice-text-preview" rows={2} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="یا متن را اینجا وارد کن..." className="min-h-12 min-w-0 flex-1 resize-none rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-blue-400"/>
-        <button type="button" data-testid="voice-send-preview" onClick={sendText} disabled={!draft.trim()} className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#112764] text-white disabled:opacity-40"><ArrowRight className="h-5 w-5"/></button>
-      </div>
-    </div>
-    <p className="mt-3 px-2 text-center text-[11px] leading-6 text-slate-400">متن گفتار در همین گفتگو نمایش داده می‌شود. هیچ سرویسی بدون بررسی و تأیید تو ذخیره نخواهد شد.</p>
+    <p className="mt-3 px-2 text-center text-[11px] leading-6 text-slate-400">هیچ سرویسی بدون بررسی و تأیید شما ذخیره نمی‌شود؛ پس از تأیید، اطلاعات در فرم اصلی سیربوک قرار می‌گیرد.</p>
   </section>;
 }
 function BottomNavigation({ page, goHome, goServices, goReport, goCreator, goVoiceAssistant }: { page: Page; goHome: () => void; goServices: () => void; goReport: () => void; goCreator: () => void; goVoiceAssistant: () => void }) { const items = [{ key: 'home', label: 'خانه', icon: Home, action: goHome, active: page === 'home' }, { key: 'services', label: 'سرویس‌ها', icon: ClipboardList, action: goServices, active: page === 'list' || page === 'form' || page === 'months' }, { key: 'report', label: 'گزارش', icon: BarChart3, action: goReport, active: page === 'report' }, { key: 'creator', label: 'دستیار', icon: Sparkles, action: goCreator, active: page === 'seer' || page === 'food' || page === 'brake' || page === 'siemens-cold-double' || page === 'atc-middle-block' }] as const; return <nav aria-label="ناوبری اصلی" className="bottom-nav safe-bottom fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-3xl bg-[#112764] px-2 pt-0 shadow-[0_-10px_30px_rgba(17,39,100,.18)]"><div className="grid grid-cols-5 items-end">{items.slice(0,2).map((item) => { const Icon = item.icon; return <button key={item.key} type="button" data-testid={`nav-${item.key}`} onClick={item.action} className={`flex h-[62px] min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-bold transition active:scale-95 ${item.active ? 'text-white' : 'text-blue-200'}`}><Icon className={`h-5 w-5 ${item.active ? 'stroke-[2.5]' : ''}`} /><span className="max-w-full truncate">{item.label}</span></button>; })}<button type="button" data-testid="nav-voice-assistant" onClick={goVoiceAssistant} aria-label="دستیار صوتی ثبت سرویس" className="relative -mt-5 flex h-[82px] min-w-0 flex-col items-center justify-center rounded-t-[18px] border border-b-0 border-blue-300/40 bg-[#1D3978] text-white shadow-[0_-5px_18px_rgba(0,0,0,.12)] transition active:scale-95"><DieselRobot size="small"/><span className="mt-0.5 text-[10px] font-black">دیزل‌یار</span></button>{items.slice(2).map((item) => { const Icon = item.icon; return <button key={item.key} type="button" data-testid={`nav-${item.key}`} onClick={item.action} className={`flex h-[62px] min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-bold transition active:scale-95 ${item.active ? 'text-white' : 'text-blue-200'}`}><Icon className={`h-5 w-5 ${item.active ? 'stroke-[2.5]' : ''}`} /><span className="max-w-full truncate">{item.label}</span></button>; })}</div></nav>; }
@@ -417,7 +309,7 @@ function App() {
     {page === 'siemens-cold-double' && <SiemensColdDouble back={() => setPage('seer')} />}
     {page === 'food' && <FoodPlan back={() => setPage('seer')} />}
     {page === 'brake' && <BrakePercentage back={() => setPage('seer')} />}
-    {page === 'voice-assistant' && <VoiceAssistantPage back={() => setPage('home')} />}
+    {page === 'voice-assistant' && <VoiceAssistantPage back={() => setPage('home')} monthId={monthId} serviceNumber={nextServiceNumber} onComplete={(values) => { setForm({ ...emptyService(monthId, nextServiceNumber), ...values }); setEditing(false); setPage('form'); }} />}
     {page === 'creator' && <section data-testid="creator-page"><Header title="سازنده" back={() => setPage('home')} /><Card className="py-8"><div className="text-center"><img src="https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/37241dda-590d-48ca-8246-47adde4d17bb.png" alt="لوگوی سیربوک" className="mx-auto mb-5 h-24 w-24 rounded-[30px] object-cover shadow-xl shadow-blue-200" /><h2 className="text-xl font-black">سجاد رجبی</h2><p className="mt-3 font-bold text-slate-600">لکوموتیوران سمنان</p></div><div data-testid="creator-guide" className="mx-auto mt-7 w-full max-w-xl space-y-5 break-words text-right text-sm leading-8 text-slate-700 sm:text-base"><p>همکار گرامی، سلام و احترام 🌱</p><p>از اینکه از برنامه سیربوک استفاده می‌کنید، بسیار خوشحالم. امیدوارم این برنامه بتواند در ثبت سرویس‌ها و تهیه گزارش کارکرد، همراه و کمک‌حال شما باشد.</p><LocalDataWarning /><p>لطفاً برای استفاده بهتر از برنامه، به نکات زیر توجه کنید:</p><div><h3 className="font-black text-[#112764]">۱. ثبت سرویس‌ها</h3><p className="mt-2">پیشنهاد می‌کنم اطلاعات سرویس را در دو نوبت ثبت کنید:</p><ul className="mt-2 list-disc space-y-2 ps-5"><li>هنگام شروع سرویس: قبل از حرکت، نام همکار، کد قطار رفت، تاریخ و ساعت را ثبت کنید.</li><li>پس از پایان سرویس: با استفاده از دکمه «ویرایش»، اطلاعات مربوط به قطار برگشت، تاریخ و ساعت پایان سرویس را تکمیل کنید.</li></ul><p className="mt-2">به این ترتیب اطلاعات سرویس شما کامل و دقیق ثبت خواهد شد.</p></div><div><h3 className="font-black text-[#112764]">۲. ثبت سرویس‌های رزرو</h3><p className="mt-2">در این نسخه، برای سرویس‌هایی که رزرو هستید، تیک مربوط به قطار رفت یا برگشت را انتخاب کنید و کد قطاری را که برای آن رزرو شده‌اید، در قسمت توضیحات بنویسید.</p></div><div><h3 className="font-black text-[#112764]">۳. ثبت مرخصی</h3><p className="mt-2">امکان ثبت مرخصی نیز به برنامه اضافه شده است.</p><p className="mt-2">برای ثبت مرخصی، وارد بخش «ثبت مرخصی» شوید، نوع مرخصی را انتخاب کنید و روزهایی را که مرخصی بوده‌اید، به‌صورت جداگانه ثبت کنید.</p><p className="mt-2">مرخصی‌های ثبت‌شده به‌صورت خودکار در برگه گزارش چاپی شما درج خواهند شد.</p></div><div><h3 className="font-black text-[#112764]">۴. ورود دستی اعداد جمع‌بندی چاپ</h3><p className="mt-2">گاهی ممکن است موعد تحویل برگه کارکرد فرا برسد، در حالی که هنوز آخرین سرویس شما به پایان نرسیده باشد.</p><p className="mt-2">در چنین شرایطی می‌توانید سرویس‌های انجام‌شده را از برنامه چاپ بگیرید و اطلاعات سرویس آخر را پس از پایان کار، به‌صورت دستی روی برگه بنویسید.</p><p className="mt-2">برای استفاده از این امکان، وارد بخش «تنظیمات چاپ» شوید و گزینه «نمایش اعداد جمع‌بندی چاپ» را غیرفعال کنید.</p></div><hr className="border-slate-200" /><p>از همراهی شما سپاسگزارم.</p><p>امیدوارم سیربوک بتواند کار ثبت و نگهداری سوابق سرویس را برای شما آسان‌تر کند.</p><p>با آرزوی سلامتی و سیر ایمن برای همه همکاران عزیز ❤️</p><div className="flex items-center justify-center" aria-label="راه‌های ارتباطی"><a data-testid="creator-eitaa" href="https://eitaa.com/sajadrajabi67" target="_blank" rel="noopener noreferrer" aria-label="ایتا" className="grid h-12 w-12 place-items-center rounded-xl transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"><img src="https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/6edd2d1b-29bd-40a7-85e4-dd2366dc9c91.png" alt="" className="h-9 w-9 object-contain" /></a></div></div><p data-testid="app-version" className="mt-6 text-center text-sm font-black text-blue-800">ویرایش برنامه: ۱.۰.۹</p></Card></section>}
   </div><BottomNavigation page={page} goHome={() => setPage('home')} goServices={() => { setMonthAction('list'); setPage('months'); }} goReport={() => { openReport(); }} goCreator={() => setPage('seer')} goVoiceAssistant={() => setPage('voice-assistant')} />{notice && <NoticeToast notice={notice} />}
   {(modal === 'month' || modal === 'rename') && <Modal title={modal === 'month' ? 'ایجاد ماه کارکرد' : 'تغییر نام ماه'} close={() => { setModal(null); setActiveMonth(null); }}><p className="mb-3 text-sm leading-7 text-slate-500">{modal === 'rename' ? 'آیا مطمئن هستید که می‌خواهید نام این ماه را تغییر دهید؟' : 'نام ماه کارکرد را وارد کنید.'}</p><input data-testid="month-name" value={monthName} onChange={(event) => setMonthName(event.target.value)} className="input" placeholder="شهریور تا مهر" /><div className="mt-4 flex flex-wrap gap-2"><Button testId="save-month" className="min-w-0 flex-1" onClick={saveMonth}>{modal === 'rename' ? 'بله، تغییر داده شود' : 'ثبت ماه'}</Button><Button kind="soft" onClick={() => { setModal(null); setActiveMonth(null); }}>انصراف</Button></div></Modal>}
