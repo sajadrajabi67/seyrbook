@@ -2,10 +2,7 @@ name: Build Seyrbook Release APK
 # Build release APK for approved source updates (manual approval retained)
 
 on:
-  # Temporary feature-branch trigger to produce the requested Android APK; never builds a web preview.
-  push:
-    branches:
-      - feature/vosk-persian-live
+  # APK builds are started manually only, after the user approves the final build.
   workflow_dispatch:
 
 jobs:
