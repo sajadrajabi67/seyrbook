@@ -192,11 +192,16 @@ jobs:
               }
           }
           JAVA
-          printf 'package %s;\n' "$PACKAGE" > "$PACKAGE_DIR/VoskSpeechPlugin.java"
-          cat >> "$PACKAGE_DIR/VoskSpeechPlugin.java" <<'JAVA'
+          printf 'package %s;\n' "$PACKAGE" > "$PACKAGE_DIR/AndroidSpeechPlugin.java"
+          cat >> "$PACKAGE_DIR/AndroidSpeechPlugin.java" <<'JAVA'
           import android.Manifest;
+          import android.content.Intent;
+          import android.os.Bundle;
           import android.os.Handler;
           import android.os.Looper;
+          import android.speech.RecognitionListener;
+          import android.speech.RecognizerIntent;
+          import android.speech.SpeechRecognizer;
           import com.getcapacitor.JSObject;
           import com.getcapacitor.PermissionState;
           import com.getcapacitor.Plugin;
@@ -205,201 +210,24 @@ jobs:
           import com.getcapacitor.annotation.CapacitorPlugin;
           import com.getcapacitor.annotation.Permission;
           import com.getcapacitor.annotation.PermissionCallback;
-          import org.json.JSONObject;
-          import org.vosk.Model;
-          import org.vosk.Recognizer;
-          import org.vosk.android.RecognitionListener;
-          import org.vosk.android.SpeechService;
-          import java.io.BufferedInputStream;
-          import java.io.BufferedOutputStream;
-          import java.io.File;
-          import java.io.FileInputStream;
-          import java.io.FileOutputStream;
-          import java.io.IOException;
-          import java.io.InputStream;
-          import java.net.HttpURLConnection;
-          import java.net.URL;
-          import java.util.concurrent.ExecutorService;
-          import java.util.concurrent.Executors;
-          import java.util.concurrent.atomic.AtomicBoolean;
-          import java.util.zip.ZipEntry;
-          import java.util.zip.ZipInputStream;
+          import java.util.ArrayList;
 
-          @CapacitorPlugin(
-              name = "VoskSpeech",
-              permissions = {
-                  @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
-              }
-          )
-          public class VoskSpeechPlugin extends Plugin implements RecognitionListener {
-              private static final String MODEL_NAME = "vosk-model-small-fa-0.42";
-              private static final String MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip";
-              private final ExecutorService worker = Executors.newSingleThreadExecutor();
-              private final AtomicBoolean preparing = new AtomicBoolean(false);
-              private volatile Model model;
-              private SpeechService speechService;
-              private Recognizer recognizer;
-              private final Handler mainHandler = new Handler(Looper.getMainLooper());
+          @CapacitorPlugin(name = "AndroidSpeech", permissions = {
+              @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
+          })
+          public class AndroidSpeechPlugin extends Plugin implements RecognitionListener {
+              private SpeechRecognizer recognizer;
+              private final Handler handler = new Handler(Looper.getMainLooper());
               private final StringBuilder recognizedText = new StringBuilder();
+              private boolean listening = false;
+              private boolean stopping = false;
               private PluginCall pendingStopCall;
               private Runnable stopTimeout;
 
               @PluginMethod
-              public void prepare(PluginCall call) {
-                  if (model != null) {
-                      JSObject result = new JSObject();
-                      result.put("ready", true);
-                      result.put("downloaded", false);
-                      call.resolve(result);
-                      return;
-                  }
-                  if (!preparing.compareAndSet(false, true)) {
-                      call.reject("موتور تشخیص گفتار در حال آماده‌سازی است.");
-                      return;
-                  }
-                  worker.execute(() -> {
-                      boolean downloaded = false;
-                      try {
-                          File modelDir = new File(getContext().getFilesDir(), MODEL_NAME);
-                          if (!isValidModel(modelDir)) {
-                              downloadAndExtract(modelDir);
-                              downloaded = true;
-                          }
-                          Model loaded = new Model(modelDir.getAbsolutePath());
-                          model = loaded;
-                          final boolean wasDownloaded = downloaded;
-                          getActivity().runOnUiThread(() -> {
-                              preparing.set(false);
-                              JSObject progress = new JSObject();
-                              progress.put("phase", "ready");
-                              progress.put("progress", 100);
-                              notifyListeners("modelProgress", progress);
-                              JSObject result = new JSObject();
-                              result.put("ready", true);
-                              result.put("downloaded", wasDownloaded);
-                              call.resolve(result);
-                          });
-                      } catch (Exception error) {
-                          preparing.set(false);
-                          getActivity().runOnUiThread(() -> call.reject("آماده‌سازی موتور فارسی انجام نشد: " + error.getMessage(), error));
-                      }
-                  });
-              }
-
-              private boolean isValidModel(File dir) {
-                  return new File(dir, "am/final.mdl").isFile()
-                      && new File(dir, "conf/model.conf").isFile();
-              }
-
-              private void downloadAndExtract(File modelDir) throws Exception {
-                  File zipFile = new File(getContext().getCacheDir(), "vosk-fa-model.zip");
-                  HttpURLConnection connection = (HttpURLConnection) new URL(MODEL_URL).openConnection();
-                  connection.setConnectTimeout(20000);
-                  connection.setReadTimeout(45000);
-                  connection.setInstanceFollowRedirects(true);
-                  connection.connect();
-                  int code = connection.getResponseCode();
-                  if (code < 200 || code >= 300) {
-                      connection.disconnect();
-                      throw new IOException("دریافت مدل فارسی از منبع رسمی ناموفق بود (HTTP " + code + ").");
-                  }
-                  long total = connection.getContentLength();
-                  try (InputStream input = new BufferedInputStream(connection.getInputStream());
-                       FileOutputStream output = new FileOutputStream(zipFile)) {
-                      byte[] buffer = new byte[65536];
-                      long copied = 0;
-                      int count;
-                      int lastProgress = -1;
-                      while ((count = input.read(buffer)) != -1) {
-                          output.write(buffer, 0, count);
-                          copied += count;
-                          if (total > 0) {
-                              int percent = (int) Math.min(99, copied * 100 / total);
-                              if (percent != lastProgress && percent % 2 == 0) {
-                                  lastProgress = percent;
-                                  emitProgress("download", percent);
-                              }
-                          }
-                      }
-                      output.flush();
-                  } finally {
-                      connection.disconnect();
-                  }
-
-                  File staging = new File(getContext().getFilesDir(), MODEL_NAME + ".installing");
-                  deleteRecursively(staging);
-                  if (!staging.mkdirs() && !staging.isDirectory()) throw new IOException("ساخت پوشه مدل ممکن نشد.");
-                  emitProgress("extract", 0);
-                  String stagingPath = staging.getCanonicalPath() + File.separator;
-                  try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(new FileInputStream(zipFile)))) {
-                      ZipEntry entry;
-                      byte[] buffer = new byte[32768];
-                      while ((entry = zip.getNextEntry()) != null) {
-                          String entryName = entry.getName();
-                          int slash = entryName.indexOf('/');
-                          if (slash < 0 || slash == entryName.length() - 1) {
-                              zip.closeEntry();
-                              continue;
-                          }
-                          String relative = entryName.substring(slash + 1);
-                          if (relative.isEmpty()) {
-                              zip.closeEntry();
-                              continue;
-                          }
-                          File target = new File(staging, relative);
-                          if (!target.getCanonicalPath().startsWith(stagingPath)) {
-                              throw new IOException("مسیر نامعتبر در فایل مدل شناسایی شد.");
-                          }
-                          if (entry.isDirectory()) {
-                              if (!target.mkdirs() && !target.isDirectory()) throw new IOException("ساخت پوشه مدل ممکن نشد.");
-                          } else {
-                              File parent = target.getParentFile();
-                              if (parent != null && !parent.mkdirs() && !parent.isDirectory()) throw new IOException("ساخت پوشه مدل ممکن نشد.");
-                              try (BufferedOutputStream output = new BufferedOutputStream(new FileOutputStream(target))) {
-                                  int count;
-                                  while ((count = zip.read(buffer)) != -1) output.write(buffer, 0, count);
-                              }
-                          }
-                          zip.closeEntry();
-                      }
-                  }
-                  if (!isValidModel(staging)) {
-                      deleteRecursively(staging);
-                      throw new IOException("فایل مدل فارسی ناقص یا نامعتبر است.");
-                  }
-                  deleteRecursively(modelDir);
-                  if (!staging.renameTo(modelDir)) {
-                      deleteRecursively(staging);
-                      throw new IOException("نصب مدل فارسی در حافظه گوشی ناموفق بود.");
-                  }
-                  zipFile.delete();
-                  emitProgress("extract", 100);
-              }
-
-              private void emitProgress(String phase, int percent) {
-                  Runnable publish = () -> {
-                      JSObject event = new JSObject();
-                      event.put("phase", phase);
-                      event.put("progress", percent);
-                      notifyListeners("modelProgress", event);
-                  };
-                  if (getActivity() != null) getActivity().runOnUiThread(publish);
-                  else publish.run();
-              }
-
-              private void deleteRecursively(File file) {
-                  if (file == null || !file.exists()) return;
-                  if (file.isDirectory()) {
-                      File[] children = file.listFiles();
-                      if (children != null) for (File child : children) deleteRecursively(child);
-                  }
-                  file.delete();
-              }
-
-              @PluginMethod
               public void start(PluginCall call) {
-                  if (model == null) {
-                      call.reject("ابتدا باید موتور گفتار فارسی آماده شود.");
+                  if (!SpeechRecognizer.isRecognitionAvailable(getContext())) {
+                      call.reject("سرویس تشخیص گفتار در این گوشی در دسترس نیست. لطفاً سرویس گفتار گوگل یا سرویس فارسی گوشی را فعال کنید.");
                       return;
                   }
                   if (getPermissionState("microphone") != PermissionState.GRANTED) {
@@ -417,153 +245,168 @@ jobs:
 
               private void beginListening(PluginCall call) {
                   try {
-                      if (speechService != null) {
-                          JSObject alreadyListening = new JSObject();
-                          alreadyListening.put("listening", true);
-                          call.resolve(alreadyListening);
+                      if (recognizer != null && listening) {
+                          JSObject result = new JSObject();
+                          result.put("listening", true);
+                          call.resolve(result);
                           return;
                       }
+                      releaseRecognizer();
                       synchronized (recognizedText) { recognizedText.setLength(0); }
-                      recognizer = new Recognizer(model, 16000.0f);
-                      speechService = new SpeechService(recognizer, 16000.0f);
-                      speechService.startListening(this);
+                      stopping = false;
+                      listening = true;
+                      recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
+                      recognizer.setRecognitionListener(this);
+                      startListeningRequest();
                       JSObject result = new JSObject();
                       result.put("listening", true);
                       call.resolve(result);
                   } catch (Exception error) {
-                      releaseSpeech();
-                      call.reject("شروع میکروفون ممکن نشد: " + error.getMessage(), error);
+                      listening = false;
+                      releaseRecognizer();
+                      call.reject("شروع تشخیص گفتار ممکن نشد: " + error.getMessage(), error);
                   }
+              }
+
+              private void startListeningRequest() {
+                  if (recognizer == null || !listening || stopping) return;
+                  Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR");
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR");
+                  intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                  intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                  intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
+                  recognizer.startListening(intent);
               }
 
               @PluginMethod
               public void stop(PluginCall call) {
-                  final SpeechService service;
-                  synchronized (this) {
-                      if (pendingStopCall != null) {
-                          call.reject("در حال تکمیل گفتار قبلی هستیم.");
-                          return;
-                      }
-                      service = speechService;
-                      if (service == null) {
-                          JSObject result = new JSObject();
-                          result.put("stopped", true);
-                          synchronized (recognizedText) { result.put("text", recognizedText.toString().trim()); }
-                          call.resolve(result);
-                          return;
-                      }
-                      pendingStopCall = call;
-                      stopTimeout = this::completePendingStop;
-                      mainHandler.postDelayed(stopTimeout, 5000);
+                  if (pendingStopCall != null) {
+                      call.reject("در حال تکمیل پاسخ قبلی هستیم.");
+                      return;
                   }
-                  // SpeechService.stop() waits for its recognizer thread, so never run it on Android's UI thread.
-                  worker.execute(() -> {
-                      try {
-                          service.stop();
-                      } catch (Exception error) {
-                          mainHandler.post(this::completePendingStop);
-                      }
-                  });
+                  if (recognizer == null || !listening) {
+                      JSObject result = new JSObject();
+                      result.put("stopped", true);
+                      synchronized (recognizedText) { result.put("text", recognizedText.toString().trim()); }
+                      call.resolve(result);
+                      return;
+                  }
+                  stopping = true;
+                  pendingStopCall = call;
+                  stopTimeout = this::completeStop;
+                  handler.postDelayed(stopTimeout, 5000);
+                  try { recognizer.stopListening(); }
+                  catch (Exception error) { completeStop(); }
               }
 
-              private void completePendingStop() {
-                  final PluginCall call;
-                  synchronized (this) {
-                      if (pendingStopCall == null) return;
-                      call = pendingStopCall;
-                      pendingStopCall = null;
-                      if (stopTimeout != null) {
-                          mainHandler.removeCallbacks(stopTimeout);
-                          stopTimeout = null;
-                      }
-                  }
-                  releaseSpeechAfterStop();
+              private void completeStop() {
+                  PluginCall call = pendingStopCall;
+                  if (call == null) return;
+                  pendingStopCall = null;
+                  if (stopTimeout != null) { handler.removeCallbacks(stopTimeout); stopTimeout = null; }
+                  listening = false;
+                  stopping = false;
                   JSObject result = new JSObject();
                   result.put("stopped", true);
                   synchronized (recognizedText) { result.put("text", recognizedText.toString().trim()); }
                   call.resolve(result);
               }
 
-              private synchronized void releaseSpeechAfterStop() {
-                  if (speechService != null) {
-                      try { speechService.shutdown(); } catch (Exception ignored) { }
-                      speechService = null;
+              private void appendResult(String value) {
+                  if (value == null || value.trim().isEmpty()) return;
+                  String clean = value.trim();
+                  synchronized (recognizedText) {
+                      if (recognizedText.length() > 0) recognizedText.append(' ');
+                      recognizedText.append(clean);
                   }
-                  if (recognizer != null) {
-                      try { recognizer.close(); } catch (Exception ignored) { }
-                      recognizer = null;
-                  }
+                  JSObject event = new JSObject();
+                  event.put("text", clean);
+                  notifyListeners("result", event);
               }
 
-              private synchronized void releaseSpeech() {
-                  if (speechService != null) {
-                      try { speechService.stop(); } catch (Exception ignored) { }
-                      try { speechService.shutdown(); } catch (Exception ignored) { }
-                      speechService = null;
-                  }
-                  if (recognizer != null) {
-                      try { recognizer.close(); } catch (Exception ignored) { }
-                      recognizer = null;
-                  }
+              private void publishError(String message) {
+                  JSObject event = new JSObject();
+                  event.put("message", message);
+                  notifyListeners("speechError", event);
               }
 
-              private String resultText(String json, String key) {
-                  try { return new JSONObject(json).optString(key, "").trim(); }
-                  catch (Exception ignored) { return ""; }
+              @Override public void onReadyForSpeech(Bundle params) { }
+              @Override public void onBeginningOfSpeech() { }
+              @Override public void onRmsChanged(float rmsdB) { }
+              @Override public void onBufferReceived(byte[] buffer) { }
+              @Override public void onEndOfSpeech() { }
+
+              @Override
+              public void onError(int error) {
+                  if (stopping) { completeStop(); return; }
+                  if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                      handler.postDelayed(() -> {
+                          if (listening && !stopping) {
+                              try { startListeningRequest(); }
+                              catch (Exception ignored) { publishError("تشخیص گفتار دوباره شروع نشد. دوباره میکروفون را لمس کنید."); }
+                          }
+                      }, 250);
+                      return;
+                  }
+                  listening = false;
+                  String message = error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT
+                      ? "ارتباط با سرویس آنلاین تشخیص گفتار برقرار نشد. اینترنت را بررسی کنید."
+                      : error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED
+                      ? "تشخیص گفتار فارسی در سرویس فعال گوشی پشتیبانی نمی‌شود."
+                      : "تشخیص گفتار متوقف شد. لطفاً دوباره تلاش کنید.";
+                  publishError(message);
+                  releaseRecognizer();
               }
 
               @Override
-              public void onPartialResult(String hypothesis) {
-                  String value = resultText(hypothesis, "partial");
-                  if (!value.isEmpty()) {
+              public void onResults(Bundle results) {
+                  ArrayList<String> matches = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                  if (matches != null && !matches.isEmpty()) appendResult(matches.get(0));
+                  if (stopping) completeStop();
+                  else if (listening) handler.postDelayed(() -> {
+                      if (listening && !stopping) {
+                          try { startListeningRequest(); }
+                          catch (Exception error) {
+                              listening = false;
+                              publishError("ادامه تشخیص گفتار ممکن نشد. دوباره میکروفون را لمس کنید.");
+                              releaseRecognizer();
+                          }
+                      }
+                  }, 250);
+              }
+
+              @Override
+              public void onPartialResults(Bundle partialResults) {
+                  ArrayList<String> matches = partialResults == null ? null : partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                  if (matches != null && !matches.isEmpty()) {
                       JSObject event = new JSObject();
-                      event.put("text", value);
+                      event.put("text", matches.get(0));
                       notifyListeners("partialResult", event);
                   }
               }
 
-              @Override
-              public void onResult(String hypothesis) {
-                  emitRecognized(resultText(hypothesis, "text"));
-              }
+              @Override public void onEvent(int eventType, Bundle params) { }
 
-              @Override
-              public void onFinalResult(String hypothesis) {
-                  emitRecognized(resultText(hypothesis, "text"));
-                  // The final callback is the acknowledgement that the last spoken fragment was collected.
-                  completePendingStop();
-              }
-
-              private void emitRecognized(String value) {
-                  if (value.isEmpty()) return;
-                  synchronized (recognizedText) {
-                      if (recognizedText.length() > 0) recognizedText.append(' ');
-                      recognizedText.append(value);
+              private void releaseRecognizer() {
+                  if (recognizer != null) {
+                      try { recognizer.cancel(); } catch (Exception ignored) { }
+                      try { recognizer.destroy(); } catch (Exception ignored) { }
+                      recognizer = null;
                   }
-                  JSObject event = new JSObject();
-                  event.put("text", value);
-                  notifyListeners("result", event);
               }
-
-              @Override
-              public void onError(Exception error) {
-                  JSObject event = new JSObject();
-                  event.put("message", error == null ? "خطای نامشخص در میکروفون." : String.valueOf(error.getMessage()));
-                  notifyListeners("speechError", event);
-                  releaseSpeech();
-              }
-
-              @Override
-              public void onTimeout() { }
 
               @Override
               protected void handleOnDestroy() {
-                  releaseSpeech();
-                  if (model != null) {
-                      try { model.close(); } catch (Exception ignored) { }
-                      model = null;
+                  listening = false;
+                  stopping = false;
+                  if (stopTimeout != null) handler.removeCallbacks(stopTimeout);
+                  if (pendingStopCall != null) {
+                      pendingStopCall.reject("صفحه تشخیص گفتار بسته شد.");
+                      pendingStopCall = null;
                   }
-                  worker.shutdownNow();
+                  releaseRecognizer();
                   super.handleOnDestroy();
               }
           }
@@ -584,7 +427,7 @@ jobs:
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(NativeDownloadsPlugin.class);
-                  registerPlugin(VoskSpeechPlugin.class);
+                  registerPlugin(AndroidSpeechPlugin.class);
                   super.onCreate(savedInstanceState);
                   // Allow the app-owned welcome message to play automatically on each page entry.
                   getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
@@ -632,16 +475,12 @@ jobs:
           }
           JAVA
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q 'android.permission.RECORD_AUDIO' "$MANIFEST"; then
-            sed -i 's#<application#    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application#' "$MANIFEST"
-          fi
-          cat >> android/app/build.gradle <<'GRADLE'
-
-          dependencies {
-              implementation 'com.alphacephei:vosk-android:0.3.75'
-          }
-          GRADLE
-          echo "Offline Persian Vosk speech engine and microphone permission configured."
+          for PERMISSION in android.permission.RECORD_AUDIO android.permission.INTERNET; do
+            if ! grep -q "$PERMISSION" "$MANIFEST"; then
+              sed -i "s#<application#    <uses-permission android:name=\"$PERMISSION\" />\\n    <application#" "$MANIFEST"
+            fi
+          done
+          echo "Android online Persian speech recognition and microphone/internet permissions configured."
           echo "White status bar, dark system icons, and top safe inset configured."
 
       - name: Apply Seyrbook launcher icon
