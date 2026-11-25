@@ -3,8 +3,6 @@ name: Build Seyrbook Release APK
 
 on:
   # APK builds are started manually only, after the user approves the final build.
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
