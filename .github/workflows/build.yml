@@ -1,5 +1,5 @@
 name: Build Seyrbook Release APK
-# Build release APK for approved source updates (manual approval retained)
+# Build release APK for approved source updates (draft PR validation)
 
 on:
   pull_request:
