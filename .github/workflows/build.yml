@@ -106,12 +106,11 @@ jobs:
               path = Path(name)
               if path.exists():
                   text = path.read_text()
-                  if "jitpack.io" not in text and "mavenCentral()" in text:
-                      text = text.replace(
-                          "mavenCentral()",
-                          'mavenCentral()\\n        maven { url "https://jitpack.io" }'
-                      )
-                      path.write_text(text)
+                  text = text.replace(
+                      "mavenCentral()",
+                      'mavenCentral()\\n        maven { url "https://jitpack.io" }'
+                  )
+                  path.write_text(text)
           PY
           cat >> android/app/build.gradle <<'GRADLE'
 
