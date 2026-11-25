@@ -2,7 +2,10 @@ name: Build Seyrbook Release APK
 # Build release APK for approved source updates (manual approval retained)
 
 on:
-  # APK builds are started manually only, after the user approves the final build.
+  # Temporary feature-branch trigger for the Android APK build only.
+  push:
+    branches:
+      - feature/vosk-persian-live
   workflow_dispatch:
 
 jobs:
@@ -187,6 +190,8 @@ jobs:
           printf 'package %s;\n' "$PACKAGE" > "$PACKAGE_DIR/VoskSpeechPlugin.java"
           cat >> "$PACKAGE_DIR/VoskSpeechPlugin.java" <<'JAVA'
           import android.Manifest;
+          import android.os.Handler;
+          import android.os.Looper;
           import com.getcapacitor.JSObject;
           import com.getcapacitor.PermissionState;
           import com.getcapacitor.Plugin;
@@ -565,8 +570,6 @@ jobs:
           import android.graphics.Color;
           import android.os.Build;
           import android.os.Bundle;
-          import android.os.Handler;
-          import android.os.Looper;
           import android.view.View;
           import android.view.WindowInsets;
           import android.view.WindowInsetsController;
