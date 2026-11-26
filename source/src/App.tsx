@@ -204,8 +204,9 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
       if(!startTrain&&!v.startTrain&&trainMatches[0])v.startTrain=trainMatches[0];
       if(!endTrain&&!v.endTrain&&trainMatches.length>1)v.endTrain=trainMatches[1];
     }
-    const clocks=[...text.matchAll(/ساعت\s*([^،؛.!؟]+?)(?=\s+(?:قطار|از|به|برگشت|رفتم|رفتیم|بردم|بردیم|رسیدم|همکار|توضیحات|توضیح)(?:\s|$)|$)/gu)]
-      .map(match=>parseRailTime(match[1])).filter((time):time is string=>Boolean(time));
+    const clocks=[...text.matchAll(/ساعت\s*([^،؛.!؟]+)/gu)]
+      .map(match=>match[1].split(/\s+(?:قطار|کشیک|مانور|دپو|از|به|برگشت|رفتم|رفتیم|بردم|بردیم|رسیدم|رسیدیم|همکار|توضیحات|توضیح|شروع|تموم|تمام|پایان|رو|را)(?:\s|$)/u)[0])
+      .map(value=>parseRailTime(value)).filter((time):time is string=>Boolean(time));
     if(clocks.length > 1) { v.startTime=clocks[0]; v.endTime=clocks[1]; }
     else if(clocks.length === 1) {
       const returnOnly = /برگشت|رسیدم|رسیدیم/u.test(text) && !/حرکت|شروع|رفتم|رفتیم/u.test(text);
@@ -217,7 +218,7 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
     if(startDateMatch){const d=dateValue(startDateMatch[1]);if(d)v.startDate=d;}
     const endDateMatch=text.match(/(?:تاریخ\s*(?:برگشت|پایان)|در\s*تاریخ\s*پایان|روز\s*پایان)\s*([^،؛.!؟]+)/u);
     if(endDateMatch){const d=dateValue(endDateMatch[1]);if(d)v.endDate=d;}
-    const naturalDate=dateValue(text);if(naturalDate){if(/برگشت|پایان|رسیدم|رسیدیم|تموم|تمام/u.test(text))v.endDate=naturalDate;else v.startDate=naturalDate;}
+    const naturalDate=dateValue(text);if(naturalDate){if(/برگشت|پایان|رسیدم|رسیدیم/u.test(text))v.endDate=naturalDate;else v.startDate=naturalDate;}
     if(v.endTime&&!v.endDate&&v.startDate)v.endDate=v.startDate;
     const duration=text.match(/(?:مدت\s*کار|جمع\s*ساعت\s*کار|ساعت\s*کارم?)\s*(?:من)?\s*([۰-۹0-9]+|[\u0600-\u06FF\s‌]+?)\s*(?:ساعت|بود|است|،|$)/u);
     if(duration){const n=parseRailNumber(duration[1]);if(n!==null&&n>=0&&n<=999){v.workDuration=String(n).padStart(2,'0')+':00';v.manual=true;}}
