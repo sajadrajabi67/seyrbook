@@ -34,4 +34,4 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Execute the same INT4 graph with tract
         working-directory: native/shenava
-        run: cargo run -- ../../model.int4.onnx
+        run: cargo run --release -- ../../model.int4.onnx
