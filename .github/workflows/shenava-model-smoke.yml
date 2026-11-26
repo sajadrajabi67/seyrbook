@@ -42,8 +42,11 @@ jobs:
           curl -L --fail --retry 3 "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.0-ONNX-fp16/resolve/d393dce04e8b8f4ae87e7cbc0c2d7c48072c44a2/mel_filters_slaney_80x257.json" -o native/shenava/mel_filters_slaney_80x257.json
           echo "04f941c658b62f9dd41c98f992ce0ea3ff32ec2e013fc88f0eedf74558fa7cb3  native/shenava/preprocessor-reference.json" | sha256sum --check
           echo "327ad485dfcf1cbd9405ea6512aa0a788990a5c98ef14ba8585896cdc9749866  native/shenava/mel_filters_slaney_80x257.json" | sha256sum --check
-      - name: Install CPU graph runtime
-        run: python -m pip install --disable-pip-version-check numpy onnxruntime
+      - name: Install CPU graph runtime and audio tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --disable-pip-version-check numpy onnxruntime requests
       - name: Test audio feature extraction and publisher filterbank
         working-directory: native/shenava
         run: |
@@ -70,6 +73,9 @@ jobs:
         continue-on-error: true
         working-directory: native/shenava
         run: python compare_streaming_parity.py
+      - name: Run one real Persian FLEURS utterance through INT4
+        working-directory: native/shenava
+        run: python real_audio_smoke_test.py
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
       - name: Execute INT4 streaming graph with tract
