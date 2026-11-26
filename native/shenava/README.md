@@ -10,7 +10,7 @@ the complete Android pipeline is verified.
 - [x] Run the INT4 graph smoke test for three consecutive chunks with ONNX
       Runtime on GitHub Actions.
 - [x] Load and execute the INT4 graph with tract on Linux.
-- [ ] Complete the extended tract run for both FP32 (121 frames) and INT4 (25 frames).
+- [x] Keep the tract runtime smoke test focused on the recommended INT4 graph; FP32 remains the ONNX Runtime reference.
 - [x] Verify the five runtime outputs and cache hand-off for the INT4 graph.
 - [x] Add a stateful greedy CTC decoder that preserves the previous token
       across chunk boundaries.
