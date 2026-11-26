@@ -161,161 +161,311 @@ class VoiceAssistantErrorBoundary extends Component<{ children: React.ReactNode 
     return this.props.children;
   }
 }
-function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete, onSavePartial, onUpdateExisting }: { back: () => void; monthId: string; serviceNumber: number; services: Service[]; onComplete: (values: Partial<Service>) => void; onSavePartial: (values: Partial<Service>) => void; onUpdateExisting: (values: Service) => void }) {
-  type Step = 'kind'|'dutyType'|'colleague'|'startDate'|'startTrain'|'startTime'|'endDate'|'endTrain'|'endTime'|'durationMode'|'durationHours'|'notes'|'review'|'editLookup'|'editConfirm';
-  const [step,setStep]=useState<Step>('kind');
-  const [values,setValues]=useState<Partial<Service>>({});
+function VoiceAssistantPage({ monthId, serviceNumber, onComplete }: {
+  back: () => void;
+  monthId: string;
+  serviceNumber: number;
+  services: Service[];
+  onComplete: (values: Partial<Service>) => void;
+  onSavePartial: (values: Partial<Service>) => void;
+  onUpdateExisting: (values: Service) => void;
+}) {
+  type Stage = 'kind' | 'capture';
+  const [stage,setStage]=useState<Stage>('kind');
+  const [kind,setKind]=useState<Service['kind']|null>(null);
   const [status,setStatus]=useState<'idle'|'preparing'|'finishing'|'listening'|'error'>('idle');
-  
-  const [partial,setPartial]=useState(''),[transcript,setTranscript]=useState(''),[errorText,setErrorText]=useState('');
-  const [welcomeDone]=useState(true);
-  const [messages,setMessages]=useState<Array<{role:'assistant'|'user';text:string}>>([{role:'assistant',text:'سلام، من دستیار صوتی سیر هستم.\n\nچه سرویسی رو می‌خوای ثبت کنی؟\n\nمسافری یا کشیک؟'}]);
-  const [partialReview,setPartialReview]=useState(false);const [editTarget,setEditTarget]=useState<Service|null>(null);
-  const transcriptRef=useRef(''),partialRef=useRef(''),listeningRef=useRef(false),stoppingRef=useRef(false);
+  const [partial,setPartial]=useState('');
+  const [transcript,setTranscript]=useState('');
+  const [errorText,setErrorText]=useState('');
+  const [messages,setMessages]=useState<Array<{role:'assistant'|'user';text:string}>>([
+    {role:'assistant',text:'سلام، من دستیار صوتی سیر هستم.\n\nچه سرویسی رو می‌خوای ثبت کنی؟\n\nمسافری یا کشیک؟'}
+  ]);
+  const transcriptRef=useRef('');
+  const partialRef=useRef('');
+  const listeningRef=useRef(false);
+  const stoppingRef=useRef(false);
   const conversationRef=useRef<HTMLDivElement|null>(null);
-  const stepHistory=useRef<Step[]>([]);
-  const prompts:Record<Step,string>={kind:'نوع سرویس را بفرمایید: مسافری یا کشیک؟',editLookup:'شماره سرویس را بفرمایید؛ یا بگویید آخرین سرویس ناقص.',editConfirm:'آیا می‌خواهید این سرویس را تکمیل کنید؟',dutyType:'نوع کشیک را بفرمایید: دپو یا مانور؟',colleague:'نام همکار را بفرمایید.',startDate:'تاریخ قطار رفت را بفرمایید؛ می‌توانید بگویید امروز.',startTrain:'کد عددی قطار رفت را بفرمایید.',startTime:'ساعت قطار رفت را بفرمایید.',endDate:'تاریخ قطار برگشت را بفرمایید.',endTrain:'کد عددی قطار برگشت را بفرمایید.',endTime:'ساعت قطار برگشت را بفرمایید.',durationMode:'جمع ساعت کار به صورت واقعی محاسبه شود یا دستی؟',durationHours:'ساعت را بفرمایید.',notes:'توضیحات را بفرمایید؛ اگر توضیحی ندارید بگویید رد.',review:'اطلاعات آماده بررسی است.'};
-  const numberWords:Record<string,number>={صفر:0,یک:1,یه:1,دو:2,سه:3,چهار:4,پنج:5,شش:6,هفت:7,هشت:8,نه:9,ده:10,یازده:11,دوازده:12,سیزده:13,چهارده:14,پانزده:15,شانزده:16,هفده:17,هجده:18,نوزده:19,بیست:20,سی:30,چهل:40,پنجاه:50,شصت:60,هفتاد:70,هشتاد:80,نود:90,صد:100,دویست:200,سیصد:300,چهارصد:400,پانصد:500,ششصد:600,هفتصد:700,هشتصد:800,نهصد:900};
-  const numberValue=(raw:unknown):number|null=>{const safeRaw=String(raw??'');const d=safeRaw.match(/[۰-۹0-9]+/);if(d)return Number(toEnglishDigits(d[0]));const words=safeRaw.replace(/ساعت|دقیقه|عدد/g,' ').split(/[\s،,]+/).filter(x=>x&&x!=='و');if(!words.length||words.some(x=>numberWords[x]===undefined))return null;return words.reduce((sum,x)=>sum+numberWords[x],0);};
-  const dateValue=(raw:unknown):string|null=>{
+
+  const say=(text:string)=>setMessages(items=>[...items,{role:'assistant',text}]);
+
+  const dateValue=(raw:string):string|null=>{
     const spoken=normalizeRailSpeech(raw);
     const relative:Record<string,number>={امروز:0,'تاریخ امروز':0,دیروز:-1,پریروز:-2,فردا:1,'پس فردا':2};
     const relativeKey=Object.keys(relative).find(key=>spoken.includes(key));
-    if(relativeKey){const target=new Date();target.setDate(target.getDate()+relative[relativeKey]);const parts=new Intl.DateTimeFormat('en-u-ca-persian',{year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(target);const get=(type:Intl.DateTimeFormatPartTypes)=>toEnglishDigits(parts.find(part=>part.type===type)?.value||'');const out=get('year')+'/'+get('month').padStart(2,'0')+'/'+get('day').padStart(2,'0');return parseJalaliDate(out)?out:null;}
+    if(relativeKey){
+      const target=new Date();
+      target.setDate(target.getDate()+relative[relativeKey]);
+      const parts=new Intl.DateTimeFormat('en-u-ca-persian',{year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(target);
+      const get=(type:Intl.DateTimeFormatPartTypes)=>toEnglishDigits(parts.find(part=>part.type===type)?.value||'');
+      const value=get('year')+'/'+get('month').padStart(2,'0')+'/'+get('day').padStart(2,'0');
+      return parseJalaliDate(value)?value:null;
+    }
     const numeric=toEnglishDigits(spoken).replace(/[.]/g,'/').match(/(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
-    if(numeric){const out=numeric[1]+'/'+numeric[2].padStart(2,'0')+'/'+numeric[3].padStart(2,'0');return parseJalaliDate(out)?out:null;}
-    const monthNames=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
-    const monthIndex=monthNames.findIndex(name=>spoken.includes(name));
-    if(monthIndex>=0){const before=spoken.slice(0,spoken.indexOf(monthNames[monthIndex])).trim();const dayText=(before.match(/([\u0600-\u06FF0-9۰-۹]+(?:\s+و\s+[\u0600-\u06FF0-9۰-۹]+)?)(?:\s*)$/u)||[])[1]||'';const day=dayText?parseRailNumber(dayText):null;const todayParts=new Intl.DateTimeFormat('en-u-ca-persian',{year:'numeric'}).formatToParts(new Date());const currentYear=Number(toEnglishDigits(todayParts.find(part=>part.type==='year')?.value||''));const yearMatch=toEnglishDigits(spoken).match(/14\d{2}/);const year=yearMatch?Number(yearMatch[0]):currentYear;if(day!==null&&day>=1&&day<=31){const out=year+'/'+String(monthIndex+1).padStart(2,'0')+'/'+String(day).padStart(2,'0');return parseJalaliDate(out)?out:null;}}
+    if(numeric){
+      const value=numeric[1]+'/'+numeric[2].padStart(2,'0')+'/'+numeric[3].padStart(2,'0');
+      return parseJalaliDate(value)?value:null;
+    }
+    const months=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
+    const monthIndex=months.findIndex(name=>spoken.includes(name));
+    if(monthIndex>=0){
+      const before=spoken.slice(0,spoken.indexOf(months[monthIndex])).trim();
+      const dayText=(before.match(/([\u0600-\u06FF0-9۰-۹]+(?:\s+و\s+[\u0600-\u06FF0-9۰-۹]+)?)(?:\s*)$/u)||[])[1]||'';
+      const day=dayText?parseRailNumber(dayText):null;
+      const yearParts=new Intl.DateTimeFormat('en-u-ca-persian',{year:'numeric'}).formatToParts(new Date());
+      const currentYear=Number(toEnglishDigits(yearParts.find(part=>part.type==='year')?.value||''));
+      const yearMatch=toEnglishDigits(spoken).match(/14\d{2}/);
+      const year=yearMatch?Number(yearMatch[0]):currentYear;
+      if(day!==null&&day>=1&&day<=31){
+        const value=year+'/'+String(monthIndex+1).padStart(2,'0')+'/'+String(day).padStart(2,'0');
+        return parseJalaliDate(value)?value:null;
+      }
+    }
     return null;
   };
-  const todayJalaliString=()=>{const date=todayJalali();return toFa(`${date.year}/${String(date.month).padStart(2,'0')}/${String(date.day).padStart(2,'0')}`);};
-  const parseContinuousService=(raw:unknown):{values:Partial<Service>;missing:Step|null}|null=>{
+
+  const parseSpokenService=(raw:string,selectedKind:Service['kind']):Partial<Service>=>{
     const text=normalizeRailSpeech(raw);
-    const spokenKind=hasRailDutyIntent(text)?'duty':hasRailPassengerIntent(text)||/(سرویس|بردم|بردیم|رفتم|رفتیم|حرکت کردم|راه افتادم)/u.test(text)?'passenger':values.kind;
-    if(!spokenKind)return null;
-    const v:Partial<Service>={...values,kind:spokenKind,startDate:values.startDate||'',endDate:values.endDate||'',manual:values.manual??false,notes:values.notes||''};
-    if(v.kind==='duty'){if(/دپو/u.test(text))v.dutyType='دپو';else if(/مانور/u.test(text))v.dutyType='مانور';}
-    const colleague=extractRailColleague(text);if(colleague)v.colleague=colleague;
-    if(v.kind==='passenger'){
-      const startTrain=extractRailTrain(text,'outbound'),endTrain=extractRailTrain(text,'inbound');
-      if(startTrain)v.startTrain=startTrain;if(endTrain)v.endTrain=endTrain;
-      const trainMatches=extractRailTrainNumbers(text);
-      if(!startTrain&&!v.startTrain&&trainMatches[0])v.startTrain=trainMatches[0];
-      if(!endTrain&&!v.endTrain&&trainMatches.length>1)v.endTrain=trainMatches[1];
+    const values:Partial<Service>={kind:selectedKind,startDate:'',endDate:'',manual:false,notes:''};
+    if(selectedKind==='duty'){
+      if(/دپو/u.test(text))values.dutyType='دپو';
+      else if(/مانور/u.test(text))values.dutyType='مانور';
     }
-    const clocks=[...text.matchAll(/ساعت\s*([^،؛.!؟]+)/gu)]
+
+    const colleague=extractRailColleague(text);
+    if(colleague)values.colleague=colleague;
+
+    if(selectedKind==='passenger'){
+      const outbound=extractRailTrain(text,'outbound');
+      const inbound=extractRailTrain(text,'inbound');
+      if(outbound)values.startTrain=outbound;
+      if(inbound)values.endTrain=inbound;
+      const trainNumbers=extractRailTrainNumbers(text);
+      if(!values.startTrain&&trainNumbers[0])values.startTrain=trainNumbers[0];
+      if(!values.endTrain&&trainNumbers.length>1)values.endTrain=trainNumbers[1];
+    }
+
+    const clocks=[...text.matchAll(/ساعت\s*([^،؛.!؟]*?)(?=\s+ساعت\s|[،؛.!؟]|$)/gu)]
       .map(match=>match[1].split(/\s+(?:قطار|کشیک|مانور|دپو|از|به|برگشت|رفتم|رفتیم|بردم|بردیم|رسیدم|رسیدیم|همکار|توضیحات|توضیح|شروع|تموم|تمام|پایان|رو|را)(?:\s|$)/u)[0])
-      .map(value=>parseRailTime(value)).filter((time):time is string=>Boolean(time));
-    if(clocks.length > 1) { v.startTime=clocks[0]; v.endTime=clocks[1]; }
-    else if(clocks.length === 1) {
-      const returnOnly = /برگشت|رسیدم|رسیدیم/u.test(text) && !/حرکت|شروع|رفتم|رفتیم/u.test(text);
-      if(returnOnly && v.startTime) v.endTime=clocks[0];
-      else if(!v.startTime || /حرکت|شروع|رفتم|رفتیم/u.test(text)) v.startTime=clocks[0];
-      else v.endTime=clocks[0];
+      .map(value=>parseRailTime(value))
+      .filter((time):time is string=>Boolean(time));
+    if(clocks.length>1){
+      values.startTime=clocks[0];
+      values.endTime=clocks[1];
+    }else if(clocks.length===1){
+      const returnOnly=/(?:برگشت|رسیدم|رسیدیم|پایان|تموم|تمام)/u.test(text)&&!/(?:شروع|حرکت|رفتم|رفتیم)/u.test(text);
+      if(returnOnly)values.endTime=clocks[0];
+      else values.startTime=clocks[0];
     }
+
     const startDateMatch=text.match(/(?:تاریخ\s*(?:رفت|شروع)|در\s*تاریخ\s*شروع|روز\s*شروع)\s*([^،؛.!؟]+)/u);
-    if(startDateMatch){const d=dateValue(startDateMatch[1]);if(d)v.startDate=d;}
+    if(startDateMatch){
+      const date=dateValue(startDateMatch[1]);
+      if(date)values.startDate=date;
+    }
     const endDateMatch=text.match(/(?:تاریخ\s*(?:برگشت|پایان)|در\s*تاریخ\s*پایان|روز\s*پایان)\s*([^،؛.!؟]+)/u);
-    if(endDateMatch){const d=dateValue(endDateMatch[1]);if(d)v.endDate=d;}
-    const naturalDate=dateValue(text);if(naturalDate){if(/برگشت|پایان|رسیدم|رسیدیم/u.test(text))v.endDate=naturalDate;else v.startDate=naturalDate;}
-    if(v.endTime&&!v.endDate&&v.startDate)v.endDate=v.startDate;
+    if(endDateMatch){
+      const date=dateValue(endDateMatch[1]);
+      if(date)values.endDate=date;
+    }
+    const spokenDate=dateValue(text);
+    if(spokenDate&&!values.startDate)values.startDate=spokenDate;
+    if(values.endTime&&!values.endDate&&values.startDate)values.endDate=values.startDate;
+
     const duration=text.match(/(?:مدت\s*کار|جمع\s*ساعت\s*کار|ساعت\s*کارم?)\s*(?:من)?\s*([۰-۹0-9]+|[\u0600-\u06FF\s‌]+?)\s*(?:ساعت|بود|است|،|$)/u);
-    if(duration){const n=parseRailNumber(duration[1]);if(n!==null&&n>=0&&n<=999){v.workDuration=String(n).padStart(2,'0')+':00';v.manual=true;}}
+    if(duration){
+      const hours=parseRailNumber(duration[1]);
+      if(hours!==null&&hours>=0&&hours<=999){
+        values.workDuration=String(hours).padStart(2,'0')+':00';
+        values.manual=true;
+      }
+    }
+
     const route=extractRailRoute(text);
     const routeNotes=[route.origin?'مبدأ: '+route.origin:'',route.destination?'مقصد: '+route.destination:''].filter(Boolean);
-    const notes=text.match(/(?:توضیحات|توضیح)\s*[:：]?\s*(.+)$/u);if(notes)routeNotes.push(notes[1].trim());
-    if(routeNotes.length){const existingNotes=(values.notes||'').split(/[؛;]/).map(note=>note.trim()).filter(note=>note&&!/^(?:مبدأ|مقصد):/u.test(note));v.notes=[...existingNotes,...routeNotes].join('؛ ');}
-    const missing:Step|null=v.kind==='duty'
-      ?(!v.dutyType?'dutyType':!v.colleague?'colleague':!v.startDate?'startDate':!v.startTime?'startTime':!v.endDate?'endDate':!v.endTime?'endTime':null)
-      :(!v.colleague?'colleague':!v.startDate?'startDate':!v.startTrain?'startTrain':!v.startTime?'startTime':!v.endDate?'endDate':!v.endTrain?'endTrain':!v.endTime?'endTime':null);
-    return {values:v,missing};
+    const notes=text.match(/(?:توضیحات|توضیح)\s*[:：]?\s*(.+)$/u);
+    if(notes)routeNotes.push(notes[1].trim());
+    if(routeNotes.length)values.notes=routeNotes.join('؛ ');
+
+    return values;
   };
-  const timeValue=(raw:string):string|null=>parseRailTime(raw);
-  useEffect(()=>{const panel=conversationRef.current;if(panel)panel.scrollTop=panel.scrollHeight;},[messages,transcript,partial]);
-  const say=(text:string)=>setMessages(items=>[...items,{role:'assistant',text}]);
-  const ask=(s:Step)=>{stepHistory.current.push(step);setStep(s);say(prompts[s]);};
-  const advance=(current:Step,v:Partial<Service>):Step=>{if(current==='kind')return v.kind==='duty'?'dutyType':'colleague';if(current==='dutyType')return 'colleague';if(current==='colleague')return 'startDate';if(current==='startDate')return v.kind==='duty'?'startTime':'startTrain';if(current==='startTrain')return 'startTime';if(current==='startTime')return 'endDate';if(current==='endDate')return v.kind==='duty'?'endTime':'endTrain';if(current==='endTrain')return 'endTime';if(current==='endTime')return v.kind==='duty'?'notes':'durationMode';if(current==='durationMode')return v.manual?'durationHours':'notes';if(current==='durationHours')return 'notes';return 'review';};
+
+  const transferToForm=(spokenValues:Partial<Service>)=>{
+    const duration=spokenValues.manual
+      ?(spokenValues.workDuration||'')
+      :workDuration(spokenValues.startDate||'',spokenValues.startTime||'',spokenValues.endDate||'',spokenValues.endTime||'');
+    onComplete({
+      ...spokenValues,
+      kind:spokenValues.kind||kind||'passenger',
+      monthId,
+      number:serviceNumber,
+      id:makeId(),
+      createdAt:Date.now(),
+      workDuration:duration,
+      belowRest:spokenValues.kind==='duty'?'۰۰:۰۰':'',
+      startReserved:false,
+      endReserved:false
+    });
+  };
+
   const processAnswer=(raw:unknown)=>{
     const answer=String(raw??'').trim();
     if(!answer)return;
     const normalized=normalizeRailSpeech(answer);
     setMessages(items=>[...items,{role:'user',text:answer}]);
 
-    if(step==='kind'){
-      const kind=/(?:کشیک|شیفت کشیک)/u.test(normalized)?'duty':/(?:مسافری|مسافر)/u.test(normalized)?'passenger':null;
-      if(!kind){
+    if(stage==='kind'){
+      const selectedKind:Service['kind']|null=/(?:کشیک|شیفت کشیک)/u.test(normalized)
+        ?'duty'
+        :/(?:مسافری|مسافر)/u.test(normalized)?'passenger':null;
+      if(!selectedKind){
         say('لطفاً نوع سرویس رو مشخص کن: مسافری یا کشیک؟');
         return;
       }
-      const nextValues:Partial<Service>={kind};
-      setValues(nextValues);
-      setStep('colleague');
-      say('باشه، هر اطلاعاتی در مورد این سرویس هست رو به من بگو.');
+      setKind(selectedKind);
+      setStage('capture');
+      const remaining=normalized.replace(/^(?:سرویس\s*)?(?:مسافری|مسافر|کشیک|شیفت\s*کشیک)\s*/u,'').trim();
+      if(!remaining){
+        say('باشه، هر اطلاعاتی در مورد این سرویس هست رو به من بگو.');
+        return;
+      }
+      const parsed=parseSpokenService(answer,selectedKind);
+      const hasData=Boolean(parsed.colleague||parsed.dutyType||parsed.startDate||parsed.startTime||parsed.startTrain||parsed.endDate||parsed.endTime||parsed.endTrain||parsed.notes);
+      if(!hasData){
+        say('باشه، هر اطلاعاتی در مورد این سرویس هست رو به من بگو.');
+        return;
+      }
+      transferToForm(parsed);
       return;
     }
 
-    const parsed=parseContinuousService(answer);
-    if(!parsed){
-      say('متوجه نوع یا اطلاعات سرویس نشدم. لطفاً یک بار دیگه توضیح بده.');
+    if(!kind){
+      setStage('kind');
+      say('چه سرویسی رو می‌خوای ثبت کنی؟ مسافری یا کشیک؟');
       return;
     }
-    const merged:Partial<Service>={...values,...parsed.values};
-    const hasRecognizedData=Boolean(
-      merged.colleague||merged.dutyType||merged.startDate||merged.startTime||
-      merged.startTrain||merged.endDate||merged.endTime||merged.endTrain||merged.notes
-    );
-    if(!hasRecognizedData){
-      say('هنوز اطلاعاتی از سرویس تشخیص ندادم. لطفاً با زبان خودت دوباره تعریف کن.');
+    const parsed=parseSpokenService(answer,kind);
+    const hasData=Boolean(parsed.colleague||parsed.dutyType||parsed.startDate||parsed.startTime||parsed.startTrain||parsed.endDate||parsed.endTime||parsed.endTrain||parsed.notes);
+    if(!hasData){
+      say('متوجه اطلاعات سرویس نشدم. لطفاً هرچی درباره سرویس هست دوباره برام تعریف کن.');
       return;
     }
-
-    const activeKind=merged.kind||values.kind;
-    if(!activeKind){
-      say('نوع سرویس مشخص نیست. لطفاً از ابتدا مسافری یا کشیک رو انتخاب کن.');
-      setStep('kind');
-      return;
-    }
-
-    const duration=merged.manual
-      ?(merged.workDuration||'')
-      :workDuration(merged.startDate||'',merged.startTime||'',merged.endDate||'',merged.endTime||'');
-    const formValues:Partial<Service>={
-      ...merged,
-      kind:activeKind,
-      monthId,
-      number:serviceNumber,
-      id:makeId(),
-      createdAt:Date.now(),
-      workDuration:duration,
-      belowRest:activeKind==='duty'?'۰۰:۰۰':'',
-      startReserved:false,
-      endReserved:false
-    };
-
-    // Transfer recognized values straight into the app's existing form.
-    // The user reviews and presses the form's own Save button.
-    onComplete(formValues);
+    transferToForm(parsed);
   };
+
   useEffect(()=>{
-    let active=true;const subscriptions:Array<{remove:()=>Promise<void>}>=[];
+    const panel=conversationRef.current;
+    if(panel)panel.scrollTop=panel.scrollHeight;
+  },[messages,transcript,partial]);
+
+  useEffect(()=>{
+    let active=true;
+    const subscriptions:Array<{remove:()=>Promise<void>}>=[];
+
     const attach=async()=>{
       const listeners=await Promise.all([
-        AndroidSpeech.addListener('partialResult',event=>{if(!active||!listeningRef.current)return;const value=String(event?.text||'').trim();partialRef.current=value;setPartial(value);}),
-        AndroidSpeech.addListener('result',event=>{if(!active||(!listeningRef.current&&!stoppingRef.current))return;const value=String(event?.text||'').trim();if(!value)return;transcriptRef.current=[transcriptRef.current,value].filter(Boolean).join(' ');partialRef.current='';setTranscript(transcriptRef.current);setPartial('');}),
-        AndroidSpeech.addListener('speechError',event=>{if(!active)return;listeningRef.current=false;stoppingRef.current=false;setStatus('error');setErrorText(String(event?.message||'خطا در تشخیص گفتار.'));})
+        AndroidSpeech.addListener('partialResult',event=>{
+          if(!active||!listeningRef.current)return;
+          const value=String(event?.text||'').trim();
+          partialRef.current=value;
+          setPartial(value);
+        }),
+        AndroidSpeech.addListener('result',event=>{
+          if(!active||(!listeningRef.current&&!stoppingRef.current))return;
+          const value=String(event?.text||'').trim();
+          if(!value)return;
+          transcriptRef.current=[transcriptRef.current,value].filter(Boolean).join(' ');
+          partialRef.current='';
+          setTranscript(transcriptRef.current);
+          setPartial('');
+        }),
+        AndroidSpeech.addListener('speechError',event=>{
+          if(!active)return;
+          listeningRef.current=false;
+          stoppingRef.current=false;
+          setStatus('error');
+          setErrorText(String(event?.message||'خطا در تشخیص گفتار.'));
+        })
       ]);
-      if(active)subscriptions.push(...listeners);else listeners.forEach(x=>{void x.remove();});
+      if(active)subscriptions.push(...listeners);
+      else listeners.forEach(item=>{void item.remove();});
     };
-    void attach().catch(error=>{if(active){setStatus('error');setErrorText(error instanceof Error?error.message:'اتصال میکروفون ممکن نشد.');}});
-    return()=>{active=false;listeningRef.current=false;subscriptions.forEach(x=>{void x.remove();});void AndroidSpeech.stop().catch(()=>undefined);};
+    void attach().catch(error=>{
+      if(active){
+        setStatus('error');
+        setErrorText(error instanceof Error?error.message:'اتصال میکروفون ممکن نشد.');
+      }
+    });
+    return()=>{
+      active=false;
+      listeningRef.current=false;
+      subscriptions.forEach(item=>{void item.remove();});
+      void AndroidSpeech.stop().catch(()=>undefined);
+    };
   },[]);
-  const finishSpeech=async()=>{if(stoppingRef.current)return;stoppingRef.current=true;setStatus('finishing');let result:{stopped:boolean;text?:string}|undefined;try{result=await AndroidSpeech.stop();}catch(error){listeningRef.current=false;stoppingRef.current=false;setStatus('error');setErrorText(error instanceof Error?error.message:'تبدیل صدا به متن ناموفق بود.');return;}const finalNative=String(result?.text||'').trim();if(finalNative){transcriptRef.current=finalNative;partialRef.current='';}listeningRef.current=false;stoppingRef.current=false;const text=[transcriptRef.current,partialRef.current].filter(Boolean).join(' ').trim();setStatus('idle');setPartial('');setTranscript('');transcriptRef.current='';partialRef.current='';if(text){try{processAnswer(text);}catch(error){console.error('پردازش پاسخ صوتی ناموفق بود:',error);setStatus('error');setErrorText(error instanceof Error?error.message:String(error));setMessages(items=>[...items,{role:'assistant',text:'در پردازش پاسخ خطای داخلی رخ داد. متن تشخیص‌داده‌شده حذف نشده است؛ لطفاً دوباره تلاش کنید و اگر خطا تکرار شد از پیام خطا عکس بگیرید.'}]);}}};
-  const startSpeech=async()=>{if(!welcomeDone||status==='preparing'||status==='finishing')return;if(status==='listening'){await finishSpeech();return;}setStatus('preparing');setErrorText('');setPartial('');setTranscript('');transcriptRef.current='';partialRef.current='';stoppingRef.current=false;try{listeningRef.current=true;await AndroidSpeech.start();setStatus('listening');}catch(error){listeningRef.current=false;stoppingRef.current=false;setStatus('error');setErrorText(error instanceof Error?error.message:'راه‌اندازی سرویس تشخیص گفتار اندروید ناموفق بود.');}};
-  const calculatedDuration=values.manual?(values.workDuration||''):workDuration(values.startDate||'',values.startTime||'',values.endDate||'',values.endTime||'');
-  const summary:Array<[string,string]>=[['نوع سرویس',values.kind==='duty'?'کشیک':'مسافری'],...(values.kind==='duty'?[['نوع کشیک',values.dutyType||''] as [string,string]]:[]),['نام همکار',values.colleague||''],['تاریخ شروع',values.startDate||todayJalaliString()],...(values.kind==='passenger'?[['کد قطار رفت',values.startTrain||''] as [string,string]]:[]),['ساعت شروع',values.startTime||''],['تاریخ پایان',values.endDate||todayJalaliString()],...(values.kind==='passenger'?[['کد قطار برگشت',values.endTrain||''] as [string,string]]:[]),['ساعت پایان',values.endTime||''],['جمع ساعت کار',calculatedDuration],['توضیحات',values.notes||'']];
-  const confirm=()=>{const duration=values.manual?(values.workDuration||''):workDuration(values.startDate||'',values.startTime||'',values.endDate||'',values.endTime||'');if(editTarget){onUpdateExisting({...editTarget,...values,workDuration:duration,monthId,number:editTarget.number,id:editTarget.id,createdAt:editTarget.createdAt,belowRest:values.kind==='duty'?'۰۰:۰۰':(values.belowRest||'') } as Service);return;}onComplete({...values,workDuration:duration,monthId,number:serviceNumber,createdAt:Date.now(),id:makeId(),belowRest:values.kind==='duty'?'۰۰:۰۰':'',startReserved:false,endReserved:false});};
-  const confirmPartial=()=>onSavePartial({...values,monthId,number:serviceNumber,createdAt:Date.now(),id:makeId(),workDuration:values.manual?(values.workDuration||''):workDuration(values.startDate||'',values.startTime||'',values.endDate||'',values.endTime||''),belowRest:'',startReserved:false,endReserved:false});
+
+  const finishSpeech=async()=>{
+    if(stoppingRef.current)return;
+    stoppingRef.current=true;
+    setStatus('finishing');
+    let result:{stopped:boolean;text?:string}|undefined;
+    try{
+      result=await AndroidSpeech.stop();
+    }catch(error){
+      listeningRef.current=false;
+      stoppingRef.current=false;
+      setStatus('error');
+      setErrorText(error instanceof Error?error.message:'تبدیل صدا به متن ناموفق بود.');
+      return;
+    }
+    const finalNative=String(result?.text||'').trim();
+    if(finalNative){
+      transcriptRef.current=finalNative;
+      partialRef.current='';
+    }
+    listeningRef.current=false;
+    stoppingRef.current=false;
+    const spoken=[transcriptRef.current,partialRef.current].filter(Boolean).join(' ').trim();
+    setStatus('idle');
+    setPartial('');
+    setTranscript('');
+    transcriptRef.current='';
+    partialRef.current='';
+    if(spoken){
+      try{
+        processAnswer(spoken);
+      }catch(error){
+        console.error('پردازش پاسخ صوتی ناموفق بود:',error);
+        setStatus('error');
+        setErrorText(error instanceof Error?error.message:String(error));
+      }
+    }
+  };
+
+  const startSpeech=async()=>{
+    if(status==='preparing'||status==='finishing')return;
+    if(status==='listening'){
+      await finishSpeech();
+      return;
+    }
+    setStatus('preparing');
+    setErrorText('');
+    setPartial('');
+    setTranscript('');
+    transcriptRef.current='';
+    partialRef.current='';
+    stoppingRef.current=false;
+    try{
+      listeningRef.current=true;
+      await AndroidSpeech.start();
+      setStatus('listening');
+    }catch(error){
+      listeningRef.current=false;
+      stoppingRef.current=false;
+      setStatus('error');
+      setErrorText(error instanceof Error?error.message:'راه‌اندازی سرویس تشخیص گفتار اندروید ناموفق بود.');
+    }
+  };
+
   return <section data-testid="voice-assistant-page" className="pb-28">
     <div className="mb-3 flex min-h-[76px] items-center gap-3 overflow-hidden rounded-[20px] bg-gradient-to-br from-[#112764] to-[#244887] px-3 py-2 text-white shadow-lg">
       <div className="grid h-14 w-14 shrink-0 place-items-center"><DieselRobot size="small" /></div>
