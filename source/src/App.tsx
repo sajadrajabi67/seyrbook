@@ -161,7 +161,7 @@ class VoiceAssistantErrorBoundary extends Component<{ children: React.ReactNode 
     return this.props.children;
   }
 }
-function VoiceAssistantPage({ monthId, serviceNumber, onComplete }: {
+function VoiceAssistantPage({ back, monthId, serviceNumber, onComplete }: {
   back: () => void;
   monthId: string;
   serviceNumber: number;
@@ -170,23 +170,28 @@ function VoiceAssistantPage({ monthId, serviceNumber, onComplete }: {
   onSavePartial: (values: Partial<Service>) => void;
   onUpdateExisting: (values: Service) => void;
 }) {
-  type Stage = 'kind' | 'capture';
-  const [stage,setStage]=useState<Stage>('kind');
+  type VoiceField = 'colleague' | 'startDate' | 'startTrain' | 'startTime' | 'endDate' | 'endTrain' | 'endTime';
+  type VoiceCue = { field: VoiceField; end: number; tail: string };
   const [kind,setKind]=useState<Service['kind']|null>(null);
-  const [status,setStatus]=useState<'idle'|'preparing'|'finishing'|'listening'|'error'>('idle');
-  const [partial,setPartial]=useState('');
-  const [transcript,setTranscript]=useState('');
+  const [status,setStatus]=useState<'idle'|'preparing'|'listening'|'error'>('idle');
+  const [liveValues,setLiveValues]=useState<Partial<Service>>({});
+  const [pendingField,setPendingField]=useState<VoiceField|null>(null);
   const [errorText,setErrorText]=useState('');
-  const [messages,setMessages]=useState<Array<{role:'assistant'|'user';text:string}>>([
-    {role:'assistant',text:'سلام، من دستیار صوتی سیر هستم.\n\nچه سرویسی رو می‌خوای ثبت کنی؟\n\nمسافری یا کشیک؟'}
-  ]);
   const transcriptRef=useRef('');
   const partialRef=useRef('');
   const listeningRef=useRef(false);
   const stoppingRef=useRef(false);
-  const conversationRef=useRef<HTMLDivElement|null>(null);
+  const kindRef=useRef<Service['kind']|null>(null);
+  const liveValuesRef=useRef<Partial<Service>>({});
+  const pendingFieldRef=useRef<VoiceField|null>(null);
 
-  const say=(text:string)=>setMessages(items=>[...items,{role:'assistant',text}]);
+  const selectKind=(value:Service['kind'])=>{
+    kindRef.current=value;
+    setKind(value);
+    const next={...liveValuesRef.current,kind:value};
+    liveValuesRef.current=next;
+    setLiveValues(next);
+  };
 
   const dateValue=(raw:string):string|null=>{
     const spoken=normalizeRailSpeech(raw);
@@ -225,51 +230,43 @@ function VoiceAssistantPage({ monthId, serviceNumber, onComplete }: {
 
   const parseSpokenService=(raw:string,selectedKind:Service['kind']):Partial<Service>=>{
     const text=normalizeRailSpeech(raw);
-    const values:Partial<Service>={kind:selectedKind,startDate:'',endDate:'',manual:false,notes:''};
-    if(selectedKind==='duty'){
-      if(/دپو/u.test(text))values.dutyType='دپو';
-      else if(/مانور/u.test(text))values.dutyType='مانور';
-    }
-
+    const values:Partial<Service>={kind:selectedKind};
     const colleague=extractRailColleague(text);
     if(colleague)values.colleague=colleague;
 
-    if(selectedKind==='passenger'){
+    if(selectedKind==='duty'){
+      if(/دپو/u.test(text))values.dutyType='دپو';
+      else if(/مانور/u.test(text))values.dutyType='مانور';
+    }else{
       const outbound=extractRailTrain(text,'outbound');
       const inbound=extractRailTrain(text,'inbound');
       if(outbound)values.startTrain=outbound;
       if(inbound)values.endTrain=inbound;
-      const trainNumbers=extractRailTrainNumbers(text);
-      if(!values.startTrain&&trainNumbers[0])values.startTrain=trainNumbers[0];
-      if(!values.endTrain&&trainNumbers.length>1)values.endTrain=trainNumbers[1];
+      if(/(?:رزرو\s*(?:قطار\s*)?رفت|قطار\s*رفت\s*رزرو)/u.test(text))values.startReserved=true;
+      if(/(?:رزرو\s*(?:قطار\s*)?برگشت|قطار\s*برگشت\s*رزرو)/u.test(text))values.endReserved=true;
     }
 
-    const clocks=[...text.matchAll(/ساعت\s*([^،؛.!؟]*?)(?=\s+ساعت\s|[،؛.!؟]|$)/gu)]
-      .map(match=>match[1].split(/\s+(?:قطار|کشیک|مانور|دپو|از|به|برگشت|رفتم|رفتیم|بردم|بردیم|رسیدم|رسیدیم|همکار|توضیحات|توضیح|شروع|تموم|تمام|پایان|رو|را)(?:\s|$)/u)[0])
-      .map(value=>parseRailTime(value))
-      .filter((time):time is string=>Boolean(time));
-    if(clocks.length>1){
-      values.startTime=clocks[0];
-      values.endTime=clocks[1];
-    }else if(clocks.length===1){
-      const returnOnly=/(?:برگشت|رسیدم|رسیدیم|پایان|تموم|تمام)/u.test(text)&&!/(?:شروع|حرکت|رفتم|رفتیم)/u.test(text);
-      if(returnOnly)values.endTime=clocks[0];
-      else values.startTime=clocks[0];
-    }
-
-    const startDateMatch=text.match(/(?:تاریخ\s*(?:رفت|شروع)|در\s*تاریخ\s*شروع|روز\s*شروع)\s*([^،؛.!؟]+)/u);
+    const startDateMatch=text.match(/(?:تاریخ\s*(?:قطار\s*)?رفت|تاریخ\s*شروع)\s*(.*?)(?=\s+(?:تاریخ|کد|شماره|ساعت|همکار|توضیحات|توضیح)(?:\s|$)|$)/u);
     if(startDateMatch){
       const date=dateValue(startDateMatch[1]);
       if(date)values.startDate=date;
     }
-    const endDateMatch=text.match(/(?:تاریخ\s*(?:برگشت|پایان)|در\s*تاریخ\s*پایان|روز\s*پایان)\s*([^،؛.!؟]+)/u);
+    const endDateMatch=text.match(/(?:تاریخ\s*(?:قطار\s*)?برگشت|تاریخ\s*پایان)\s*(.*?)(?=\s+(?:تاریخ|کد|شماره|ساعت|همکار|توضیحات|توضیح)(?:\s|$)|$)/u);
     if(endDateMatch){
       const date=dateValue(endDateMatch[1]);
       if(date)values.endDate=date;
     }
-    const spokenDate=dateValue(text);
-    if(spokenDate&&!values.startDate)values.startDate=spokenDate;
-    if(values.endTime&&!values.endDate&&values.startDate)values.endDate=values.startDate;
+
+    const startTimeMatch=text.match(/(?:ساعت\s*(?:قطار\s*)?رفت|ساعت\s*شروع)\s*(.*?)(?=\s+(?:تاریخ|کد|شماره|ساعت|همکار|توضیحات|توضیح)(?:\s|$)|$)/u);
+    if(startTimeMatch){
+      const time=parseRailTime(startTimeMatch[1]);
+      if(time)values.startTime=time;
+    }
+    const endTimeMatch=text.match(/(?:ساعت\s*(?:قطار\s*)?برگشت|ساعت\s*پایان)\s*(.*?)(?=\s+(?:تاریخ|کد|شماره|ساعت|همکار|توضیحات|توضیح)(?:\s|$)|$)/u);
+    if(endTimeMatch){
+      const time=parseRailTime(endTimeMatch[1]);
+      if(time)values.endTime=time;
+    }
 
     const duration=text.match(/(?:مدت\s*کار|جمع\s*ساعت\s*کار|ساعت\s*کارم?)\s*(?:من)?\s*([۰-۹0-9]+|[\u0600-\u06FF\s‌]+?)\s*(?:ساعت|بود|است|،|$)/u);
     if(duration){
@@ -285,77 +282,113 @@ function VoiceAssistantPage({ monthId, serviceNumber, onComplete }: {
     const notes=text.match(/(?:توضیحات|توضیح)\s*[:：]?\s*(.+)$/u);
     if(notes)routeNotes.push(notes[1].trim());
     if(routeNotes.length)values.notes=routeNotes.join('؛ ');
-
     return values;
   };
 
-  const transferToForm=(spokenValues:Partial<Service>)=>{
+  const findLatestCue=(text:string):VoiceCue|null=>{
+    const patterns:Array<{field:VoiceField;pattern:RegExp}>=[
+      {field:'colleague',pattern:/(?:همکارم?|نام\s*همکار)(?:\s+به\s+نام)?/gu},
+      {field:'startDate',pattern:/(?:تاریخ\s*(?:قطار\s*)?رفت|تاریخ\s*شروع)/gu},
+      {field:'endDate',pattern:/(?:تاریخ\s*(?:قطار\s*)?برگشت|تاریخ\s*پایان)/gu},
+      {field:'startTrain',pattern:/(?:کد|شماره)\s*قطار\s*رفت|قطار\s*رفت\s*(?:کد|شماره)/gu},
+      {field:'endTrain',pattern:/(?:کد|شماره)\s*قطار\s*برگشت|قطار\s*برگشت\s*(?:کد|شماره)/gu},
+      {field:'startTime',pattern:/(?:ساعت\s*(?:قطار\s*)?رفت|ساعت\s*شروع)/gu},
+      {field:'endTime',pattern:/(?:ساعت\s*(?:قطار\s*)?برگشت|ساعت\s*پایان)/gu}
+    ];
+    let latest:{field:VoiceField;index:number;end:number}|null=null;
+    for(const item of patterns){
+      for(const match of text.matchAll(item.pattern)){
+        const index=match.index??-1;
+        if(index>=0&&(!latest||index>latest.index))latest={field:item.field,index,end:index+match[0].length};
+      }
+    }
+    if(!latest)return null;
+    return {field:latest.field,end:latest.end,tail:text.slice(latest.end).trim()};
+  };
+
+  const parsePendingValue=(field:VoiceField,raw:string,fullText:string):string|null=>{
+    const value=normalizeRailSpeech(raw).replace(/^(?:آقای|اقای|جناب|خانم|مهندس)\s*/u,'').trim();
+    if(!value)return null;
+    if(field==='colleague'){
+      const extracted=extractRailColleague(fullText);
+      const name=extracted||value.split(/\s+(?:تاریخ|کد|شماره|ساعت|قطار|توضیحات|توضیح)\s*/u)[0].trim();
+      return name&&!/^(?:تاریخ|کد|شماره|ساعت|قطار|امروز|فردا|دیروز)$/u.test(name)?name:null;
+    }
+    if(field==='startDate'||field==='endDate')return dateValue(value);
+    if(field==='startTrain'||field==='endTrain'){
+      if(/\sو$/u.test(value))return null;
+      const number=parseRailNumber(value.replace(/^(?:کد|شماره|قطار)\s*/u,''));
+      return number!==null&&number>0&&number<=9999?String(number):null;
+    }
+    if(field==='startTime'||field==='endTime')return parseRailTime(value);
+    return null;
+  };
+
+  const applyVoiceText=(raw:string)=>{
+    const text=normalizeRailSpeech(raw);
+    if(!text)return;
+    if(!kindRef.current){
+      if(/(?:کشیک|شیفت\s*کشیک)/u.test(text))selectKind('duty');
+      else if(/(?:مسافری|مسافر)/u.test(text))selectKind('passenger');
+    }
+    const selectedKind=kindRef.current;
+    if(!selectedKind)return;
+
+    const parsed=parseSpokenService(text,selectedKind);
+    const patch:Partial<Service>={};
+    Object.entries(parsed).forEach(([key,value])=>{
+      if(value!==undefined&&value!==null&&value!==''&&(key!=='manual'||value===true)){
+        (patch as Record<string,unknown>)[key]=value;
+      }
+    });
+
+    const cue=findLatestCue(text);
+    if(cue){
+      const value=parsePendingValue(cue.field,cue.tail,text);
+      if(value!==null){
+        (patch as Record<string,unknown>)[cue.field]=value;
+        pendingFieldRef.current=null;
+        setPendingField(null);
+      }else{
+        pendingFieldRef.current=cue.field;
+        setPendingField(cue.field);
+      }
+    }else if(pendingFieldRef.current){
+      const value=parsePendingValue(pendingFieldRef.current,text,text);
+      if(value!==null){
+        (patch as Record<string,unknown>)[pendingFieldRef.current]=value;
+        pendingFieldRef.current=null;
+        setPendingField(null);
+      }
+    }
+
+    if(Object.keys(patch).length){
+      const merged={...liveValuesRef.current,...patch,kind:selectedKind};
+      liveValuesRef.current=merged;
+      setLiveValues(merged);
+    }
+  };
+
+  const transferToForm=()=>{
+    const selectedKind=kindRef.current;
+    if(!selectedKind)return;
+    const spokenValues=liveValuesRef.current;
     const duration=spokenValues.manual
       ?(spokenValues.workDuration||'')
       :workDuration(spokenValues.startDate||'',spokenValues.startTime||'',spokenValues.endDate||'',spokenValues.endTime||'');
     onComplete({
       ...spokenValues,
-      kind:spokenValues.kind||kind||'passenger',
+      kind:selectedKind,
       monthId,
       number:serviceNumber,
       id:makeId(),
       createdAt:Date.now(),
       workDuration:duration,
-      belowRest:spokenValues.kind==='duty'?'۰۰:۰۰':'',
-      startReserved:false,
-      endReserved:false
+      belowRest:selectedKind==='duty'?'۰۰:۰۰':'',
+      startReserved:spokenValues.startReserved===true,
+      endReserved:spokenValues.endReserved===true
     });
   };
-
-  const processAnswer=(raw:unknown)=>{
-    const answer=String(raw??'').trim();
-    if(!answer)return;
-    const normalized=normalizeRailSpeech(answer);
-    setMessages(items=>[...items,{role:'user',text:answer}]);
-
-    if(stage==='kind'){
-      const selectedKind:Service['kind']|null=/(?:کشیک|شیفت کشیک)/u.test(normalized)
-        ?'duty'
-        :/(?:مسافری|مسافر)/u.test(normalized)?'passenger':null;
-      if(!selectedKind){
-        say('لطفاً نوع سرویس رو مشخص کن: مسافری یا کشیک؟');
-        return;
-      }
-      setKind(selectedKind);
-      setStage('capture');
-      const remaining=normalized.replace(/^(?:سرویس\s*)?(?:مسافری|مسافر|کشیک|شیفت\s*کشیک)\s*/u,'').trim();
-      if(!remaining){
-        say('باشه، هر اطلاعاتی در مورد این سرویس هست رو به من بگو.');
-        return;
-      }
-      const parsed=parseSpokenService(answer,selectedKind);
-      const hasData=Boolean(parsed.colleague||parsed.dutyType||parsed.startDate||parsed.startTime||parsed.startTrain||parsed.endDate||parsed.endTime||parsed.endTrain||parsed.notes);
-      if(!hasData){
-        say('باشه، هر اطلاعاتی در مورد این سرویس هست رو به من بگو.');
-        return;
-      }
-      transferToForm(parsed);
-      return;
-    }
-
-    if(!kind){
-      setStage('kind');
-      say('چه سرویسی رو می‌خوای ثبت کنی؟ مسافری یا کشیک؟');
-      return;
-    }
-    const parsed=parseSpokenService(answer,kind);
-    const hasData=Boolean(parsed.colleague||parsed.dutyType||parsed.startDate||parsed.startTime||parsed.startTrain||parsed.endDate||parsed.endTime||parsed.endTrain||parsed.notes);
-    if(!hasData){
-      say('متوجه اطلاعات سرویس نشدم. لطفاً هرچی درباره سرویس هست دوباره برام تعریف کن.');
-      return;
-    }
-    transferToForm(parsed);
-  };
-
-  useEffect(()=>{
-    const panel=conversationRef.current;
-    if(panel)panel.scrollTop=panel.scrollHeight;
-  },[messages,transcript,partial]);
 
   useEffect(()=>{
     let active=true;
@@ -366,8 +399,9 @@ function VoiceAssistantPage({ monthId, serviceNumber, onComplete }: {
         AndroidSpeech.addListener('partialResult',event=>{
           if(!active||!listeningRef.current)return;
           const value=String(event?.text||'').trim();
+          if(!value)return;
           partialRef.current=value;
-          setPartial(value);
+          applyVoiceText([transcriptRef.current,value].filter(Boolean).join(' '));
         }),
         AndroidSpeech.addListener('result',event=>{
           if(!active||(!listeningRef.current&&!stoppingRef.current))return;
@@ -375,15 +409,14 @@ function VoiceAssistantPage({ monthId, serviceNumber, onComplete }: {
           if(!value)return;
           transcriptRef.current=[transcriptRef.current,value].filter(Boolean).join(' ');
           partialRef.current='';
-          setTranscript(transcriptRef.current);
-          setPartial('');
+          applyVoiceText(transcriptRef.current);
         }),
         AndroidSpeech.addListener('speechError',event=>{
           if(!active)return;
           listeningRef.current=false;
           stoppingRef.current=false;
           setStatus('error');
-          setErrorText(String(event?.message||'خطا در تشخیص گفتار.'));
+          setErrorText(String(event?.message||'خطا در تشخیص گفتار آفلاین.'));
         })
       ]);
       if(active)subscriptions.push(...listeners);
@@ -406,7 +439,6 @@ function VoiceAssistantPage({ monthId, serviceNumber, onComplete }: {
   const finishSpeech=async()=>{
     if(stoppingRef.current)return;
     stoppingRef.current=true;
-    setStatus('finishing');
     let result:{stopped:boolean;text?:string}|undefined;
     try{
       result=await AndroidSpeech.stop();
@@ -414,43 +446,30 @@ function VoiceAssistantPage({ monthId, serviceNumber, onComplete }: {
       listeningRef.current=false;
       stoppingRef.current=false;
       setStatus('error');
-      setErrorText(error instanceof Error?error.message:'تبدیل صدا به متن ناموفق بود.');
+      setErrorText(error instanceof Error?error.message:'توقف میکروفون ناموفق بود.');
       return;
     }
     const finalNative=String(result?.text||'').trim();
     if(finalNative){
       transcriptRef.current=finalNative;
       partialRef.current='';
+      applyVoiceText(finalNative);
+    }else if(partialRef.current){
+      applyVoiceText([transcriptRef.current,partialRef.current].filter(Boolean).join(' '));
     }
     listeningRef.current=false;
     stoppingRef.current=false;
-    const spoken=[transcriptRef.current,partialRef.current].filter(Boolean).join(' ').trim();
     setStatus('idle');
-    setPartial('');
-    setTranscript('');
-    transcriptRef.current='';
-    partialRef.current='';
-    if(spoken){
-      try{
-        processAnswer(spoken);
-      }catch(error){
-        console.error('پردازش پاسخ صوتی ناموفق بود:',error);
-        setStatus('error');
-        setErrorText(error instanceof Error?error.message:String(error));
-      }
-    }
   };
 
   const startSpeech=async()=>{
-    if(status==='preparing'||status==='finishing')return;
+    if(status==='preparing')return;
     if(status==='listening'){
       await finishSpeech();
       return;
     }
     setStatus('preparing');
     setErrorText('');
-    setPartial('');
-    setTranscript('');
     transcriptRef.current='';
     partialRef.current='';
     stoppingRef.current=false;
@@ -462,44 +481,85 @@ function VoiceAssistantPage({ monthId, serviceNumber, onComplete }: {
       listeningRef.current=false;
       stoppingRef.current=false;
       setStatus('error');
-      setErrorText(error instanceof Error?error.message:'راه‌اندازی سرویس تشخیص گفتار اندروید ناموفق بود.');
+      setErrorText(error instanceof Error?error.message:'راه‌اندازی موتور گفتار آفلاین ناموفق بود.');
     }
   };
 
+  const fieldLabel=(field:VoiceField)=>({
+    colleague:'همکار',
+    startDate:'تاریخ قطار رفت',
+    startTrain:'کد قطار رفت',
+    startTime:'ساعت قطار رفت',
+    endDate:'تاریخ قطار برگشت',
+    endTrain:'کد قطار برگشت',
+    endTime:'ساعت قطار برگشت'
+  }[field]);
+
+  const fieldRow=(label:string,value:string|undefined,field?:VoiceField)=>{
+    const waiting=Boolean(field&&pendingField===field);
+    return <div key={label} className={'flex min-h-12 items-center justify-between gap-3 rounded-xl border px-3 py-2 '+(waiting?'border-amber-300 bg-amber-50':'border-slate-100 bg-slate-50')}>
+      <span className="text-xs font-bold text-slate-600">{label}</span>
+      <span className={'min-w-0 text-left text-sm font-black '+(value?'text-[#112764]':'text-slate-400')}>{value?toFa(value):waiting?'منتظر مقدار…':'هنوز وارد نشده'}</span>
+    </div>;
+  };
+
   return <section data-testid="voice-assistant-page" className="pb-28">
-    <div className="mb-3 flex min-h-[76px] items-center gap-3 overflow-hidden rounded-[20px] bg-gradient-to-br from-[#112764] to-[#244887] px-3 py-2 text-white shadow-lg">
-      <div className="grid h-14 w-14 shrink-0 place-items-center"><DieselRobot size="small" /></div>
-      <div className="min-w-0 flex-1 text-right">
-        <h2 className="text-sm font-black">دستیار صوتی سیر</h2>
-        <p className="mt-1 text-[10px] leading-5 text-blue-100">صحبت کن؛ اطلاعات در فرم اصلی وارد می‌شه.</p>
+    <header className="mb-3 grid grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2">
+      <button type="button" onClick={back} className="grid h-11 w-11 place-items-center rounded-2xl bg-white shadow-sm ring-1 ring-slate-100"><ArrowRight className="h-5 w-5"/></button>
+      <h1 className="text-center text-xl font-black">ثبت صوتی سرویس</h1>
+      <span/>
+    </header>
+
+    <div className="mb-3 rounded-[20px] bg-gradient-to-br from-[#112764] to-[#244887] px-4 py-3 text-white shadow-lg">
+      <div className="flex items-center gap-3">
+        <DieselRobot size="small"/>
+        <div className="min-w-0">
+          <h2 className="text-sm font-black">دیزل‌یار</h2>
+          <p className="mt-1 text-xs leading-6 text-blue-100">صحبت کن؛ هر اطلاعات همان لحظه در فیلد خودش نمایش داده می‌شود.</p>
+        </div>
       </div>
     </div>
 
-    <div ref={conversationRef} data-testid="voice-conversation" className="mb-3 h-[min(55vh,560px)] min-h-[300px] space-y-4 overflow-y-auto overscroll-contain rounded-[22px] border border-blue-100 bg-white p-4 shadow-sm sm:h-[min(60vh,640px)] sm:p-5">
-      {messages.map((message,index)=><div key={index} className={message.role==='user'?'flex justify-start':'flex justify-end'}>
-        <div className={message.role==='user'?'max-w-[96%] whitespace-pre-line rounded-2xl rounded-tr-md bg-blue-50 px-5 py-4 text-base leading-8 text-blue-950':'max-w-[96%] whitespace-pre-line rounded-2xl rounded-tl-md bg-slate-50 px-5 py-4 text-base leading-8 text-slate-800'}>
-          {message.role==='assistant'&&<div className="mb-1 text-xs font-black text-blue-800">دستیار سیر</div>}
-          {message.text}
-        </div>
-      </div>)}
-      {transcript&&<div className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900">{transcript}</div>}
-      {partial&&<div className="rounded-xl border border-dashed border-blue-300 bg-blue-50/60 p-3 text-sm text-blue-800">{partial}<span className="ms-1 animate-pulse">…</span></div>}
+    <div className="mb-3 rounded-[22px] border border-blue-100 bg-white p-4 shadow-sm">
+      <p className="mb-3 text-sm font-black text-slate-800">نوع سرویس را انتخاب کن یا نام آن را بگو</p>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={()=>selectKind('passenger')} className={'min-h-12 rounded-xl border text-sm font-black '+(kind==='passenger'?'border-blue-700 bg-blue-50 text-blue-900':'border-slate-200 bg-white text-slate-600')}>مسافری</button>
+        <button type="button" onClick={()=>selectKind('duty')} className={'min-h-12 rounded-xl border text-sm font-black '+(kind==='duty'?'border-blue-700 bg-blue-50 text-blue-900':'border-slate-200 bg-white text-slate-600')}>کشیک</button>
+      </div>
     </div>
 
-    <div className="mx-auto w-full rounded-[22px] border border-blue-100 bg-white p-4 shadow-lg">
+    {kind&&<div data-testid="voice-live-fields" className="mb-3 rounded-[22px] border border-blue-100 bg-white p-4 shadow-sm">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-sm font-black text-[#112764]">اطلاعات ثبت‌شده به‌صورت زنده</h2>
+        <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-bold text-blue-800">{kind==='duty'?'کشیک':'مسافری'}</span>
+      </div>
+      <div className="space-y-2">
+        {fieldRow('همکار',liveValues.colleague,'colleague')}
+        {kind==='duty'
+          ? <>{fieldRow('نوع کشیک',liveValues.dutyType)}{fieldRow('تاریخ شروع',liveValues.startDate,'startDate')}{fieldRow('ساعت شروع',liveValues.startTime,'startTime')}{fieldRow('تاریخ پایان',liveValues.endDate,'endDate')}{fieldRow('ساعت پایان',liveValues.endTime,'endTime')}</>
+          : <>{fieldRow('تاریخ قطار رفت',liveValues.startDate,'startDate')}{fieldRow('کد قطار رفت',liveValues.startTrain,'startTrain')}{fieldRow('ساعت قطار رفت',liveValues.startTime,'startTime')}{fieldRow('تاریخ قطار برگشت',liveValues.endDate,'endDate')}{fieldRow('کد قطار برگشت',liveValues.endTrain,'endTrain')}{fieldRow('ساعت قطار برگشت',liveValues.endTime,'endTime')}{liveValues.startReserved===true&&fieldRow('وضعیت قطار رفت','رزرو')}{liveValues.endReserved===true&&fieldRow('وضعیت قطار برگشت','رزرو')}</>}
+        {liveValues.notes&&fieldRow('توضیحات',liveValues.notes)}
+      </div>
+      {pendingField&&<p className="mt-3 text-xs font-bold text-amber-800">منتظر مقدار برای «{fieldLabel(pendingField)}» هستم.</p>}
+    </div>}
+
+    <div className="rounded-[22px] border border-blue-100 bg-white p-4 shadow-lg">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <span className="text-sm font-black text-slate-800">{status==='preparing'?'در حال اتصال به سرویس گفتار…':status==='finishing'?'در حال پردازش صحبت…':status==='listening'?'دستیار سیر در حال شنیدن است':status==='error'?'میکروفون آماده نشد':'برای صحبت، میکروفون رو لمس کن'}</span>
-        <span className="text-xs text-slate-400">میکروفون</span>
+        <span className="text-sm font-black text-slate-800">{status==='preparing'?'در حال آماده‌سازی موتور آفلاین…':status==='listening'?'میکروفون روشن است؛ ادامه بده':status==='error'?'میکروفون آماده نشد':'برای شروع صحبت، میکروفون را لمس کن'}</span>
+        <span className="text-xs text-slate-400">آفلاین</span>
       </div>
       <div className="flex flex-col items-center gap-2">
-        <button type="button" data-testid="voice-microphone" onClick={()=>{void startSpeech();}} disabled={status==='preparing'||status==='finishing'} className={'grid h-14 w-14 place-items-center rounded-full text-white shadow-md transition active:scale-95 disabled:opacity-40 '+(status==='listening'?'bg-rose-600 shadow-rose-200':'bg-[#112764] shadow-blue-200')} aria-label={status==='listening'?'توقف شنیدن':'شروع تشخیص گفتار'}>
+        <button type="button" data-testid="voice-microphone" onClick={()=>{void startSpeech();}} disabled={status==='preparing'} className={'grid h-16 w-16 place-items-center rounded-full text-white shadow-md transition active:scale-95 disabled:opacity-40 '+(status==='listening'?'bg-rose-600 shadow-rose-200':'bg-[#112764] shadow-blue-200')} aria-label={status==='listening'?'خاموش کردن میکروفون':'روشن کردن میکروفون'}>
           <span className={status==='listening'?'animate-pulse':''}><Mic className="h-7 w-7"/></span>
         </button>
-        <p className="text-center text-xs font-bold text-slate-600">{status==='preparing'?'لطفاً تا اتصال سرویس صبر کن':status==='listening'?'برای پایان صحبت، میکروفون رو دوباره لمس کن':status==='error'?'برای تلاش دوباره، میکروفون رو لمس کن':'بعد از صحبت، میکروفون رو دوباره لمس کن.'}</p>
+        <p className="text-center text-xs font-bold text-slate-600">{status==='preparing'?'بار اول ممکن است چند لحظه برای آماده‌سازی مدل زمان ببرد.':status==='listening'?'برای پایان شنیدن، دوباره میکروفون را لمس کن.':'میکروفون تا وقتی خودت خاموشش نکنی روشن می‌ماند.'}</p>
         {status==='error'&&<p className="text-center text-xs leading-6 text-rose-700">{errorText}</p>}
-        <p className="text-center text-[10px] leading-5 text-slate-500">تشخیص گفتار فارسی با سرویس گوشی انجام می‌شه.</p>
+        <p className="text-center text-[10px] leading-5 text-slate-500">تشخیص گفتار فارسی روی خود گوشی انجام می‌شود و به اینترنت نیاز ندارد.</p>
       </div>
     </div>
+
+    <button type="button" data-testid="voice-transfer-to-form" onClick={transferToForm} disabled={!kind} className="mt-3 min-h-12 w-full rounded-xl bg-[#112764] px-4 py-3 text-sm font-black text-white shadow-md disabled:cursor-not-allowed disabled:opacity-40">تأیید اطلاعات و ادامه در فرم ثبت سرویس</button>
+    <p className="mt-2 px-2 text-center text-[11px] leading-6 text-slate-400">اطلاعات فقط پس از بررسی شما و زدن دکمه «ثبت سرویس» ذخیره می‌شود.</p>
   </section>;
 }
 function BottomNavigation({ page, goHome, goServices, goReport, goCreator, goVoiceAssistant }: { page: Page; goHome: () => void; goServices: () => void; goReport: () => void; goCreator: () => void; goVoiceAssistant: () => void }) { const items = [{ key: 'home', label: 'خانه', icon: Home, action: goHome, active: page === 'home' }, { key: 'services', label: 'سرویس‌ها', icon: ClipboardList, action: goServices, active: page === 'list' || page === 'form' || page === 'months' }, { key: 'report', label: 'گزارش', icon: BarChart3, action: goReport, active: page === 'report' }, { key: 'creator', label: 'دستیار', icon: Sparkles, action: goCreator, active: page === 'seer' || page === 'food' || page === 'brake' || page === 'siemens-cold-double' || page === 'atc-middle-block' }] as const; return <nav aria-label="ناوبری اصلی" className="bottom-nav safe-bottom fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-3xl bg-[#112764] px-2 pt-0 shadow-[0_-10px_30px_rgba(17,39,100,.18)]"><div className="grid grid-cols-5 items-end">{items.slice(0,2).map((item) => { const Icon = item.icon; return <button key={item.key} type="button" data-testid={`nav-${item.key}`} onClick={item.action} className={`flex h-[62px] min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-bold transition active:scale-95 ${item.active ? 'text-white' : 'text-blue-200'}`}><Icon className={`h-5 w-5 ${item.active ? 'stroke-[2.5]' : ''}`} /><span className="max-w-full truncate">{item.label}</span></button>; })}<button type="button" data-testid="nav-voice-assistant" onClick={goVoiceAssistant} aria-label="دستیار صوتی ثبت سرویس" className="relative -mt-5 flex h-[82px] min-w-0 flex-col items-center justify-center rounded-t-[18px] border border-b-0 border-blue-300/40 bg-[#1D3978] text-white shadow-[0_-5px_18px_rgba(0,0,0,.12)] transition active:scale-95"><DieselRobot size="small"/><span className="mt-0.5 text-[10px] font-black">دیزل‌یار</span></button>{items.slice(2).map((item) => { const Icon = item.icon; return <button key={item.key} type="button" data-testid={`nav-${item.key}`} onClick={item.action} className={`flex h-[62px] min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-bold transition active:scale-95 ${item.active ? 'text-white' : 'text-blue-200'}`}><Icon className={`h-5 w-5 ${item.active ? 'stroke-[2.5]' : ''}`} /><span className="max-w-full truncate">{item.label}</span></button>; })}</div></nav>; }
