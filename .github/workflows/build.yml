@@ -104,8 +104,12 @@ jobs:
           mkdir -p android/app/src/main/assets
           curl -L --fail --retry 3 "https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip" -o /tmp/vosk-model-small-fa-0.42.zip
           unzip -q /tmp/vosk-model-small-fa-0.42.zip -d /tmp/vosk-fa-model
-          test -d /tmp/vosk-fa-model/vosk-model-small-fa-0.42
-          mv /tmp/vosk-fa-model/vosk-model-small-fa-0.42 android/app/src/main/assets/model-fa-0.42
+          MODEL_DIR="$(find /tmp/vosk-fa-model -type f -path '*/am/final.mdl' -print -quit | sed 's#/am/final.mdl##')"
+          test -n "$MODEL_DIR"
+          test -s "$MODEL_DIR/am/final.mdl"
+          # StorageService uses this marker to detect model updates; upstream archives may omit it.
+          printf 'seyrbook-vosk-fa-0.42\n' > "$MODEL_DIR/uuid"
+          mv "$MODEL_DIR" android/app/src/main/assets/model-fa-0.42
           test -s android/app/src/main/assets/model-fa-0.42/am/final.mdl
           test -s android/app/src/main/assets/model-fa-0.42/uuid
           cat >> android/app/build.gradle <<'GRADLE'
