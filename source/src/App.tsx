@@ -198,12 +198,12 @@ function VoiceAssistantPage({ monthId, serviceNumber, onComplete }: {
       const parts=new Intl.DateTimeFormat('en-u-ca-persian',{year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(target);
       const get=(type:Intl.DateTimeFormatPartTypes)=>toEnglishDigits(parts.find(part=>part.type===type)?.value||'');
       const value=get('year')+'/'+get('month').padStart(2,'0')+'/'+get('day').padStart(2,'0');
-      return parseJalaliDate(value)?value:null;
+      return parseJalaliDate(value)?toFa(value):null;
     }
     const numeric=toEnglishDigits(spoken).replace(/[.]/g,'/').match(/(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
     if(numeric){
       const value=numeric[1]+'/'+numeric[2].padStart(2,'0')+'/'+numeric[3].padStart(2,'0');
-      return parseJalaliDate(value)?value:null;
+      return parseJalaliDate(value)?toFa(value):null;
     }
     const months=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
     const monthIndex=months.findIndex(name=>spoken.includes(name));
@@ -217,7 +217,7 @@ function VoiceAssistantPage({ monthId, serviceNumber, onComplete }: {
       const year=yearMatch?Number(yearMatch[0]):currentYear;
       if(day!==null&&day>=1&&day<=31){
         const value=year+'/'+String(monthIndex+1).padStart(2,'0')+'/'+String(day).padStart(2,'0');
-        return parseJalaliDate(value)?value:null;
+        return parseJalaliDate(value)?toFa(value):null;
       }
     }
     return null;
