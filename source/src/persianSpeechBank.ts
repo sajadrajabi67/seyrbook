@@ -100,7 +100,7 @@ export function extractRailColleague(value: string): string {
 export function extractRailRoute(value: string): { origin: string; destination: string } {
   const text = normalizeRailSpeech(value);
   const stationToken='(?!(?:از|به|تا|قطار|ساعت|امروز|دیروز|فردا|پریروز|پس\\s*فردا|حرکت|رفتم|رفتیم|بردم|بردیم|برگشتم|رسیدم|در|با|توضیحات|توضیح)(?:\\s|$))[\\u0600-\\u06FF‌]+';\n  const station = stationToken+'(?:\\s+'+stationToken+')?';
-  const stop = '(?=\\s+(?:به|تا|از|قطار|ساعت|حرکت|راه|رفتم|رفتیم|بردم|بردیم|برگشتم|رسیدم|آمدم|و|بعد|امروز|دیروز|فردا)\\b|$)';
+  const stop = '(?=\\s+(?:به|تا|از|قطار|ساعت|حرکت|راه|رفتم|رفتیم|بردم|بردیم|برگشتم|رسیدم|آمدم|و|بعد|امروز|دیروز|فردا)(?:\\s|$)|$)';
   const originMatch = text.match(new RegExp('(?:از\\s+(?:ایستگاه\\s+)?|مبدأ\\s*)('+station+')'+stop,'u'));
   const destinationMatch = text.match(new RegExp('(?:به\\s+(?:ایستگاه\\s+)?|تا\\s+(?:ایستگاه\\s+)?|سمت\\s+)('+station+')'+stop,'u'));
   return { origin: originMatch?.[1]?.trim() || '', destination: destinationMatch?.[1]?.trim() || '' };
@@ -121,10 +121,10 @@ export function parseRailTime(value: string): string | null {
   } else {
     const clean = text.replace(/دقیقه|ساعت|صبح|ظهر|عصر|شب/g, ' ').trim();
     const tokens = clean.split(/\s+/).filter((token) => token && token !== 'و');
-    const twoPartClock = tokens.length === 2 && (
-      (/^[0-9۰-۹]+$/.test(tokens[0]) && /^[0-9۰-۹]+$/.test(tokens[1])) ||
-      (NUMBER_WORDS[tokens[0]] !== undefined && NUMBER_WORDS[tokens[0]] < 20 && NUMBER_WORDS[tokens[1]] !== undefined && NUMBER_WORDS[tokens[1]] >= 10)
-    );
+    const firstPart = tokens.length === 2 ? parseRailNumber(tokens[0]) : null;
+    const secondPart = tokens.length === 2 ? parseRailNumber(tokens[1]) : null;
+    const twoPartClock = tokens.length === 2 && firstPart !== null && secondPart !== null &&
+      firstPart <= 23 && secondPart <= 59 && !(firstPart === 20 && secondPart < 10);
     const hasMinuteCue = /دقیقه/u.test(text) || tokens.length >= 3 || twoPartClock;
     if (hasMinuteCue) {
       let hourLength = 1;
