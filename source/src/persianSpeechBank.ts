@@ -100,7 +100,11 @@ export function extractRailColleague(value: string): string {
   const honorific = '(?:(?:آقای|اقای|جناب|خانم|مهندس)\\s+)?';
   const prefix = '(?:همکارم?(?:\\s+به نام)?\\s+|با\\s+(?:(?:همکارم?|رفیقم)\\s+)?|همراه\\s+|رفیقم\\s+|کنار\\s+|به\\s+اتفاق\\s+)';
   const stop = '(?=\\s+' + stopWords + '(?:\\s|$)|$)';
-  const explicit = text.match(new RegExp(prefix + honorific + name + stop, 'u'));
+  const explicitPattern = new RegExp(prefix + honorific + name + stop, 'gu');
+  const explicitMatches = [...text.matchAll(explicitPattern)];
+  // If the user corrects a name in the same recording, the latest explicit
+  // colleague mention replaces every earlier candidate.
+  const explicit = explicitMatches.length ? explicitMatches[explicitMatches.length - 1] : null;
   // Some speech engines omit the introductory words. Accept a name at the
   // beginning only when it is immediately followed by a known field cue.
   const leading = explicit ? null : text.match(new RegExp('^' + honorific + name + stop, 'u'));
