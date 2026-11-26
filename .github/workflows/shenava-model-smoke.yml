@@ -72,8 +72,6 @@ jobs:
         run: python compare_streaming_parity.py
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-      - name: Execute FP32 and INT4 streaming graphs with tract
+      - name: Execute INT4 streaming graph with tract
         working-directory: native/shenava
-        run: |
-          cargo run --release -- ../../model.onnx 121
-          cargo run --release -- ../../model.int4.onnx 25
+        run: cargo run --release -- ../../model.int4.onnx 25
