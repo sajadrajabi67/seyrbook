@@ -1,0 +1,53 @@
+use std::error::Error;
+use tract_onnx::prelude::*;
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let model_path = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "model.int4.onnx".to_string());
+
+    eprintln!("Loading Shenava INT4 ONNX graph with tract...");
+    let model = tract_onnx::onnx()
+        .model_for_path(&model_path)?
+        .into_optimized()?
+        .into_runnable()?;
+
+    let mut cache_channel = Tensor::from_shape(
+        &[1, 16, 70, 256],
+        &vec![0.0f32; 16 * 70 * 256],
+    )?;
+    let mut cache_time = Tensor::from_shape(
+        &[1, 16, 256, 8],
+        &vec![0.0f32; 16 * 256 * 8],
+    )?;
+    let mut cache_len = Tensor::from_shape(&[1], &[0i64])?;
+
+    for step in 1..=3 {
+        let audio = Tensor::from_shape(&[1, 80, 25], &vec![0.0f32; 80 * 25])?;
+        let length = Tensor::from_shape(&[1], &[25i64])?;
+        let outputs = model.run(tvec![
+            audio.into(),
+            length.into(),
+            cache_channel.clone().into(),
+            cache_time.clone().into(),
+            cache_len.clone().into(),
+        ])?;
+
+        if outputs.len() != 5 {
+            return Err(format!("Expected 5 outputs, got {}", outputs.len()).into());
+        }
+        let logits = outputs[0].to_plain_array_view::<f32>()?;
+        let shape = logits.shape();
+        if shape.len() != 3 || shape[0] != 1 || *shape.last().unwrap_or(&0) != 1025 {
+            return Err(format!("Unexpected CTC output shape: {shape:?}").into());
+        }
+
+        cache_channel = outputs[2].clone().into_tensor();
+        cache_time = outputs[3].clone().into_tensor();
+        cache_len = outputs[4].clone().into_tensor();
+        eprintln!("tract step {step}: logits={shape:?}; cache hand-off OK");
+    }
+
+    println!("PASS: tract loaded and executed the INT4 graph for three streaming chunks.");
+    Ok(())
+}
