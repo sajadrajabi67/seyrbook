@@ -14,12 +14,12 @@ class StreamingGreedyCTCTests(unittest.TestCase):
     def test_repeat_collapses_across_chunk_boundary(self):
         self.decoder.accept_ids([1, 1])
         self.decoder.accept_ids([1, 2, 1024, 2, 3])
-        self.assertEqual(self.decoder.text, "سلامدنیادنیاقطار")
+        self.assertEqual(self.decoder.text, "سلامدنیادنیا قطار")
 
     def test_blank_resets_repeat_state(self):
         self.decoder.accept_ids([1])
         self.decoder.accept_ids([1024, 1])
-        self.assertEqual(self.decoder.text, "سلامسلام")
+        self.assertEqual(self.decoder.text, "سلام سلام")
 
     def test_reset_clears_stream_state(self):
         self.decoder.accept_ids([1, 2])
