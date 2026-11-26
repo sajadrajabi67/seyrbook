@@ -62,6 +62,10 @@ jobs:
         run: python native/shenava/compare_export_signatures.py
       - name: Validate streaming graph and cache handoff with ONNX Runtime
         run: python native/shenava/model_smoke_test.py
+      - name: Compare FP32 and INT4 streaming transcript on synthetic features
+        continue-on-error: true
+        working-directory: native/shenava
+        run: python compare_streaming_parity.py
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
       - name: Execute FP32 and INT4 streaming graphs with tract
