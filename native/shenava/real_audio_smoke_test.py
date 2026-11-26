@@ -6,11 +6,14 @@ Neyshekar is a fallback when the FLEURS dataset viewer is unavailable.
 """
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
 import subprocess
 import tempfile
+from urllib.parse import urljoin
 
+import numpy as np
 import requests
 
 from audio_features import load_mel_filters, load_pcm16_mono, log_mel_spectrogram
@@ -67,21 +70,42 @@ def fetch_one_sample():
 
         row = payload["rows"][0]["row"]
         audio = row.get("audio")
+        audio_url = None
+        audio_bytes = None
         if isinstance(audio, dict):
             audio_url = audio.get("src") or audio.get("url")
+            raw_bytes = audio.get("bytes")
+            if isinstance(raw_bytes, str) and raw_bytes:
+                try:
+                    audio_bytes = base64.b64decode(raw_bytes, validate=True)
+                except Exception:
+                    audio_bytes = None
+            if not audio_url and audio.get("path"):
+                path = str(audio["path"])
+                if path.startswith(("https://", "http://")):
+                    audio_url = path
+                else:
+                    audio_url = urljoin(
+                        f"https://huggingface.co/datasets/{dataset}/resolve/main/",
+                        path.lstrip("./"),
+                    )
         elif isinstance(audio, str):
             audio_url = audio
-        else:
-            audio_url = None
         reference = next(
             (row.get(field) for field in text_fields if row.get(field)),
             None,
         )
-        if audio_url and reference:
-            return dataset, config, split, payload, audio_url, reference
+        if (audio_url or audio_bytes) and reference:
+            return dataset, config, split, payload, audio_url, audio_bytes, reference
+        audio_debug = (
+            {key: (f"<{len(value)} bytes>" if isinstance(value, (bytes, bytearray))
+                   else (str(value)[:220] if key != "bytes" else
+                         f"<base64 chars={len(value)}>" if isinstance(value, str) else repr(value)))
+             for key, value in audio.items()}
+            if isinstance(audio, dict) else repr(audio)[:300]
+        )
         failures.append(
-            f"{dataset}: row fields did not expose audio URL and transcript; "
-            f"fields={sorted(row.keys())}"
+            f"{dataset}: row fields={sorted(row.keys())}; audio={audio_debug}"
         )
     raise RuntimeError(
         "Unable to obtain a real Persian audio sample from any configured source: "
@@ -90,16 +114,19 @@ def fetch_one_sample():
 
 
 def main() -> None:
-    dataset, config, split, payload, audio_url, reference = fetch_one_sample()
+    dataset, config, split, payload, audio_url, audio_bytes, reference = fetch_one_sample()
     with tempfile.TemporaryDirectory(prefix="shenava-persian-audio-") as temp:
         source = Path(temp) / "sample.audio"
         wav = Path(temp) / "sample-16k-mono.wav"
-        with requests.get(audio_url, stream=True, timeout=120) as audio_response:
-            audio_response.raise_for_status()
-            with source.open("wb") as target:
-                for block in audio_response.iter_content(chunk_size=1024 * 256):
-                    if block:
-                        target.write(block)
+        if audio_bytes:
+            source.write_bytes(audio_bytes)
+        else:
+            with requests.get(audio_url, stream=True, timeout=120) as audio_response:
+                audio_response.raise_for_status()
+                with source.open("wb") as target:
+                    for block in audio_response.iter_content(chunk_size=1024 * 256):
+                        if block:
+                            target.write(block)
         if source.stat().st_size < 1024:
             raise RuntimeError("Downloaded Persian audio is unexpectedly small")
         subprocess.run(
@@ -111,7 +138,7 @@ def main() -> None:
 
     filters = load_mel_filters("mel_filters_slaney_80x257.json")
     features = log_mel_spectrogram(pcm, filters)
-    if features.shape[1] < 1 or not features.size or not __import__("numpy").isfinite(features).all():
+    if features.shape[1] < 1 or not features.size or not np.isfinite(features).all():
         raise RuntimeError(f"Invalid log-mel features: shape={features.shape}")
     hypothesis = transcribe_graph(
         str(MODEL_PATH), features, window=25, shift=16, first_valid=16,
