@@ -21,6 +21,9 @@ ROWS_URL = "https://datasets-server.huggingface.co/rows"
 DATASET = "google/fleurs"
 CONFIG = "fa_ir"
 SPLIT = "test"
+ROOT = Path(__file__).resolve().parents[2]
+MODEL_PATH = ROOT / "model.int4.onnx"
+TOKENS_PATH = ROOT / "tokens.txt"
 
 
 def levenshtein(left: list[str], right: list[str]) -> int:
@@ -35,14 +38,30 @@ def levenshtein(left: list[str], right: list[str]) -> int:
 
 
 def main() -> None:
-    response = requests.get(
-        ROWS_URL,
-        params={"dataset": DATASET, "config": CONFIG, "split": SPLIT,
-                "offset": 0, "length": 1},
-        timeout=60,
-    )
-    response.raise_for_status()
-    payload = response.json()
+    payload = None
+    last_error = None
+    # Hugging Face dataset viewer occasionally returns transient 5xx responses.
+    # Try both supported row endpoints with bounded retries; never silently skip.
+    for endpoint in (ROWS_URL, "https://datasets-server.huggingface.co/first-rows"):
+        for attempt in range(3):
+            try:
+                params = {"dataset": DATASET, "config": CONFIG, "split": SPLIT}
+                if endpoint == ROWS_URL:
+                    params.update({"offset": 0, "length": 1})
+                response = requests.get(endpoint, params=params, timeout=90)
+                response.raise_for_status()
+                candidate = response.json()
+                rows = candidate.get("rows", [])
+                if rows:
+                    payload = candidate
+                    break
+                raise RuntimeError(f"No rows returned by {endpoint}: {json.dumps(candidate)[:500]}")
+            except Exception as exc:
+                last_error = exc
+        if payload is not None:
+            break
+    if payload is None:
+        raise RuntimeError(f"Unable to obtain a FLEURS Persian sample after retries: {last_error}")
     if not payload.get("rows"):
         raise RuntimeError(f"No rows returned by FLEURS dataset viewer: {json.dumps(payload)[:1000]}")
     row = payload["rows"][0]["row"]
@@ -83,8 +102,8 @@ def main() -> None:
     if features.shape[1] < 1 or not np.isfinite(features).all():
         raise RuntimeError(f"Invalid log-mel features: shape={features.shape}")
     hypothesis = transcribe_graph(
-        "model.int4.onnx", features, window=25, shift=16, first_valid=16,
-        tokens=Path("tokens.txt").read_text(encoding="utf-8").splitlines(),
+        str(MODEL_PATH), features, window=25, shift=16, first_valid=16,
+        tokens=TOKENS_PATH.read_text(encoding="utf-8").splitlines(),
     )
     ref_words = reference.split()
     hyp_words = hypothesis.split()
