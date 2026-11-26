@@ -1,4 +1,4 @@
-import { Component, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { registerPlugin } from '@capacitor/core';
 import { jsPDF } from 'jspdf';
@@ -10,7 +10,7 @@ import BrakePercentage from './BrakePercentage';
 import SiemensColdDouble from './SiemensColdDouble';
 import AtcMiddleBlock from './AtcMiddleBlock';
 import PersistentImage from './PersistentImage';
-import { extractRailColleague, extractRailRoute, extractRailTrain, extractRailTrainNumbers, normalizeRailSpeech, parseRailNumber, parseRailTime } from './persianSpeechBank';
+import { extractRailColleague, normalizeRailSpeech, parseRailNumber, parseRailTime } from './persianSpeechBank';
 
 type Month = { id: string; name: string; order: number; createdAt: number };
 type Service = { id: string; monthId: string; number: number; createdAt: number; kind: 'passenger' | 'duty'; dutyType: 'دپو' | 'مانور' | ''; colleague: string; startDate: string; startTrain: string; startReserved: boolean; startTime: string; endDate: string; endTrain: string; endReserved: boolean; endTime: string; workDuration: string; belowRest: string; notes: string; manual: boolean };
@@ -245,7 +245,7 @@ function parseServiceVoiceFields(raw: string, kind: Service['kind']): Partial<Se
   }
 
   if (kind === 'duty') {
-    if (/\bدپو\b/u.test(text)) patch.dutyType = 'دپو';
+    if (/دپو/u.test(text)) patch.dutyType = 'دپو';
     else if (/مانور/u.test(text)) patch.dutyType = 'مانور';
   } else {
     const startTrainText = valueAfter([/(?:کد|شماره)\s*قطار\s*رفت\s*/u, /قطار\s*رفت\s*(?:کد|شماره)\s*/u]);
