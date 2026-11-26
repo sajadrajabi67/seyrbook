@@ -633,8 +633,8 @@ function parsePassengerVoiceFields(raw: string): Partial<Service> {
     const match = text.match(pattern);
     return match && match[1] ? match[1].trim() : '';
   };
-  const startDateText = captureAfter(/(?:تاریخ\s*(?:قطار\s*)?رفت|رفت\s*تاریخ)\s*(.+?)(?=\s+(?:کد|قطار|ساعت|رزرو|تاریخ|همکار|توضیحات|توضیح|برگشت)\b|$)/u);
-  const endDateText = captureAfter(/(?:تاریخ\s*(?:قطار\s*)?برگشت|برگشت\s*تاریخ)\s*(.+?)(?=\s+(?:کد|قطار|ساعت|رزرو|تاریخ|همکار|توضیحات|توضیح)\b|$)/u);
+  const startDateText = captureAfter(/(?:تاریخ\s*(?:قطار\s*)?رفت|رفت\s*تاریخ)\s*(.+?)(?=\s+(?:کد|قطار|ساعت|رزرو|تاریخ|همکار|توضیحات|توضیح|برگشت)(?=\s|$)|$)/u);
+  const endDateText = captureAfter(/(?:تاریخ\s*(?:قطار\s*)?برگشت|برگشت\s*تاریخ)\s*(.+?)(?=\s+(?:کد|قطار|ساعت|رزرو|تاریخ|همکار|توضیحات|توضیح)(?=\s|$)|$)/u);
   const startDate = startDateText ? parseSpokenJalaliDate(startDateText) : '';
   const endDate = endDateText ? parseSpokenJalaliDate(endDateText) : '';
   if (startDate) patch.startDate = startDate;
@@ -644,8 +644,8 @@ function parsePassengerVoiceFields(raw: string): Partial<Service> {
     if (standalone && /امروز|دیروز|پریروز|فردا|پس\s*فردا/u.test(text)) patch.startDate = standalone;
   }
 
-  const startTimeText = captureAfter(/(?:ساعت\s*)?(?:قطار\s*)?رفت\s*(?:ساعت\s*)?(.+?)(?=\s+(?:تاریخ|کد|قطار|ساعت|رزرو|همکار|توضیحات|توضیح|برگشت)\b|$)/u);
-  const endTimeText = captureAfter(/(?:ساعت\s*)?(?:قطار\s*)?برگشت\s*(?:ساعت\s*)?(.+?)(?=\s+(?:تاریخ|کد|قطار|ساعت|رزرو|همکار|توضیحات|توضیح)\b|$)/u);
+  const startTimeText = captureAfter(/(?:ساعت\s*)?(?:قطار\s*)?رفت\s*(?:ساعت\s*)?(.+?)(?=\s+(?:تاریخ|کد|قطار|ساعت|رزرو|همکار|توضیحات|توضیح|برگشت)(?=\s|$)|$)/u);
+  const endTimeText = captureAfter(/(?:ساعت\s*)?(?:قطار\s*)?برگشت\s*(?:ساعت\s*)?(.+?)(?=\s+(?:تاریخ|کد|قطار|ساعت|رزرو|همکار|توضیحات|توضیح)(?=\s|$)|$)/u);
   const startTime = startTimeText ? parseRailTime(startTimeText) : null;
   const endTime = endTimeText ? parseRailTime(endTimeText) : null;
   if (startTime) patch.startTime = toFa(startTime);
