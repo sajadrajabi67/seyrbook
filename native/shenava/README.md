@@ -30,8 +30,9 @@ the complete Android pipeline is verified.
 
 ## Graph contract findings
 
-The model download is pinned to Hugging Face revision
-`f06f8a35e5605e8778bd3440daf5535ad3033e02`.
+The model files are downloaded from the Hugging Face main revision and immediately
+checked against the four recorded SHA-256 digests in the workflow. This pins the
+actual model bytes even if the repository's main branch later changes.
 
 The latest signature inspection found:
 
