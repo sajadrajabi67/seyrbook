@@ -168,8 +168,8 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
   const [status,setStatus]=useState<'idle'|'preparing'|'finishing'|'listening'|'error'>('idle');
   
   const [partial,setPartial]=useState(''),[transcript,setTranscript]=useState(''),[errorText,setErrorText]=useState('');
-  const [welcomeText,setWelcomeText]=useState('');const [welcomeDone,setWelcomeDone]=useState(false);const welcomeAudioRef=useRef<HTMLAudioElement|null>(null);
-  const [messages,setMessages]=useState<Array<{role:'assistant'|'user';text:string}>>([]);
+  const [welcomeDone]=useState(true);
+  const [messages,setMessages]=useState<Array<{role:'assistant'|'user';text:string}>>([{role:'assistant',text:'سلام، من دستیار صوتی سیر هستم.\n\nچه سرویسی رو می‌خوای ثبت کنی؟\n\nمسافری یا کشیک؟'}]);
   const [partialReview,setPartialReview]=useState(false);const [editTarget,setEditTarget]=useState<Service|null>(null);
   const transcriptRef=useRef(''),partialRef=useRef(''),listeningRef=useRef(false),stoppingRef=useRef(false);
   const conversationRef=useRef<HTMLDivElement|null>(null);
@@ -194,7 +194,7 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
     const text=normalizeRailSpeech(raw);
     const spokenKind=hasRailDutyIntent(text)?'duty':hasRailPassengerIntent(text)||/(سرویس|بردم|بردیم|رفتم|رفتیم|حرکت کردم|راه افتادم)/u.test(text)?'passenger':values.kind;
     if(!spokenKind)return null;
-    const v:Partial<Service>={...values,kind:spokenKind,startDate:values.startDate||todayJalaliString(),endDate:values.endDate||todayJalaliString(),manual:values.manual??false,notes:values.notes||''};
+    const v:Partial<Service>={...values,kind:spokenKind,startDate:values.startDate||'',endDate:values.endDate||'',manual:values.manual??false,notes:values.notes||''};
     if(v.kind==='duty'){if(/دپو/u.test(text))v.dutyType='دپو';else if(/مانور/u.test(text))v.dutyType='مانور';}
     const colleague=extractRailColleague(text);if(colleague)v.colleague=colleague;
     if(v.kind==='passenger'){
@@ -217,7 +217,8 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
     if(startDateMatch){const d=dateValue(startDateMatch[1]);if(d)v.startDate=d;}
     const endDateMatch=text.match(/(?:تاریخ\s*(?:برگشت|پایان)|در\s*تاریخ\s*پایان|روز\s*پایان)\s*([^،؛.!؟]+)/u);
     if(endDateMatch){const d=dateValue(endDateMatch[1]);if(d)v.endDate=d;}
-    const naturalDate=dateValue(text);if(naturalDate){if(/برگشت|پایان|رسیدم|رسیدیم/u.test(text))v.endDate=naturalDate;else v.startDate=naturalDate;}
+    const naturalDate=dateValue(text);if(naturalDate){if(/برگشت|پایان|رسیدم|رسیدیم|تموم|تمام/u.test(text))v.endDate=naturalDate;else v.startDate=naturalDate;}
+    if(v.endTime&&!v.endDate&&v.startDate)v.endDate=v.startDate;
     const duration=text.match(/(?:مدت\s*کار|جمع\s*ساعت\s*کار|ساعت\s*کارم?)\s*(?:من)?\s*([۰-۹0-9]+|[\u0600-\u06FF\s‌]+?)\s*(?:ساعت|بود|است|،|$)/u);
     if(duration){const n=parseRailNumber(duration[1]);if(n!==null&&n>=0&&n<=999){v.workDuration=String(n).padStart(2,'0')+':00';v.manual=true;}}
     const route=extractRailRoute(text);
@@ -230,19 +231,7 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
     return {values:v,missing};
   };
   const timeValue=(raw:string):string|null=>parseRailTime(raw);
-  useEffect(()=>{
-    let active=true;let typingTimer:number|undefined;let finishTimer:number|undefined;
-    const words=['سلام','همکار','عزیز،','من','برای','ثبت','صوتی','سرویست','آماده‌ام.'];
-    const revealFractions=[0,0.19,0.37,0.49,0.57,0.65,0.74,0.84,0.93];
-    const audio=new Audio('/audio/welcome.mp3');welcomeAudioRef.current=audio;audio.preload='auto';
-    const finish=()=>{if(!active)return;if(typingTimer!==undefined)window.clearInterval(typingTimer);setWelcomeText(words.join(' '));finishTimer=window.setTimeout(()=>{if(!active)return;setMessages([{role:'assistant',text:'اطلاعات سرویس را یک‌جا و پشت سر هم بگو؛ مثل نوع سرویس، قطار رفت و برگشت، ساعت‌ها و نام همکار.'}]);setWelcomeDone(true);},250);};
-    const updateTyping=()=>{if(!active)return;const duration=Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:4.2;const progress=Math.min(1,audio.currentTime/duration);let count=0;for(let i=0;i<revealFractions.length;i++){if(progress>=revealFractions[i])count=i+1;}setWelcomeText(words.slice(0,count).join(' '));};
-    const fallbackTyping=()=>{if(!active||typingTimer!==undefined)return;let index=0;typingTimer=window.setInterval(()=>{if(!active)return;setWelcomeText(words.slice(0,index+1).join(' '));index++;if(index>=words.length)finish();},420);};
-    audio.addEventListener('timeupdate',updateTyping);audio.addEventListener('ended',finish);audio.addEventListener('error',fallbackTyping);
-    void audio.play().catch(()=>fallbackTyping());
-    return()=>{active=false;if(typingTimer!==undefined)window.clearInterval(typingTimer);if(finishTimer!==undefined)window.clearTimeout(finishTimer);audio.pause();audio.currentTime=0;audio.removeEventListener('timeupdate',updateTyping);audio.removeEventListener('ended',finish);audio.removeEventListener('error',fallbackTyping);if(welcomeAudioRef.current===audio)welcomeAudioRef.current=null;};
-  },[]);
-  useEffect(()=>{const panel=conversationRef.current;if(panel)panel.scrollTop=panel.scrollHeight;},[messages,transcript,partial,welcomeText,partialReview]);
+  useEffect(()=>{const panel=conversationRef.current;if(panel)panel.scrollTop=panel.scrollHeight;},[messages,transcript,partial]);
   const say=(text:string)=>setMessages(items=>[...items,{role:'assistant',text}]);
   const ask=(s:Step)=>{stepHistory.current.push(step);setStep(s);say(prompts[s]);};
   const advance=(current:Step,v:Partial<Service>):Step=>{if(current==='kind')return v.kind==='duty'?'dutyType':'colleague';if(current==='dutyType')return 'colleague';if(current==='colleague')return 'startDate';if(current==='startDate')return v.kind==='duty'?'startTime':'startTrain';if(current==='startTrain')return 'startTime';if(current==='startTime')return 'endDate';if(current==='endDate')return v.kind==='duty'?'endTime':'endTrain';if(current==='endTrain')return 'endTime';if(current==='endTime')return v.kind==='duty'?'notes':'durationMode';if(current==='durationMode')return v.manual?'durationHours':'notes';if(current==='durationHours')return 'notes';return 'review';};
@@ -251,159 +240,61 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
     if(!answer)return;
     const normalized=normalizeRailSpeech(answer);
     setMessages(items=>[...items,{role:'user',text:answer}]);
-    if(/^(?:سلام(?:\s+علیکم)?|درود|صبح\s+بخیر|عصر\s+بخیر|شب\s+بخیر|خوبی|چطوری)$/u.test(normalized)){
-      say('سلام، خوش آمدی. من آماده‌ام کمک کنم؛ برای ثبت سرویس می‌توانی همه اطلاعات را یک‌جا و با زبان خودت بگویی.');
-      return;
-    }
-    const isOnlyKindChoice=/^(?:مسافری|مسافر|سرویس مسافری|کشیک|دپو|مانور|شیفت کشیک)$/u.test(normalized);
-    const isStructuredUtterance=/(?:قطار|سرویس|مسافری|مسافر|کشیک|دپو|مانور|همکار|ساعت|امروز|دیروز|فردا|پریروز|پس\s*فردا|توضیحات|توضیح|حرکت|بردم|بردیم|رفتم|رفتیم|برگشت|رسیدم|جمع\s*ساعت\s*کار)/u.test(normalized);
-    const canParseBatch=step!=='review'&&step!=='editLookup'&&step!=='editConfirm'&&!partialReview&&isStructuredUtterance&&!isOnlyKindChoice;
-    if(canParseBatch){
-      const parsed=parseContinuousService(answer);
-      if(parsed){
-        const merged={...values,...parsed.values};
-        setValues(merged);
-        if(parsed.missing){
-          const missingLabels:string[]=[];
-          if(!merged.colleague)missingLabels.push('نام همکار');
-          if(merged.kind==='duty'){
-            if(!merged.dutyType)missingLabels.push('نوع کشیک: دپو یا مانور');
-            if(!merged.startTime)missingLabels.push('ساعت شروع');
-            if(!merged.endTime)missingLabels.push('ساعت پایان');
-          }else{
-            if(!merged.startTrain)missingLabels.push('کد قطار رفت');
-            if(!merged.startTime)missingLabels.push('ساعت رفت');
-            if(!merged.endTrain)missingLabels.push('کد قطار برگشت');
-            if(!merged.endTime)missingLabels.push('ساعت برگشت');
-          }
-          const readyForPartial=merged.kind==='passenger'&&Boolean(merged.colleague&&merged.startDate&&merged.startTrain&&merged.startTime);
-          if(readyForPartial){
-            setPartialReview(true);
-            setStep(parsed.missing);
-            say('اطلاعات قطار رفت را دریافت کردم. اطلاعات برگشت هنوز کامل نیست. سرویس شماره '+toFa(serviceNumber)+' را می‌توانم به‌صورت ناقص در آخرین ماه ثبت‌شده ذخیره کنم. اگر تأیید می‌کنی بگو بله.');
-          }else{
-            setStep(parsed.missing);
-            say('اطلاعاتی که گفتی دریافت شد. هنوز این موارد مشخص نیست: '+(missingLabels.join('، ')||'بخش‌های باقی‌مانده سرویس')+'. لازم نیست موردبه‌مورد جواب بدهی؛ همه اطلاعات باقی‌مانده را یک‌جا بگو.');
-          }
-        }else{
-          setStep('review');
-          const total=merged.manual?(merged.workDuration||''):workDuration(merged.startDate||'',merged.startTime||'',merged.endDate||'',merged.endTime||'');
-          say('اطلاعات سرویس را از صحبتت استخراج کردم. جمع ساعت کار '+(total||'فعلاً قابل محاسبه نیست')+' است. خلاصه را بررسی کن؛ اگر درست است بگو تأیید و ثبت کن. اگر تغییری لازم است همان را به زبان خودت بگو.');
-        }
-        return;
-      }
-    }
-    const yes=/^(بله|آره|اره|تأیید|تایید|ثبت شود|ثبت کن|درسته|صحیحه|موافقم)$/u.test(normalized);
-    const no=/^(نه|خیر|لغو|انصراف|درست نیست)$/u.test(normalized);
-    if(partialReview){
-      if(yes){
-        onSavePartial({...values,monthId,number:serviceNumber,createdAt:Date.now(),id:makeId(),workDuration:values.manual?(values.workDuration||''):workDuration(values.startDate||'',values.startTime||'',values.endDate||'',values.endTime||''),belowRest:'',startReserved:false,endReserved:false});
-        return;
-      }
-      if(no){
-        setPartialReview(false);
-        say('ثبت ناقص انجام نشد. اطلاعات برگشت یا هر اصلاح دیگری را یک‌جا بگو تا سرویس را کامل کنیم.');
-        return;
-      }
-      say('برای ثبت ناقص فقط بگو بله؛ یا اگر می‌خواهی ادامه بدهی، اطلاعات باقی‌مانده را یک‌جا بیان کن.');
-      return;
-    }
-    if(step==='review'){
-      if(yes){confirm();return;}
-      if(no){setStep(editTarget?'colleague':'kind');say('ثبت انجام نشد. اصلاحات موردنظرت را یک‌جا بگو تا خلاصه را دوباره آماده کنم.');return;}
-      say('اگر اطلاعات درست است بگو تأیید و ثبت کن؛ اگر نیاز به اصلاح دارد، همان قسمت را توضیح بده.');
-      return;
-    }
-    if(step==='kind'&&/(ویرایش|تکمیل|ادامه سرویس)/u.test(normalized)){
-      const incompleteServices=services.filter(isIncomplete).sort((a,b)=>b.number-a.number);
-      const lastIncomplete=incompleteServices[0];
-      if(lastIncomplete&&(incompleteServices.length===1||/(آخرین|ناقص|همین)/u.test(normalized))){
-        setEditTarget(lastIncomplete);setValues({...lastIncomplete});setStep('editConfirm');
-        say('سرویس ناقص شماره '+toFa(lastIncomplete.number)+' در آخرین ماه ثبت‌شده پیدا شد. اطلاعات فعلی آن را بررسی می‌کنیم. آیا همین سرویس را تکمیل یا ویرایش کنیم؟');
-      }else{
-        setStep('editLookup');
-        say(services.length?'شماره سرویس موردنظر را بگو؛ برای آخرین سرویس ناقص هم می‌توانی بگویی آخرین سرویس.':'در آخرین ماه ثبت‌شده سرویسی برای ویرایش پیدا نشد.');
-      }
-      return;
-    }
-    if(step==='editLookup'){
-      let target:Service|undefined;
-      if(/آخرین|ناقص/u.test(normalized))target=services.filter(isIncomplete).sort((a,b)=>b.number-a.number)[0];
-      else{const n=numberValue(normalized);if(n!==null)target=services.find(item=>item.number===n);}
-      if(!target){say('سرویس موردنظر پیدا نشد. شماره سرویس را دوباره بگو.');return;}
-      setEditTarget(target);setValues({...target});setStep('editConfirm');
-      say('سرویس شماره '+toFa(target.number)+' پیدا شد. همکار: '+(target.colleague||'ثبت نشده')+'؛ قطار رفت: '+(target.startTrain||'ثبت نشده')+'؛ قطار برگشت: '+(target.endTrain||'ثبت نشده')+'؛ ساعت برگشت: '+(target.endTime||'ثبت نشده')+'. آیا می‌خواهی این سرویس را ویرایش یا تکمیل کنی؟');
-      return;
-    }
-    if(step==='editConfirm'){
-      if(yes){
-        if(!editTarget)return;
-        const firstMissing:Step=!editTarget.colleague?'colleague':!editTarget.startDate?'startDate':!editTarget.startTime?'startTime':(editTarget.kind==='duty'&&!editTarget.dutyType?'dutyType':(editTarget.kind==='passenger'&&!editTarget.startTrain?'startTrain':(!editTarget.endDate?'endDate':(!editTarget.endTrain?'endTrain':(!editTarget.endTime?'endTime':(!editTarget.workDuration?'durationMode':'colleague'))))));
-        setStep(firstMissing);
-        say('اطلاعات قبلی حفظ می‌شود. حالا تغییرات یا اطلاعات ناقص را هرطور راحتی، یک‌جا بگو؛ لازم نیست به سؤال‌های جداگانه جواب بدهی.');
-        return;
-      }
-      if(no){setEditTarget(null);setValues({});setStep('editLookup');say('باشه. شماره سرویس دیگری را بگو یا درخواستت را لغو کن.');return;}
-      say('برای ادامه بگو بله؛ یا بگو خیر تا سرویس دیگری انتخاب کنیم.');
-      return;
-    }
-    if(/^(قبلی|مرحله قبل|برگرد)$/u.test(normalized)&&stepHistory.current.length){
-      const previous=stepHistory.current.pop() as Step;setStep(previous);
-      say('به بخش قبلی برگشتیم. هر اصلاحی لازم است بگو.');
-      return;
-    }
-    const v:Partial<Service>={...values};
-    const retry=(reason:string)=>say(reason+' هر اطلاعات دیگری را هم می‌توانی یک‌جا بگویی.');
-    if(/(همین.?جا|همینجا|فعلاً|فعلا).*(ثبت|ذخیره)|(ثبت|ذخیره).*(همین.?جا|همینجا|فعلاً|فعلا)/u.test(normalized)){
-      if(values.kind==='passenger'&&values.colleague&&values.startDate&&values.startTrain&&values.startTime){
-        setPartialReview(true);
-        say('اطلاعات قطار رفت آماده است. آیا سرویس شماره '+toFa(serviceNumber)+' را به‌صورت ناقص در آخرین ماه ثبت‌شده ذخیره کنم؟ بگو بله یا خیر.');
-        return;
-      }
-      return retry('برای ثبت ناقص، ابتدا اطلاعات همکار و قطار رفت را لازم دارم.');
-    }
+
     if(step==='kind'){
-      if(/مسافری|مسافر/u.test(normalized))v.kind='passenger';
-      else if(/کشیک/u.test(normalized))v.kind='duty';
-      else return retry('نوع فعالیت مشخص نشد. مسافری یا کشیک را بگو؛ یا همه جزئیات سرویس را یک‌جا بیان کن.');
-    }else if(step==='dutyType'){
-      if(/دپو/u.test(normalized))v.dutyType='دپو';
-      else if(/مانور/u.test(normalized))v.dutyType='مانور';
-      else return retry('نوع کشیک مشخص نشد. دپو یا مانور را بگو.');
-    }else if(step==='colleague'){
-      const safeName=normalized.replace(/^(امروز\s*)?(با\s*)?(همکارم|همکار|رفیقم)\s*/u,'').replace(/^(آقای|اقای|جناب|خانم|مهندس)\s*/u,'').replace(/\s+امروز.*$/u,'').replace(/(هست|است|بود|رو|را|قطار بردیم).*$/u,'').trim().replace(/یه$/u,'ی');
-      if(safeName.length<2||/^(همکارم|رفیقم)$/u.test(safeName))return retry('نام همکار واضح تشخیص داده نشد.');
-      v.colleague=safeName;
-    }else if(step==='startDate'||step==='endDate'){
-      const d=dateValue(normalized);if(!d)return retry('تاریخ تشخیص داده نشد. می‌توانی بگویی امروز یا تاریخ شمسی را اعلام کنی.');
-      v[step]=d;
-    }else if(step==='startTrain'||step==='endTrain'){
-      if(/ف\s*(?:عدد\s*)?(?:هجده|نوزده|بیست)|فوق.?العاده|گمیش|زنجان|قم\s*یک|رشت|سمنان|محلی/u.test(normalized))return retry('این نام قطار است، نه کد عددی قطار.');
-      const n=numberValue(normalized);if(n===null||n<1||n>9999)return retry('کد قطار تشخیص داده نشد؛ شماره قطار را بگو.');
-      v[step]=String(n);
-    }else if(step==='startTime'||step==='endTime'){
-      const t=timeValue(normalized);if(!t)return retry('ساعت تشخیص داده نشد؛ مثلاً ۱۸ یا ۱۸ و ۳۰ دقیقه بگو.');
-      v[step]=t;
-    }else if(step==='durationMode'){
-      if(/واقعی/u.test(normalized)){v.manual=false;v.workDuration='';}
-      else if(/دستی/u.test(normalized))v.manual=true;
-      else return retry('برای ساعت کار بگو واقعی محاسبه شود یا دستی ثبت شود.');
-    }else if(step==='durationHours'){
-      const n=numberValue(normalized);if(n===null||n<0||n>999)return retry('تعداد ساعت تشخیص داده نشد.');
-      v.workDuration=String(n).padStart(2,'0')+':00';v.manual=true;
-    }else if(step==='notes'){
-      v.notes=/^(رد|ندارم|خیر|نه|بدون توضیح)$/u.test(normalized)?'':answer;
+      const kind=/(?:کشیک|شیفت کشیک)/u.test(normalized)?'duty':/(?:مسافری|مسافر)/u.test(normalized)?'passenger':null;
+      if(!kind){
+        say('لطفاً نوع سرویس رو مشخص کن: مسافری یا کشیک؟');
+        return;
+      }
+      const nextValues:Partial<Service>={kind};
+      setValues(nextValues);
+      setStep('colleague');
+      say('باشه، هر اطلاعاتی در مورد این سرویس هست رو به من بگو.');
+      return;
     }
-    setValues(v);
-    const next=advance(step,v);
-    if(next==='review'){
-      setStep('review');
-      const total=v.manual?(v.workDuration||''):workDuration(v.startDate||'',v.startTime||'',v.endDate||'',v.endTime||'');
-      say('اطلاعات دریافت شد. جمع ساعت کار '+(total||'فعلاً قابل محاسبه نیست')+' است. اگر اطلاعات دیگری داری یک‌جا بگو؛ در غیر این صورت تأیید و ثبت کن.');
-    }else{
-      setStep(next);
-      say('این مورد دریافت شد. حالا هر اطلاعات دیگری از سرویس را که می‌دانی یک‌جا بگو؛ لازم نیست موردبه‌مورد جواب بدهی.');
+
+    const parsed=parseContinuousService(answer);
+    if(!parsed){
+      say('متوجه نوع یا اطلاعات سرویس نشدم. لطفاً یک بار دیگه توضیح بده.');
+      return;
     }
+    const merged:Partial<Service>={...values,...parsed.values};
+    const hasRecognizedData=Boolean(
+      merged.colleague||merged.dutyType||merged.startDate||merged.startTime||
+      merged.startTrain||merged.endDate||merged.endTime||merged.endTrain||merged.notes
+    );
+    if(!hasRecognizedData){
+      say('هنوز اطلاعاتی از سرویس تشخیص ندادم. لطفاً با زبان خودت دوباره تعریف کن.');
+      return;
+    }
+
+    const activeKind=merged.kind||values.kind;
+    if(!activeKind){
+      say('نوع سرویس مشخص نیست. لطفاً از ابتدا مسافری یا کشیک رو انتخاب کن.');
+      setStep('kind');
+      return;
+    }
+
+    const duration=merged.manual
+      ?(merged.workDuration||'')
+      :workDuration(merged.startDate||'',merged.startTime||'',merged.endDate||'',merged.endTime||'');
+    const formValues:Partial<Service>={
+      ...merged,
+      kind:activeKind,
+      monthId,
+      number:serviceNumber,
+      id:makeId(),
+      createdAt:Date.now(),
+      workDuration:duration,
+      belowRest:activeKind==='duty'?'۰۰:۰۰':'',
+      startReserved:false,
+      endReserved:false
+    };
+
+    // Transfer recognized values straight into the app's existing form.
+    // The user reviews and presses the form's own Save button.
+    onComplete(formValues);
   };
   useEffect(()=>{
     let active=true;const subscriptions:Array<{remove:()=>Promise<void>}>=[];
@@ -424,18 +315,40 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
   const summary:Array<[string,string]>=[['نوع سرویس',values.kind==='duty'?'کشیک':'مسافری'],...(values.kind==='duty'?[['نوع کشیک',values.dutyType||''] as [string,string]]:[]),['نام همکار',values.colleague||''],['تاریخ شروع',values.startDate||todayJalaliString()],...(values.kind==='passenger'?[['کد قطار رفت',values.startTrain||''] as [string,string]]:[]),['ساعت شروع',values.startTime||''],['تاریخ پایان',values.endDate||todayJalaliString()],...(values.kind==='passenger'?[['کد قطار برگشت',values.endTrain||''] as [string,string]]:[]),['ساعت پایان',values.endTime||''],['جمع ساعت کار',calculatedDuration],['توضیحات',values.notes||'']];
   const confirm=()=>{const duration=values.manual?(values.workDuration||''):workDuration(values.startDate||'',values.startTime||'',values.endDate||'',values.endTime||'');if(editTarget){onUpdateExisting({...editTarget,...values,workDuration:duration,monthId,number:editTarget.number,id:editTarget.id,createdAt:editTarget.createdAt,belowRest:values.kind==='duty'?'۰۰:۰۰':(values.belowRest||'') } as Service);return;}onComplete({...values,workDuration:duration,monthId,number:serviceNumber,createdAt:Date.now(),id:makeId(),belowRest:values.kind==='duty'?'۰۰:۰۰':'',startReserved:false,endReserved:false});};
   const confirmPartial=()=>onSavePartial({...values,monthId,number:serviceNumber,createdAt:Date.now(),id:makeId(),workDuration:values.manual?(values.workDuration||''):workDuration(values.startDate||'',values.startTime||'',values.endDate||'',values.endTime||''),belowRest:'',startReserved:false,endReserved:false});
-  return <section data-testid="voice-assistant-page" className="pb-5">
-    
-    <div className="mb-3 flex min-h-[76px] items-center gap-3 overflow-hidden rounded-[20px] bg-gradient-to-br from-[#112764] to-[#244887] px-3 py-2 text-white shadow-lg"><div className="grid h-14 w-14 shrink-0 place-items-center"><DieselRobot size="small" /></div><div className="min-w-0 flex-1 text-right"><h2 className="text-sm font-black">همراه هوشمند لکوموتیوران</h2><p className="mt-1 text-[10px] leading-5 text-blue-100">تبدیل گفتار فارسی با سرویس تشخیص گفتار اندروید</p></div><span className="shrink-0 text-[10px] font-bold text-blue-100">{step==='review'?'بررسی نهایی':'در حال تکمیل'}</span></div>
-    
-    <div ref={conversationRef} data-testid="voice-conversation" className="mb-3 h-[min(62vh,620px)] min-h-[360px] space-y-4 overflow-y-auto overscroll-contain rounded-[22px] border border-blue-100 bg-white p-4 shadow-sm sm:h-[min(68vh,720px)] sm:p-5">{welcomeText&&<div className="flex justify-end"><div className="max-w-[96%] rounded-2xl rounded-tl-md bg-slate-50 px-5 py-4 text-base leading-8 text-slate-800"><div className="mb-1 text-xs font-black text-blue-800">دیزل‌یار</div>{welcomeText}{!welcomeDone&&<span className="ms-1 inline-block animate-pulse text-blue-700">▍</span>}</div></div>}{messages.map((message,index)=><div key={index} className={message.role==='user'?'flex justify-start':'flex justify-end'}><div className={message.role==='user'?'max-w-[96%] rounded-2xl rounded-tr-md bg-blue-50 px-5 py-4 text-base leading-8 text-blue-950':'max-w-[96%] rounded-2xl rounded-tl-md bg-slate-50 px-5 py-4 text-base leading-8 text-slate-800'}>{message.role==='assistant'&&<div className="mb-1 text-xs font-black text-blue-800">دیزل‌یار</div>}{message.text}</div></div>)}{transcript&&<div className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900">{transcript}</div>}{partial&&<div className="rounded-xl border border-dashed border-blue-300 bg-blue-50/60 p-3 text-sm text-blue-800">{partial}<span className="ms-1 animate-pulse">…</span></div>}{partialReview&&<div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"><p className="font-bold">ثبت ناقص این سرویس تأیید شود؟</p><div className="mt-2 flex gap-2"><button type="button" onClick={confirmPartial} className="rounded-xl bg-[#112764] px-4 py-2 font-bold text-white">بله، ثبت کن</button><button type="button" onClick={()=>{setPartialReview(false);say('ثبت ناقص لغو شد.');}} className="rounded-xl border border-amber-300 px-4 py-2 font-bold">خیر</button></div></div>}</div>
-    {(step==='review'||partialReview)&&<div className="mb-4 rounded-2xl border border-blue-100 bg-white p-4"><h3 className="mb-3 font-black text-[#112764]">{partialReview?'پیش‌نمایش سرویس ناقص':'جدول اطلاعات سرویس'}</h3><div className="overflow-hidden rounded-xl border border-slate-100"><table className="w-full text-sm"><tbody>{summary.map(([label,value])=><tr key={label} className="border-b border-slate-100 last:border-0"><th className="w-1/2 bg-slate-50 px-3 py-2.5 text-right font-medium text-slate-500">{label}</th><td className="px-3 py-2.5 text-right font-bold text-slate-900">{value}</td></tr>)}</tbody></table></div>{!partialReview&&<div className="mt-4 flex gap-2"><button type="button" onClick={confirm} className="flex-1 rounded-xl bg-[#112764] px-3 py-3 text-sm font-black text-white">تأیید و انتقال به فرم</button><button type="button" onClick={()=>{setValues({});stepHistory.current=[];setStep('kind');setMessages([{role:'assistant',text:'از ابتدا شروع می‌کنیم. نوع سرویس را بفرمایید: مسافری یا کشیک؟'}]);}} className="rounded-xl border border-slate-200 px-3 py-3 text-sm font-bold text-slate-700">شروع مجدد</button></div>}</div>}
-    <div className="sticky bottom-20 mx-auto w-full max-w-[300px] rounded-[22px] border border-blue-100 bg-white/95 p-2 shadow-lg backdrop-blur"><div className="mb-1 flex items-center justify-between"><span className="text-sm font-black text-slate-800">{status==='preparing'?'در حال اتصال به سرویس گفتار…':status==='finishing'?'در حال تکمیل جمله…':status==='listening'?'دیزل‌یار در حال شنیدن است':status==='error'?'میکروفون آماده نشد':step==='review'?'بررسی اطلاعات':'منتظر پاسخ شما'}</span><span className="text-xs text-slate-400">میکروفون</span></div>
-
-      <div className="flex flex-col items-center gap-1"><button type="button" data-testid="voice-microphone" onClick={()=>{void startSpeech();}} disabled={!welcomeDone||status==='preparing'||status==='finishing'||step==='review'} className={'grid h-12 w-12 place-items-center rounded-full text-white shadow-md transition active:scale-95 disabled:opacity-40 '+(status==='listening'?'bg-rose-600 shadow-rose-200':'bg-[#112764] shadow-blue-200')} aria-label={status==='listening'?'توقف شنیدن':'شروع تشخیص گفتار'}><span className={status==='listening'?'animate-pulse':''}><Mic className="h-6 w-6"/></span></button><p className="text-center text-xs font-bold text-slate-600">{!welcomeDone?'در حال خوشامدگویی…':status==='preparing'?'لطفاً تا اتصال سرویس صبر کن':status==='listening'?'برای پایان پاسخ، میکروفون را دوباره لمس کن':status==='error'?'برای تلاش دوباره، دکمه میکروفون را لمس کن':step==='review'?'اطلاعات را بررسی کنید':'برای پاسخ‌دادن، میکروفون را لمس کن'}</p>{status==='error'&&<p className="text-center text-xs leading-6 text-rose-700">{errorText}</p>}<p className="text-center text-[10px] leading-5 text-slate-500">تشخیص گفتار فارسی با سرویس گوشی انجام می‌شود.</p></div>
-
+  return <section data-testid="voice-assistant-page" className="pb-28">
+    <div className="mb-3 flex min-h-[76px] items-center gap-3 overflow-hidden rounded-[20px] bg-gradient-to-br from-[#112764] to-[#244887] px-3 py-2 text-white shadow-lg">
+      <div className="grid h-14 w-14 shrink-0 place-items-center"><DieselRobot size="small" /></div>
+      <div className="min-w-0 flex-1 text-right">
+        <h2 className="text-sm font-black">دستیار صوتی سیر</h2>
+        <p className="mt-1 text-[10px] leading-5 text-blue-100">صحبت کن؛ اطلاعات در فرم اصلی وارد می‌شه.</p>
+      </div>
     </div>
-    <p className="mt-3 px-2 text-center text-[11px] leading-6 text-slate-400">هیچ سرویسی بدون بررسی و تأیید شما ذخیره نمی‌شود؛ پس از تأیید، اطلاعات در فرم اصلی سیربوک قرار می‌گیرد.</p>
+
+    <div ref={conversationRef} data-testid="voice-conversation" className="mb-3 h-[min(55vh,560px)] min-h-[300px] space-y-4 overflow-y-auto overscroll-contain rounded-[22px] border border-blue-100 bg-white p-4 shadow-sm sm:h-[min(60vh,640px)] sm:p-5">
+      {messages.map((message,index)=><div key={index} className={message.role==='user'?'flex justify-start':'flex justify-end'}>
+        <div className={message.role==='user'?'max-w-[96%] whitespace-pre-line rounded-2xl rounded-tr-md bg-blue-50 px-5 py-4 text-base leading-8 text-blue-950':'max-w-[96%] whitespace-pre-line rounded-2xl rounded-tl-md bg-slate-50 px-5 py-4 text-base leading-8 text-slate-800'}>
+          {message.role==='assistant'&&<div className="mb-1 text-xs font-black text-blue-800">دستیار سیر</div>}
+          {message.text}
+        </div>
+      </div>)}
+      {transcript&&<div className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900">{transcript}</div>}
+      {partial&&<div className="rounded-xl border border-dashed border-blue-300 bg-blue-50/60 p-3 text-sm text-blue-800">{partial}<span className="ms-1 animate-pulse">…</span></div>}
+    </div>
+
+    <div className="mx-auto w-full rounded-[22px] border border-blue-100 bg-white p-4 shadow-lg">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <span className="text-sm font-black text-slate-800">{status==='preparing'?'در حال اتصال به سرویس گفتار…':status==='finishing'?'در حال پردازش صحبت…':status==='listening'?'دستیار سیر در حال شنیدن است':status==='error'?'میکروفون آماده نشد':'برای صحبت، میکروفون رو لمس کن'}</span>
+        <span className="text-xs text-slate-400">میکروفون</span>
+      </div>
+      <div className="flex flex-col items-center gap-2">
+        <button type="button" data-testid="voice-microphone" onClick={()=>{void startSpeech();}} disabled={status==='preparing'||status==='finishing'} className={'grid h-14 w-14 place-items-center rounded-full text-white shadow-md transition active:scale-95 disabled:opacity-40 '+(status==='listening'?'bg-rose-600 shadow-rose-200':'bg-[#112764] shadow-blue-200')} aria-label={status==='listening'?'توقف شنیدن':'شروع تشخیص گفتار'}>
+          <span className={status==='listening'?'animate-pulse':''}><Mic className="h-7 w-7"/></span>
+        </button>
+        <p className="text-center text-xs font-bold text-slate-600">{status==='preparing'?'لطفاً تا اتصال سرویس صبر کن':status==='listening'?'برای پایان صحبت، میکروفون رو دوباره لمس کن':status==='error'?'برای تلاش دوباره، میکروفون رو لمس کن':'بعد از صحبت، میکروفون رو دوباره لمس کن.'}</p>
+        {status==='error'&&<p className="text-center text-xs leading-6 text-rose-700">{errorText}</p>}
+        <p className="text-center text-[10px] leading-5 text-slate-500">تشخیص گفتار فارسی با سرویس گوشی انجام می‌شه.</p>
+      </div>
+    </div>
   </section>;
 }
 function BottomNavigation({ page, goHome, goServices, goReport, goCreator, goVoiceAssistant }: { page: Page; goHome: () => void; goServices: () => void; goReport: () => void; goCreator: () => void; goVoiceAssistant: () => void }) { const items = [{ key: 'home', label: 'خانه', icon: Home, action: goHome, active: page === 'home' }, { key: 'services', label: 'سرویس‌ها', icon: ClipboardList, action: goServices, active: page === 'list' || page === 'form' || page === 'months' }, { key: 'report', label: 'گزارش', icon: BarChart3, action: goReport, active: page === 'report' }, { key: 'creator', label: 'دستیار', icon: Sparkles, action: goCreator, active: page === 'seer' || page === 'food' || page === 'brake' || page === 'siemens-cold-double' || page === 'atc-middle-block' }] as const; return <nav aria-label="ناوبری اصلی" className="bottom-nav safe-bottom fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-3xl bg-[#112764] px-2 pt-0 shadow-[0_-10px_30px_rgba(17,39,100,.18)]"><div className="grid grid-cols-5 items-end">{items.slice(0,2).map((item) => { const Icon = item.icon; return <button key={item.key} type="button" data-testid={`nav-${item.key}`} onClick={item.action} className={`flex h-[62px] min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-bold transition active:scale-95 ${item.active ? 'text-white' : 'text-blue-200'}`}><Icon className={`h-5 w-5 ${item.active ? 'stroke-[2.5]' : ''}`} /><span className="max-w-full truncate">{item.label}</span></button>; })}<button type="button" data-testid="nav-voice-assistant" onClick={goVoiceAssistant} aria-label="دستیار صوتی ثبت سرویس" className="relative -mt-5 flex h-[82px] min-w-0 flex-col items-center justify-center rounded-t-[18px] border border-b-0 border-blue-300/40 bg-[#1D3978] text-white shadow-[0_-5px_18px_rgba(0,0,0,.12)] transition active:scale-95"><DieselRobot size="small"/><span className="mt-0.5 text-[10px] font-black">دیزل‌یار</span></button>{items.slice(2).map((item) => { const Icon = item.icon; return <button key={item.key} type="button" data-testid={`nav-${item.key}`} onClick={item.action} className={`flex h-[62px] min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-bold transition active:scale-95 ${item.active ? 'text-white' : 'text-blue-200'}`}><Icon className={`h-5 w-5 ${item.active ? 'stroke-[2.5]' : ''}`} /><span className="max-w-full truncate">{item.label}</span></button>; })}</div></nav>; }
