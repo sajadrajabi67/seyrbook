@@ -95,7 +95,7 @@ export function extractRailColleague(value: string): string {
   const nameToken='(?!(?:از|به|تا|قطار|ساعت|امروز|دیروز|فردا|پریروز|پس\\s*فردا|حرکت|رفتم|رفتیم|بردم|بردیم|برگشتم|رسیدم|در|با|توضیحات|توضیح)(?:\\s|$))[\\u0600-\\u06FF‌]+';
   const match = text.match(new RegExp(prefix+'((?:آقای|اقای|جناب|خانم|مهندس)\\s*)?('+nameToken+'(?:\\s+'+nameToken+'){0,2})'+stop,'u'));
   if (!match) return '';
-  return (match[2] || '').replace(/^(?:آقای|اقای|جناب|خانم|مهندس)\\s*/u, '').replace(/(?:بودم|هستم|است|بود)$/u, '').trim().replace(/\\s+/g, ' ');
+  return (match[2] || '').replace(/^(?:آقای|اقای|جناب|خانم|مهندس)\\s*/u, '').replace(/(?:بودم|هستم|است|بود)$/u, '').trim().replace(/\s+/g, ' ');
 }
 
 export function extractRailRoute(value: string): { origin: string; destination: string } {
@@ -109,7 +109,7 @@ export function extractRailRoute(value: string): { origin: string; destination: 
 }
 
 export function parseRailTime(value: string): string | null {
-  let text = normalizeRailSpeech(value).replace(/^(?:ساعت|حدود|تقریبا)\\s*/u, '').replace(/\\s*(?:صبح|ظهر|عصر|شب)$/u, (part) => part.trim());
+  let text = normalizeRailSpeech(value).replace(/^(?:ساعت|حدود|تقریبا)\s*/u, '').replace(/\s*(?:صبح|ظهر|عصر|شب)$/u, (part) => part.trim());
   const period = /صبح|ظهر|عصر|شب/u.exec(text)?.[0] || '';
   const numeric = text.match(/(\d{1,2})\s*(?::|٫)\s*(\d{1,2})/u);
   let hour: number | null = null;
