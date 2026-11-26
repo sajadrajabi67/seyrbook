@@ -286,7 +286,7 @@ function parseServiceVoiceFields(raw: string, kind: Service['kind']): Partial<Se
     if (time) patch.endTime = toFa(time);
   }
 
-  const durationText = valueAfter([/(?:جمع\\s*ساعت\\s*کار|مدت\\s*کار|ساعت\\s*کار)\\s*/u]);
+  const durationText = valueAfter([/(?:جمع\s*ساعت\s*کار|مدت\s*کار|ساعت\s*کار)\s*/u]);
   if (durationText) {
     const hours = parseRailNumber(durationText);
     if (hours !== null && hours >= 0 && hours <= 999) {
@@ -294,7 +294,7 @@ function parseServiceVoiceFields(raw: string, kind: Service['kind']): Partial<Se
       patch.manual = true;
     }
   }
-  const notesText = valueAfter([/(?:توضیحات|توضیح)\\s*/u]);
+  const notesText = valueAfter([/(?:توضیحات|توضیح)\s*/u]);
   if (notesText) patch.notes = notesText;
   return patch;
 }
