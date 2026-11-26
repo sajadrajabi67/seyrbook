@@ -344,8 +344,8 @@ jobs:
           android {
               defaultConfig {
                   // Android SpeechRecognizer uses the device speech service; no ABI-specific ASR libraries are bundled.
-                  versionCode 100013
-                  versionName "1.0.12"
+                  versionCode 100014
+                  versionName "1.0.13"
               }
               signingConfigs {
                   release {
