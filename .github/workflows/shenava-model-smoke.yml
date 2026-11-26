@@ -63,6 +63,8 @@ jobs:
         run: python native/shenava/model_smoke_test.py
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-      - name: Execute the same INT4 graph with tract
+      - name: Execute FP32 and INT4 streaming graphs with tract
         working-directory: native/shenava
-        run: cargo run --release -- ../../model.int4.onnx
+        run: |
+          cargo run --release -- ../../model.onnx 121
+          cargo run --release -- ../../model.int4.onnx 25
