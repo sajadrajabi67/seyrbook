@@ -441,38 +441,9 @@ function VoiceAssistantPage({ monthId, serviceNumber, onComplete }: {
     }
   };
 
-  const playMicCue=(starting:boolean)=>{
-    try{
-      const AudioContextCtor=window.AudioContext||(window as Window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
-      if(!AudioContextCtor)return;
-      const context=new AudioContextCtor();
-      void context.resume();
-      const notes=starting?[660,880]:[880,587];
-      const startAt=context.currentTime+0.015;
-      notes.forEach((frequency,index)=>{
-        const oscillator=context.createOscillator();
-        const gain=context.createGain();
-        const noteStart=startAt+index*0.105;
-        oscillator.type='sine';
-        oscillator.frequency.setValueAtTime(frequency,noteStart);
-        gain.gain.setValueAtTime(0.0001,noteStart);
-        gain.gain.exponentialRampToValueAtTime(0.045,noteStart+0.018);
-        gain.gain.exponentialRampToValueAtTime(0.0001,noteStart+0.095);
-        oscillator.connect(gain);
-        gain.connect(context.destination);
-        oscillator.start(noteStart);
-        oscillator.stop(noteStart+0.1);
-        oscillator.onended=()=>{if(index===notes.length-1)void context.close();};
-      });
-    }catch(error){
-      console.debug('پخش صدای میکروفون در دسترس نیست:',error);
-    }
-  };
-
   const startSpeech=async()=>{
     if(status==='preparing'||status==='finishing')return;
     if(status==='listening'){
-      playMicCue(false);
       await finishSpeech();
       return;
     }
@@ -487,7 +458,6 @@ function VoiceAssistantPage({ monthId, serviceNumber, onComplete }: {
       listeningRef.current=true;
       await AndroidSpeech.start();
       setStatus('listening');
-      playMicCue(true);
     }catch(error){
       listeningRef.current=false;
       stoppingRef.current=false;
