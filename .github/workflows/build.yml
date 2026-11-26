@@ -30,6 +30,8 @@ jobs:
           set -euo pipefail
           test -s source/src/App.tsx
           cp source/src/App.tsx "$PROJECT_DIR/src/App.tsx"
+          test -s source/src/persianSpeechBank.ts
+          cp source/src/persianSpeechBank.ts "$PROJECT_DIR/src/persianSpeechBank.ts"
           test -s assets/welcome.mp3
           mkdir -p "$PROJECT_DIR/public/audio"
           cp assets/welcome.mp3 "$PROJECT_DIR/public/audio/welcome.mp3"
