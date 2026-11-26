@@ -191,8 +191,16 @@ function parseSpokenJalaliDate(raw: string): string {
     const monthName = months[monthIndex];
     const before = text.slice(0, text.indexOf(monthName)).trim();
     const after = text.slice(text.indexOf(monthName) + monthName.length).trim();
-    const dayText = (before.match(/([\u0600-\u06FF0-9۰-۹]+(?:\s+و\s+[\u0600-\u06FF0-9۰-۹]+)?)$/u) || [])[1] || '';
-    const day = dayText ? parseRailNumber(dayText) : null;
+    const beforeTokens = before.split(/\s+/u).filter(Boolean);
+    let day: number | null = null;
+    for (let size = Math.min(4, beforeTokens.length); size >= 1; size -= 1) {
+      const candidate = beforeTokens.slice(-size).join(' ');
+      const parsedDay = parseRailNumber(candidate);
+      if (parsedDay !== null && parsedDay >= 1 && parsedDay <= 31) {
+        day = parsedDay;
+        break;
+      }
+    }
     const yearMatch = toEnglishDigits(text).match(/14\d{2}/);
     let year = yearMatch ? Number(yearMatch[0]) : 0;
     if (!year && after) {
@@ -230,11 +238,17 @@ function parseServiceVoiceFields(raw: string, kind: Service['kind']): Partial<Se
     return (next >= 0 ? tail.slice(0, next) : tail).trim();
   };
   const valueAfter = (patterns: RegExp[]): string => {
+    let latest: { index: number; value: string } | null = null;
     for (const pattern of patterns) {
-      const match = pattern.exec(text);
-      if (match) return stopAtNextCue(text.slice((match.index || 0) + match[0].length));
+      const matcher = new RegExp(pattern.source, pattern.flags.replace(/g/g, '') + 'g');
+      let match: RegExpExecArray | null;
+      while ((match = matcher.exec(text)) !== null) {
+        const value = stopAtNextCue(text.slice(match.index + match[0].length));
+        if (!latest || match.index >= latest.index) latest = { index: match.index, value };
+        if (match[0].length === 0) matcher.lastIndex += 1;
+      }
     }
-    return '';
+    return latest?.value || '';
   };
 
   const colleague = extractRailColleague(text);
@@ -304,13 +318,12 @@ function ServiceVoiceMic({ kind, onPatch, onBusyChange }: { kind: Service['kind'
   const [errorText, setErrorText] = useState('');
   const listeningRef = useRef(false);
   const transcriptRef = useRef('');
-  const partialRef = useRef('');
   const onPatchRef = useRef(onPatch);
   const kindRef = useRef(kind);
   onPatchRef.current = onPatch;
   kindRef.current = kind;
 
-  const applyTranscript = (raw: string) => {
+  const applyFinalTranscript = (raw: string) => {
     const patch = parseServiceVoiceFields(raw, kindRef.current);
     if (Object.keys(patch).length) onPatchRef.current(patch);
   };
@@ -319,21 +332,14 @@ function ServiceVoiceMic({ kind, onPatch, onBusyChange }: { kind: Service['kind'
     let active = true;
     const subscriptions: Array<{ remove: () => Promise<void> }> = [];
     const attach = async () => {
-      const [partialListener, resultListener, errorListener] = await Promise.all([
-        AndroidSpeech.addListener('partialResult', (event) => {
-          if (!active || !listeningRef.current) return;
-          const partial = String(event?.text || '').trim();
-          if (!partial) return;
-          partialRef.current = partial;
-          applyTranscript([transcriptRef.current, partial].filter(Boolean).join(' '));
-        }),
+      const [resultListener, errorListener] = await Promise.all([
         AndroidSpeech.addListener('result', (event) => {
           if (!active || !listeningRef.current) return;
           const segment = String(event?.text || '').trim();
           if (!segment) return;
+          // Keep recognized segments privately until the user stops the microphone.
+          // Nothing is written into the form while speech is still in progress.
           transcriptRef.current = [transcriptRef.current, segment].filter(Boolean).join(' ');
-          partialRef.current = '';
-          applyTranscript(transcriptRef.current);
         }),
         AndroidSpeech.addListener('speechError', (event) => {
           if (!active) return;
@@ -343,9 +349,8 @@ function ServiceVoiceMic({ kind, onPatch, onBusyChange }: { kind: Service['kind'
           setErrorText(String(event?.message || 'خطا در تشخیص گفتار آفلاین.'));
         })
       ]);
-      if (active) subscriptions.push(partialListener, resultListener, errorListener);
+      if (active) subscriptions.push(resultListener, errorListener);
       else {
-        partialListener.remove();
         resultListener.remove();
         errorListener.remove();
       }
@@ -372,10 +377,9 @@ function ServiceVoiceMic({ kind, onPatch, onBusyChange }: { kind: Service['kind'
       setStatus('finishing');
       try {
         const result = await AndroidSpeech.stop();
-        const finalText = String(result?.text || [transcriptRef.current, partialRef.current].filter(Boolean).join(' ')).trim();
-        if (finalText) applyTranscript(finalText);
+        const finalText = String(result?.text || transcriptRef.current).trim();
+        if (finalText) applyFinalTranscript(finalText);
         transcriptRef.current = '';
-        partialRef.current = '';
         listeningRef.current = false;
         onBusyChange(false);
         setStatus('idle');
@@ -388,7 +392,6 @@ function ServiceVoiceMic({ kind, onPatch, onBusyChange }: { kind: Service['kind'
       return;
     }
     transcriptRef.current = '';
-    partialRef.current = '';
     setErrorText('');
     onBusyChange(true);
     setStatus('preparing');
@@ -405,11 +408,11 @@ function ServiceVoiceMic({ kind, onPatch, onBusyChange }: { kind: Service['kind'
   };
 
   return <div className="flex min-w-0 flex-col items-center gap-1">
-    <button type="button" data-testid="voice-form-microphone" onClick={() => { void toggle(); }} disabled={status === 'preparing' || status === 'finishing'} aria-label={status === 'listening' ? 'توقف ورود صوتی' : 'شروع ورود صوتی'} className={'flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-3 py-3 text-sm font-extrabold shadow-lg transition active:scale-[.98] disabled:opacity-40 ' + (status === 'listening' ? 'bg-rose-600 text-white shadow-rose-200' : 'bg-[#112764] text-white shadow-blue-200')}>
+    <button type="button" data-testid="voice-form-microphone" onClick={() => { void toggle(); }} disabled={status === 'preparing' || status === 'finishing'} aria-label={status === 'listening' ? 'توقف ورود صوتی' : 'شروع ورود صوتی'} className={'flex h-11 min-h-11 w-full shrink-0 items-center justify-center gap-2 overflow-hidden rounded-2xl px-2 py-0 text-xs font-extrabold whitespace-nowrap shadow-lg transition active:scale-[.98] disabled:opacity-40 ' + (status === 'listening' ? 'bg-emerald-600 text-white shadow-emerald-200' : 'bg-[#112764] text-white shadow-blue-200')}>
       <Mic className={'h-5 w-5 shrink-0 ' + (status === 'listening' ? 'animate-pulse' : '')} />
-      <span>{status === 'preparing' ? 'آماده‌سازی موتور آفلاین…' : status === 'finishing' ? 'در حال توقف…' : status === 'listening' ? 'میکروفون روشن است' : status === 'error' ? 'تلاش دوباره' : 'ورود صوتی'}</span>
+      <span>{status === 'preparing' ? 'آماده‌سازی…' : status === 'finishing' ? 'در حال توقف…' : status === 'listening' ? 'حالا صحبت کنید' : status === 'error' ? 'تلاش دوباره' : 'ورود صوتی'}</span>
     </button>
-    {status === 'listening' && <span className="text-center text-[10px] font-bold text-emerald-700">اطلاعات را بگو؛ مستقیماً در کادرهای فرم نوشته می‌شود</span>}
+    {status === 'listening' && <span className="text-center text-[10px] font-bold text-emerald-700">پس از پایان صحبت، دوباره میکروفون را لمس کنید؛ نتیجه نهایی درج می‌شود</span>}
     {status === 'error' && <span role="alert" className="text-center text-[10px] leading-5 text-rose-700">{errorText}</span>}
   </div>;
 }
