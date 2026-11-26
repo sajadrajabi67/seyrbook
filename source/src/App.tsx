@@ -142,8 +142,9 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
   const dateValue=(raw:string):string|null=>{if(/امروز|تاریخ امروز/.test(raw))return todayJalali();const v=toEnglishDigits(raw).replace(/[./]/g,'-').replace(/\s/g,'');const m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);if(!m)return null;const out=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');return parseJalaliDate(out)?out:null;};
   const parseContinuousService=(raw:string):{values:Partial<Service>;missing:Step|null}|null=>{
     const text=raw.replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ').trim();
-    if(!/(مسافری|کشیک)/u.test(text))return null;
-    const v:Partial<Service>={kind:/کشیک/u.test(text)?'duty':'passenger',startDate:todayJalali(),endDate:todayJalali(),manual:false,notes:''};
+    const spokenKind=/کشیک/u.test(text)?'duty':/مسافری/u.test(text)?'passenger':values.kind;
+    if(!spokenKind)return null;
+    const v:Partial<Service>={...values,kind:spokenKind,startDate:values.startDate||todayJalali(),endDate:values.endDate||todayJalali(),manual:values.manual??false,notes:values.notes||''};
     if(v.kind==='duty'){if(/دپو/u.test(text))v.dutyType='دپو';else if(/مانور/u.test(text))v.dutyType='مانور';}
     const colleague=text.match(/(?:با\s+(?:همکار(?:م)?\s+)?|همراه\s+|همکارم\s+)(?:(?:آقای|اقای)\s*)?([\u0600-\u06FF‌]+(?:\s+[\u0600-\u06FF‌]+)?)/u);
     if(colleague)v.colleague=colleague[1].replace(/(بودم|هستم|است|بود)$/u,'').trim();
@@ -152,21 +153,23 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
       const m=text.match(re);if(!m)return '';const n=numberValue(m[1]);return n!==null&&n>0&&n<=9999?String(n):'';
     };
     if(v.kind==='passenger'){
-      v.startTrain=getTrain('start');v.endTrain=getTrain('end');
+      const startTrain=getTrain('start'),endTrain=getTrain('end');
+      if(startTrain)v.startTrain=startTrain;if(endTrain)v.endTrain=endTrain;
       const trainMatches=[...text.matchAll(/(?:قطار\s*(?:شماره\s*)?|با\s*قطار\s*)([۰-۹0-9]{1,4})/gu)].map(m=>String(numberValue(m[1])??''));
-      if(!v.startTrain&&trainMatches[0])v.startTrain=trainMatches[0];
-      if(!v.endTrain&&trainMatches.length>1)v.endTrain=trainMatches[1];
+      if(!startTrain&&trainMatches[0])v.startTrain=trainMatches[0];
+      if(!endTrain&&trainMatches.length>1)v.endTrain=trainMatches[1];
     }
     const getTime=(kind:'start'|'end')=>{
       const re=kind==='start'?/(?:ساعت\s*(?:قطار\s*)?رفت|قطار\s*رفت[^،؛]*?ساعت)\s*([^،؛.!؟]+)/u:/(?:ساعت\s*(?:قطار\s*)?برگشت|قطار\s*برگشت[^،؛]*?ساعت)\s*([^،؛.!؟]+)/u;
       const m=text.match(re);if(m){const rawTime=m[1].trim();const direct=timeValue(rawTime);if(direct)return direct;const n=numberValue(rawTime);if(n!==null&&n<=23){let h=n;if(/عصر|شب/u.test(rawTime)&&h<12)h+=12;if(/صبح/u.test(rawTime)&&h===12)h=0;return String(h).padStart(2,'0')+':00';}}
       return '';
     };
-    v.startTime=getTime('start');v.endTime=getTime('end');
-    if(!v.startTime||!v.endTime){
+    const parsedStartTime=getTime('start'),parsedEndTime=getTime('end');
+    if(parsedStartTime)v.startTime=parsedStartTime;if(parsedEndTime)v.endTime=parsedEndTime;
+    if(!parsedStartTime||!parsedEndTime){
       const clocks=[...text.matchAll(/ساعت\s*([۰-۹0-9]{1,2}(?:[:٫][۰-۹0-9]{1,2})?(?:\s*و\s*[۰-۹0-9]{1,2}\s*دقیقه)?(?:\s*(?:صبح|ظهر|عصر|شب))?)/gu)].map(m=>timeValue(m[1])).filter((x):x is string=>Boolean(x));
-      if(!v.startTime&&clocks[0])v.startTime=clocks[0];
-      if(!v.endTime&&clocks.length>1)v.endTime=clocks[1];
+      if(!parsedStartTime&&clocks[0])v.startTime=clocks[0];
+      if(!parsedEndTime&&clocks.length>1)v.endTime=clocks[1];
     }
     const dateMatch=text.match(/(?:تاریخ\s*(?:رفت|شروع)|در\s*تاریخ\s*شروع)\s*([۰-۹0-9/.-]+)/u);if(dateMatch){const d=dateValue(dateMatch[1]);if(d)v.startDate=d;}
     const endDateMatch=text.match(/(?:تاریخ\s*(?:برگشت|پایان)|در\s*تاریخ\s*پایان)\s*([۰-۹0-9/.-]+)/u);if(endDateMatch){const d=dateValue(endDateMatch[1]);if(d)v.endDate=d;}
