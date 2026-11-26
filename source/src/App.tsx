@@ -191,7 +191,7 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
   };
   const parseContinuousService=(raw:unknown):{values:Partial<Service>;missing:Step|null}|null=>{
     const text=normalizeRailSpeech(raw);
-    const spokenKind=hasRailDutyIntent(text)?'duty':hasRailPassengerIntent(text)?'passenger':values.kind;
+    const spokenKind=hasRailDutyIntent(text)?'duty':hasRailPassengerIntent(text)||/(سرویس|بردم|بردیم|رفتم|رفتیم|حرکت کردم|راه افتادم)/u.test(text)?'passenger':values.kind;
     if(!spokenKind)return null;
     const v:Partial<Service>={...values,kind:spokenKind,startDate:values.startDate||todayJalali(),endDate:values.endDate||todayJalali(),manual:values.manual??false,notes:values.notes||''};
     if(v.kind==='duty'){if(/دپو/u.test(text))v.dutyType='دپو';else if(/مانور/u.test(text))v.dutyType='مانور';}
@@ -245,40 +245,160 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
   const say=(text:string)=>setMessages(items=>[...items,{role:'assistant',text}]);
   const ask=(s:Step)=>{stepHistory.current.push(step);setStep(s);say(prompts[s]);};
   const advance=(current:Step,v:Partial<Service>):Step=>{if(current==='kind')return v.kind==='duty'?'dutyType':'colleague';if(current==='dutyType')return 'colleague';if(current==='colleague')return 'startDate';if(current==='startDate')return v.kind==='duty'?'startTime':'startTrain';if(current==='startTrain')return 'startTime';if(current==='startTime')return 'endDate';if(current==='endDate')return v.kind==='duty'?'endTime':'endTrain';if(current==='endTrain')return 'endTime';if(current==='endTime')return v.kind==='duty'?'notes':'durationMode';if(current==='durationMode')return v.manual?'durationHours':'notes';if(current==='durationHours')return 'notes';return 'review';};
-  const processAnswer=(raw:unknown)=>{const answer=String(raw??'').trim();if(!answer)return;setMessages(items=>[...items,{role:'user',text:answer}]);const isOnlyKindChoice=/^(?:مسافری|مسافر|سرویس مسافری|کشیک|دپو|مانور|شیفت کشیک)$/u.test(normalizeRailSpeech(answer));if(step!=='review'&&step!=='editLookup'&&step!=='editConfirm'&&!partialReview&&!isOnlyKindChoice&&!/(ویرایش|تکمیل|ادامه سرویس)/u.test(answer)){const parsed=parseContinuousService(answer);if(parsed){const merged={...values,...parsed.values};setValues(merged);if(parsed.missing){
-      const missingLabels: string[]=[];
-      if(!parsed.values.colleague)missingLabels.push('نام همکار');
-      if(parsed.values.kind==='duty'){
-        if(!parsed.values.dutyType)missingLabels.push('نوع کشیک (دپو یا مانور)');
-        if(!parsed.values.startTime)missingLabels.push('ساعت شروع');
-        if(!parsed.values.endTime)missingLabels.push('ساعت پایان');
-      }else{
-        if(!parsed.values.startTrain)missingLabels.push('کد قطار رفت');
-        if(!parsed.values.startTime)missingLabels.push('ساعت رفت');
-        if(!parsed.values.endTrain)missingLabels.push('کد قطار برگشت');
-        if(!parsed.values.endTime)missingLabels.push('ساعت برگشت');
+  const processAnswer=(raw:unknown)=>{
+    const answer=String(raw??'').trim();
+    if(!answer)return;
+    const normalized=normalizeRailSpeech(answer);
+    setMessages(items=>[...items,{role:'user',text:answer}]);
+    const isOnlyKindChoice=/^(?:مسافری|مسافر|سرویس مسافری|کشیک|دپو|مانور|شیفت کشیک)$/u.test(normalized);
+    const isStructuredUtterance=/(?:قطار|سرویس|مسافری|مسافر|کشیک|دپو|مانور|همکار|ساعت|امروز|دیروز|فردا|پریروز|پس\s*فردا|توضیحات|توضیح|حرکت|بردم|بردیم|رفتم|رفتیم|برگشت|رسیدم|جمع\s*ساعت\s*کار)/u.test(normalized);
+    const canParseBatch=step!=='review'&&step!=='editLookup'&&step!=='editConfirm'&&!partialReview&&isStructuredUtterance&&!isOnlyKindChoice;
+    if(canParseBatch){
+      const parsed=parseContinuousService(answer);
+      if(parsed){
+        const merged={...values,...parsed.values};
+        setValues(merged);
+        if(parsed.missing){
+          const missingLabels:string[]=[];
+          if(!merged.colleague)missingLabels.push('نام همکار');
+          if(merged.kind==='duty'){
+            if(!merged.dutyType)missingLabels.push('نوع کشیک: دپو یا مانور');
+            if(!merged.startTime)missingLabels.push('ساعت شروع');
+            if(!merged.endTime)missingLabels.push('ساعت پایان');
+          }else{
+            if(!merged.startTrain)missingLabels.push('کد قطار رفت');
+            if(!merged.startTime)missingLabels.push('ساعت رفت');
+            if(!merged.endTrain)missingLabels.push('کد قطار برگشت');
+            if(!merged.endTime)missingLabels.push('ساعت برگشت');
+          }
+          const readyForPartial=merged.kind==='passenger'&&Boolean(merged.colleague&&merged.startDate&&merged.startTrain&&merged.startTime);
+          if(readyForPartial){
+            setPartialReview(true);
+            setStep(parsed.missing);
+            say('اطلاعات قطار رفت را دریافت کردم. اطلاعات برگشت هنوز کامل نیست. سرویس شماره '+toFa(serviceNumber)+' را می‌توانم به‌صورت ناقص در آخرین ماه ثبت‌شده ذخیره کنم. اگر تأیید می‌کنی بگو بله.');
+          }else{
+            setStep(parsed.missing);
+            say('اطلاعاتی که گفتی دریافت شد. هنوز این موارد مشخص نیست: '+(missingLabels.join('، ')||'بخش‌های باقی‌مانده سرویس')+'. لازم نیست موردبه‌مورد جواب بدهی؛ همه اطلاعات باقی‌مانده را یک‌جا بگو.');
+          }
+        }else{
+          setStep('review');
+          const total=merged.manual?(merged.workDuration||''):workDuration(merged.startDate||'',merged.startTime||'',merged.endDate||'',merged.endTime||'');
+          say('اطلاعات سرویس را از صحبتت استخراج کردم. جمع ساعت کار '+(total||'فعلاً قابل محاسبه نیست')+' است. خلاصه را بررسی کن؛ اگر درست است بگو تأیید و ثبت کن. اگر تغییری لازم است همان را به زبان خودت بگو.');
+        }
+        return;
       }
-      const readyForPartial=parsed.values.kind==='passenger'&&Boolean(parsed.values.colleague&&parsed.values.startDate&&parsed.values.startTrain&&parsed.values.startTime);
-      if(readyForPartial){
+    }
+    const yes=/^(بله|آره|اره|تأیید|تایید|ثبت شود|ثبت کن|درسته|صحیحه|موافقم)$/u.test(normalized);
+    const no=/^(نه|خیر|لغو|انصراف|درست نیست)$/u.test(normalized);
+    if(partialReview){
+      if(yes){
+        onSavePartial({...values,monthId,number:serviceNumber,createdAt:Date.now(),id:makeId(),workDuration:values.manual?(values.workDuration||''):workDuration(values.startDate||'',values.startTime||'',values.endDate||'',values.endTime||''),belowRest:'',startReserved:false,endReserved:false});
+        return;
+      }
+      if(no){
+        setPartialReview(false);
+        say('ثبت ناقص انجام نشد. اطلاعات برگشت یا هر اصلاح دیگری را یک‌جا بگو تا سرویس را کامل کنیم.');
+        return;
+      }
+      say('برای ثبت ناقص فقط بگو بله؛ یا اگر می‌خواهی ادامه بدهی، اطلاعات باقی‌مانده را یک‌جا بیان کن.');
+      return;
+    }
+    if(step==='review'){
+      if(yes){confirm();return;}
+      if(no){setStep(editTarget?'colleague':'kind');say('ثبت انجام نشد. اصلاحات موردنظرت را یک‌جا بگو تا خلاصه را دوباره آماده کنم.');return;}
+      say('اگر اطلاعات درست است بگو تأیید و ثبت کن؛ اگر نیاز به اصلاح دارد، همان قسمت را توضیح بده.');
+      return;
+    }
+    if(step==='kind'&&/(ویرایش|تکمیل|ادامه سرویس)/u.test(normalized)){
+      const incompleteServices=services.filter(isIncomplete).sort((a,b)=>b.number-a.number);
+      const lastIncomplete=incompleteServices[0];
+      if(lastIncomplete&&(incompleteServices.length===1||/(آخرین|ناقص|همین)/u.test(normalized))){
+        setEditTarget(lastIncomplete);setValues({...lastIncomplete});setStep('editConfirm');
+        say('سرویس ناقص شماره '+toFa(lastIncomplete.number)+' در آخرین ماه ثبت‌شده پیدا شد. اطلاعات فعلی آن را بررسی می‌کنیم. آیا همین سرویس را تکمیل یا ویرایش کنیم؟');
+      }else{
+        setStep('editLookup');
+        say(services.length?'شماره سرویس موردنظر را بگو؛ برای آخرین سرویس ناقص هم می‌توانی بگویی آخرین سرویس.':'در آخرین ماه ثبت‌شده سرویسی برای ویرایش پیدا نشد.');
+      }
+      return;
+    }
+    if(step==='editLookup'){
+      let target:Service|undefined;
+      if(/آخرین|ناقص/u.test(normalized))target=services.filter(isIncomplete).sort((a,b)=>b.number-a.number)[0];
+      else{const n=numberValue(normalized);if(n!==null)target=services.find(item=>item.number===n);}
+      if(!target){say('سرویس موردنظر پیدا نشد. شماره سرویس را دوباره بگو.');return;}
+      setEditTarget(target);setValues({...target});setStep('editConfirm');
+      say('سرویس شماره '+toFa(target.number)+' پیدا شد. همکار: '+(target.colleague||'ثبت نشده')+'؛ قطار رفت: '+(target.startTrain||'ثبت نشده')+'؛ قطار برگشت: '+(target.endTrain||'ثبت نشده')+'؛ ساعت برگشت: '+(target.endTime||'ثبت نشده')+'. آیا می‌خواهی این سرویس را ویرایش یا تکمیل کنی؟');
+      return;
+    }
+    if(step==='editConfirm'){
+      if(yes){
+        if(!editTarget)return;
+        const firstMissing:Step=!editTarget.colleague?'colleague':!editTarget.startDate?'startDate':!editTarget.startTime?'startTime':(editTarget.kind==='duty'&&!editTarget.dutyType?'dutyType':(editTarget.kind==='passenger'&&!editTarget.startTrain?'startTrain':(!editTarget.endDate?'endDate':(!editTarget.endTrain?'endTrain':(!editTarget.endTime?'endTime':(!editTarget.workDuration?'durationMode':'colleague'))))));
+        setStep(firstMissing);
+        say('اطلاعات قبلی حفظ می‌شود. حالا تغییرات یا اطلاعات ناقص را هرطور راحتی، یک‌جا بگو؛ لازم نیست به سؤال‌های جداگانه جواب بدهی.');
+        return;
+      }
+      if(no){setEditTarget(null);setValues({});setStep('editLookup');say('باشه. شماره سرویس دیگری را بگو یا درخواستت را لغو کن.');return;}
+      say('برای ادامه بگو بله؛ یا بگو خیر تا سرویس دیگری انتخاب کنیم.');
+      return;
+    }
+    if(/^(قبلی|مرحله قبل|برگرد)$/u.test(normalized)&&stepHistory.current.length){
+      const previous=stepHistory.current.pop() as Step;setStep(previous);
+      say('به بخش قبلی برگشتیم. هر اصلاحی لازم است بگو.');
+      return;
+    }
+    const v:Partial<Service>={...values};
+    const retry=(reason:string)=>say(reason+' هر اطلاعات دیگری را هم می‌توانی یک‌جا بگویی.');
+    if(/(همین.?جا|همینجا|فعلاً|فعلا).*(ثبت|ذخیره)|(ثبت|ذخیره).*(همین.?جا|همینجا|فعلاً|فعلا)/u.test(normalized)){
+      if(values.kind==='passenger'&&values.colleague&&values.startDate&&values.startTrain&&values.startTime){
         setPartialReview(true);
-        setStep(parsed.missing);
-        say('اطلاعات سرویس رفت را دریافت کردم. موارد برگشت هنوز خالی است. اگر تأیید کنی، سرویس شماره '+toFa(serviceNumber)+' به‌صورت ناقص در ماه جاری ثبت می‌شود و بعداً می‌توانی آن را تکمیل کنی.');
-      }else{
-        setStep('kind');
-        say('نوع سرویس '+(parsed.values.kind==='duty'?'کشیک':'مسافری')+' دریافت شد. هنوز این موارد در گفتار مشخص نیست: '+missingLabels.join('، ')+'. لطفاً همه اطلاعات سرویس را یک‌جا و پشت سر هم بگو؛ من سؤال مرحله‌ای نمی‌پرسم.');
+        say('اطلاعات قطار رفت آماده است. آیا سرویس شماره '+toFa(serviceNumber)+' را به‌صورت ناقص در آخرین ماه ثبت‌شده ذخیره کنم؟ بگو بله یا خیر.');
+        return;
       }
-    }else{setStep('review');const total=values.manual?(values.workDuration||''):workDuration(values.startDate||'',values.startTime||'',values.endDate||'',values.endTime||'');say('اطلاعات را استخراج کردم. جمع ساعت کار شما '+(total||'به دلیل ناقص‌بودن زمان‌ها قابل محاسبه نیست')+' است. جدول را بررسی کن و اگر درست است تأیید کن.');}return;}}if(partialReview){if(/^(بله|آره|اره|تأیید|تایید|ثبت شود|درسته)$/u.test(answer)){onSavePartial({...values,monthId,number:serviceNumber,createdAt:Date.now(),id:makeId(),workDuration:values.manual?(values.workDuration||''):workDuration(values.startDate||'',values.startTime||'',values.endDate||'',values.endTime||''),belowRest:'',startReserved:false,endReserved:false});return;}if(/^(نه|خیر|لغو|انصراف)$/u.test(answer)){setPartialReview(false);say('ثبت ناقص لغو شد. '+prompts[step]);return;}say('لطفاً بله یا خیر بفرمایید.');return;}if(step==='kind'&&/(ویرایش|تکمیل|ادامه سرویس)/u.test(answer)){const incompleteServices=services.filter(isIncomplete).sort((a,b)=>b.number-a.number);const lastIncomplete=incompleteServices[0];if(lastIncomplete&&(incompleteServices.length===1||/(آخرین|ناقص|همین)/u.test(answer))){setEditTarget(lastIncomplete);setValues({...lastIncomplete});setStep('editConfirm');say('سرویس ناقص شماره '+toFa(lastIncomplete.number)+' در ماه جاری پیدا شد. اطلاعات ثبت‌شده را بررسی می‌کنیم. آیا می‌خواهید همین سرویس را تکمیل کنید؟');}else{setStep('editLookup');say(incompleteServices.length?'چند سرویس ناقص دارید. شماره سرویس موردنظر را بفرمایید؛ یا بگویید آخرین سرویس ناقص.':'در ماه جاری سرویس ناقصی برای تکمیل وجود ندارد.');}return;}if(step==='editLookup'){let target:Service|undefined;if(/آخرین|ناقص/u.test(answer))target=services.filter(isIncomplete).sort((a,b)=>b.number-a.number)[0];else{const n=numberValue(answer);if(n!==null)target=services.find(item=>item.number===n);}if(!target){say('سرویس موردنظر پیدا نشد. شماره را دوباره بفرمایید.');return;}setEditTarget(target);setValues({...target});setStep('editConfirm');say('سرویس شماره '+toFa(target.number)+' پیدا شد. همکار: '+(target.colleague||'ثبت نشده')+'؛ قطار رفت: '+(target.startTrain||'ثبت نشده')+'؛ قطار برگشت: '+(target.endTrain||'ثبت نشده')+'؛ ساعت برگشت: '+(target.endTime||'ثبت نشده')+'. آیا همین سرویس را تکمیل کنیم؟');return;}if(step==='editConfirm'){if(/^(بله|آره|اره|تأیید|تایید|درسته)$/u.test(answer)){if(!editTarget)return;if(!isIncomplete(editTarget)){setStep('editLookup');say('این سرویس کامل است. دستیار صوتی فعلاً برای تکمیل سرویس‌های ناقص طراحی شده؛ برای تغییر اطلاعات سرویس کامل از گزینه ویرایش در فهرست سرویس‌ها استفاده کنید. شماره سرویس دیگری را بفرمایید.');return;}const firstMissing:Step=!editTarget.colleague?'colleague':!editTarget.startDate?'startDate':!editTarget.startTime?'startTime':(editTarget.kind==='duty'&&!editTarget.dutyType?'dutyType':(editTarget.kind==='passenger'&&!editTarget.startTrain?'startTrain':(!editTarget.endDate?'endDate':(!editTarget.endTrain?'endTrain':(!editTarget.endTime?'endTime':(!editTarget.workDuration?'durationMode':'notes'))))));setStep(firstMissing);say('اطلاعات فعلی حفظ می‌شود. '+prompts[firstMissing]);return;}if(/^(نه|خیر|لغو|انصراف)$/u.test(answer)){setEditTarget(null);setValues({});setStep('editLookup');say('شماره سرویس دیگری را بفرمایید.');return;}say('لطفاً بله یا خیر بفرمایید.');return;}if(/^(قبلی|مرحله قبل|برگرد)$/u.test(answer)&&stepHistory.current.length){const previous=stepHistory.current.pop() as Step;setStep(previous);say(prompts[previous]);return;}if(step==='review')return;
-    const v:Partial<Service>={...values};const retry=(reason:string)=>say(reason+' '+prompts[step]);if(/(همین.?جا|همینجا|فعلاً|فعلا).*(ثبت|ذخیره)|(ثبت|ذخیره).*(همین.?جا|همینجا|فعلاً|فعلا)/u.test(answer)){if(values.kind==='passenger'&&values.colleague&&values.startDate&&values.startTrain&&values.startTime){setPartialReview(true);say('اطلاعات قطار رفت آماده است. آیا همین اطلاعات را به‌صورت سرویس ناقص ثبت کنم؟ بفرمایید بله یا خیر.');return;}return retry('برای ثبت ناقص، ابتدا نام همکار، تاریخ رفت، کد قطار رفت و ساعت رفت را وارد کنید.');}
-    if(step==='kind'){if(/مسافری/.test(answer))v.kind='passenger';else if(/کشیک/.test(answer))v.kind='duty';else return retry('لطفاً مسافری یا کشیک را مشخص کنید.');}
-    else if(step==='dutyType'){if(/دپو/.test(answer))v.dutyType='دپو';else if(/مانور/.test(answer))v.dutyType='مانور';else return retry('نوع کشیک مشخص نشد.');}
-    else if(step==='colleague'){const name=answer.replace(/^(امروز\s*)?(با\s*)?(همکارم|همکار|رفیقم)\s*/,'').replace(/^(آقای|اقای)\s*/,'').replace(/\s+امروز.*$/,'').replace(/(هست|است|بود|رو|را|قطار بردیم).*$/,'').trim().replace(/یه$/,'ی');if(name.length<2||/^(همکارم|رفیقم)$/.test(name))return retry('نام همکار را واضح‌تر بفرمایید.');v.colleague=name;}
-    else if(step==='startDate'||step==='endDate'){const d=dateValue(answer);if(!d)return retry('تاریخ را به شکل سال/ماه/روز بفرمایید یا بگویید امروز.');v[step]=d;}
-    else if(step==='startTrain'||step==='endTrain'){if(/ف\s*(?:عدد\s*)?(?:هجده|نوزده|بیست)|فوق.?العاده|گمیش|زنجان|قم\s*یک|رشت|سمنان|محلی/.test(answer))return retry('این نام قطار است، نه کد قطار. لطفاً کد عددی قطار را وارد کنید.');const n=numberValue(answer);if(n===null||n<1||n>9999)return retry('کد عددی قطار تشخیص داده نشد.');v[step]=String(n);}
-    else if(step==='startTime'||step==='endTime'){const t=timeValue(answer);if(!t)return retry('ساعت را واضح بفرمایید؛ مثلاً هجده یا هجده و سی دقیقه.');v[step]=t;}
-    else if(step==='durationMode'){if(/واقعی/.test(answer)){v.manual=false;v.workDuration='';}else if(/دستی/.test(answer))v.manual=true;else return retry('لطفاً واقعی یا دستی را مشخص کنید.');}
-    else if(step==='durationHours'){const n=numberValue(answer);if(n===null||n<0||n>999)return retry('تعداد ساعت تشخیص داده نشد؛ مثلاً هجده ساعت بفرمایید.');v.workDuration=String(n).padStart(2,'0')+':00';v.manual=true;}
-    else if(step==='notes')v.notes=/^(رد|ندارم|خیر|نه|بدون توضیح)$/.test(answer)?'':answer;
-    setValues(v);const next=advance(step,v);if(next==='review'){setStep('review');say('اطلاعات کامل شد. خلاصه را بررسی کنید و در صورت درستی تأیید بزنید.');}else ask(next);
+      return retry('برای ثبت ناقص، ابتدا اطلاعات همکار و قطار رفت را لازم دارم.');
+    }
+    if(step==='kind'){
+      if(/مسافری|مسافر/u.test(normalized))v.kind='passenger';
+      else if(/کشیک/u.test(normalized))v.kind='duty';
+      else return retry('نوع فعالیت مشخص نشد. مسافری یا کشیک را بگو؛ یا همه جزئیات سرویس را یک‌جا بیان کن.');
+    }else if(step==='dutyType'){
+      if(/دپو/u.test(normalized))v.dutyType='دپو';
+      else if(/مانور/u.test(normalized))v.dutyType='مانور';
+      else return retry('نوع کشیک مشخص نشد. دپو یا مانور را بگو.');
+    }else if(step==='colleague'){
+      const safeName=normalized.replace(/^(امروز\s*)?(با\s*)?(همکارم|همکار|رفیقم)\s*/u,'').replace(/^(آقای|اقای|جناب|خانم|مهندس)\s*/u,'').replace(/\s+امروز.*$/u,'').replace(/(هست|است|بود|رو|را|قطار بردیم).*$/u,'').trim().replace(/یه$/u,'ی');
+      if(safeName.length<2||/^(همکارم|رفیقم)$/u.test(safeName))return retry('نام همکار واضح تشخیص داده نشد.');
+      v.colleague=safeName;
+    }else if(step==='startDate'||step==='endDate'){
+      const d=dateValue(normalized);if(!d)return retry('تاریخ تشخیص داده نشد. می‌توانی بگویی امروز یا تاریخ شمسی را اعلام کنی.');
+      v[step]=d;
+    }else if(step==='startTrain'||step==='endTrain'){
+      if(/ف\s*(?:عدد\s*)?(?:هجده|نوزده|بیست)|فوق.?العاده|گمیش|زنجان|قم\s*یک|رشت|سمنان|محلی/u.test(normalized))return retry('این نام قطار است، نه کد عددی قطار.');
+      const n=numberValue(normalized);if(n===null||n<1||n>9999)return retry('کد قطار تشخیص داده نشد؛ شماره قطار را بگو.');
+      v[step]=String(n);
+    }else if(step==='startTime'||step==='endTime'){
+      const t=timeValue(normalized);if(!t)return retry('ساعت تشخیص داده نشد؛ مثلاً ۱۸ یا ۱۸ و ۳۰ دقیقه بگو.');
+      v[step]=t;
+    }else if(step==='durationMode'){
+      if(/واقعی/u.test(normalized)){v.manual=false;v.workDuration='';}
+      else if(/دستی/u.test(normalized))v.manual=true;
+      else return retry('برای ساعت کار بگو واقعی محاسبه شود یا دستی ثبت شود.');
+    }else if(step==='durationHours'){
+      const n=numberValue(normalized);if(n===null||n<0||n>999)return retry('تعداد ساعت تشخیص داده نشد.');
+      v.workDuration=String(n).padStart(2,'0')+':00';v.manual=true;
+    }else if(step==='notes'){
+      v.notes=/^(رد|ندارم|خیر|نه|بدون توضیح)$/u.test(normalized)?'':answer;
+    }
+    setValues(v);
+    const next=advance(step,v);
+    if(next==='review'){
+      setStep('review');
+      const total=v.manual?(v.workDuration||''):workDuration(v.startDate||'',v.startTime||'',v.endDate||'',v.endTime||'');
+      say('اطلاعات دریافت شد. جمع ساعت کار '+(total||'فعلاً قابل محاسبه نیست')+' است. اگر اطلاعات دیگری داری یک‌جا بگو؛ در غیر این صورت تأیید و ثبت کن.');
+    }else{
+      setStep(next);
+      say('این مورد دریافت شد. حالا هر اطلاعات دیگری از سرویس را که می‌دانی یک‌جا بگو؛ لازم نیست موردبه‌مورد جواب بدهی.');
+    }
   };
   useEffect(()=>{
     let active=true;const subscriptions:Array<{remove:()=>Promise<void>}>=[];
