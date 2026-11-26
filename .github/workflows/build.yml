@@ -366,8 +366,8 @@ jobs:
           android {
               defaultConfig {
                   // Vosk offline Persian streaming recognition is bundled in the APK.
-                  versionCode 100021
-                  versionName "1.0.20"
+                  versionCode 100022
+                  versionName "1.0.21"
               }
               signingConfigs {
                   release {
@@ -412,7 +412,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100021' versionName='1.0.20'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100022' versionName='1.0.21'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
