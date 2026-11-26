@@ -73,7 +73,7 @@ jobs:
         continue-on-error: true
         working-directory: native/shenava
         run: python compare_streaming_parity.py
-      - name: Run one real Persian FLEURS utterance through INT4
+      - name: Run one real Persian utterance through INT4 (FLEURS/Neyshekar)
         working-directory: native/shenava
         run: python real_audio_smoke_test.py
       - name: Set up Rust toolchain
