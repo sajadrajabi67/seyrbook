@@ -51,7 +51,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         // The output order is validated from the runtime facts above before cache wiring.
         cache_channel = outputs[2].clone().into_tensor();
         cache_time = outputs[3].clone().into_tensor();
-        cache_len = outputs[4].clone().into_tensor();
+        let cache_len_dims = outputs[4].to_plain_array_view::<TDim>()?;
+        let cache_len_value = cache_len_dims[0]
+            .as_i64()
+            .ok_or("cache length output is not a concrete integer")?;
+        cache_len = Tensor::from_shape(&[1], &[cache_len_value])?;
         eprintln!("tract step {step}: logits={shape:?}; cache hand-off OK");
     }
 
