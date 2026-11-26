@@ -21,15 +21,18 @@ jobs:
       - name: Download pinned model assets
         run: |
           set -euo pipefail
-          curl -L --fail --retry 3 "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.0-tract-streaming/resolve/main/model.onnx" -o model.onnx
-          curl -L --fail --retry 3 "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.0-tract-streaming/resolve/main/model.int8.onnx" -o model.int8.onnx
-          curl -L --fail --retry 3 "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.0-tract-streaming/resolve/main/model.int4.onnx" -o model.int4.onnx
-          curl -L --fail --retry 3 "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.0-tract-streaming/resolve/main/tokens.txt" -o tokens.txt
+          curl -L --fail --retry 3 "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.0-tract-streaming/resolve/f06f8a35e5605e8778bd3440daf5535ad3033e02/model.onnx" -o model.onnx
+          curl -L --fail --retry 3 "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.0-tract-streaming/resolve/f06f8a35e5605e8778bd3440daf5535ad3033e02/model.int8.onnx" -o model.int8.onnx
+          curl -L --fail --retry 3 "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.0-tract-streaming/resolve/f06f8a35e5605e8778bd3440daf5535ad3033e02/model.int4.onnx" -o model.int4.onnx
+          curl -L --fail --retry 3 "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.0-tract-streaming/resolve/f06f8a35e5605e8778bd3440daf5535ad3033e02/tokens.txt" -o tokens.txt
           test -s model.int4.onnx
           test -s tokens.txt
           sha256sum model.onnx model.int8.onnx model.int4.onnx tokens.txt
       - name: Install CPU graph runtime
         run: python -m pip install --disable-pip-version-check numpy onnxruntime
+      - name: Test streaming CTC decoder
+        working-directory: native/shenava
+        run: python -m unittest -v test_ctc_decoder.py
       - name: Compare all published export signatures against the streaming contract
         run: python native/shenava/compare_export_signatures.py
       - name: Validate streaming graph and cache handoff with ONNX Runtime
