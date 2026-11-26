@@ -92,15 +92,21 @@ export function extractRailTrainNumbers(value: string): string[] {
 
 export function extractRailColleague(value: string): string {
   const text = normalizeRailSpeech(value);
-  const stopWords = '(?:تاریخ|کد|شماره|قطار(?:مون|مان|م)?|ساعت|امروز|دیروز|فردا|پریروز|پس\\s*فردا|حرکت|رفتم|رفتیم|رفت|بردم|بردیم|برگشتم|برگشت|رسیدم|در|با|توضیحات|توضیح|رزرو)';
-  const stop = '(?=\\s+' + stopWords + '(?:\\s|$)|$)';
-  const nameToken = '(?!(?:' + stopWords + ')(?:\\s|$))[\\u0600-\\u06FF‌]+';
-  const prefix = '(?:همکارم?\\s+|با\\s+(?:(?:همکارم?|رفیقم)\\s+)?|همراه\\s+|رفیقم\\s+|کنار\\s+|به\\s+اتفاق\\s+)';
+  // Stop at the first field cue or action word; never absorb "تاریخ رفت"
+  // (or later train details) into the colleague's name.
+  const stopWords = '(?:تاریخ|کد|شماره|قطار(?:مون|مان|م)?|ساعت|امروز|دیروز|فردا|پریروز|پس\\s*فردا|حرکت|رفتم|رفتیم|رفت|بردم|بردیم|برگشتم|برگشت|رسیدم|در|با|توضیحات|توضیح|رزرو|ساعت|و)';
+  const token = '(?!(?:' + stopWords + ')(?:\\s|$))[\\u0600-\\u06FF‌]+';
+  const name = '(' + token + '(?:\\s+' + token + '){0,1})';
   const honorific = '(?:(?:آقای|اقای|جناب|خانم|مهندس)\\s+)?';
-  const match = text.match(new RegExp(prefix + honorific + '(' + nameToken + '(?:\\s+' + nameToken + '){0,2})' + stop, 'u'));
+  const prefix = '(?:همکارم?(?:\\s+به نام)?\\s+|با\\s+(?:(?:همکارم?|رفیقم)\\s+)?|همراه\\s+|رفیقم\\s+|کنار\\s+|به\\s+اتفاق\\s+)';
+  const stop = '(?=\\s+' + stopWords + '(?:\\s|$)|$)';
+  const explicit = text.match(new RegExp(prefix + honorific + name + stop, 'u'));
+  // Some speech engines omit the introductory words. Accept a name at the
+  // beginning only when it is immediately followed by a known field cue.
+  const leading = explicit ? null : text.match(new RegExp('^' + honorific + name + stop, 'u'));
+  const match = explicit || leading;
   if (!match) return '';
-  const name = match[1].trim().replace(/(?:بودم|هستم|است|بود)$/u, '').trim();
-  return name;
+  return match[1].trim().replace(/(?:بودم|هستم|است|بود)$/u, '').trim();
 }
 export function extractRailRoute(value: string): { origin: string; destination: string } {
   const text = normalizeRailSpeech(value);
