@@ -168,10 +168,8 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
     }
     const clocks=[...text.matchAll(/ساعت\\s*([^،؛.!؟]+?)(?=\\s+(?:قطار|از|به|برگشت|رفتم|رفتیم|بردم|بردیم|رسیدم|همکار|توضیحات|توضیح)(?:\\s|$)|$)/gu)]
       .map(match=>parseRailTime(match[1])).filter((time):time is string=>Boolean(time));
-    if(clocks[0]&&!values.startTime)v.startTime=clocks[0];
-    if(clocks[1]&&!values.endTime)v.endTime=clocks[1];
-    if(clocks[0]&&values.startTime===undefined)v.startTime=clocks[0];
-    if(clocks[1]&&values.endTime===undefined)v.endTime=clocks[1];
+    if(clocks[0])v.startTime=clocks[0];
+    if(clocks[1])v.endTime=clocks[1];
     const startDateMatch=text.match(/(?:تاریخ\\s*(?:رفت|شروع)|در\\s*تاریخ\\s*شروع|روز\\s*شروع)\\s*([^،؛.!؟]+)/u);
     if(startDateMatch){const d=dateValue(startDateMatch[1]);if(d)v.startDate=d;}
     const endDateMatch=text.match(/(?:تاریخ\\s*(?:برگشت|پایان)|در\\s*تاریخ\\s*پایان|روز\\s*پایان)\\s*([^،؛.!؟]+)/u);
@@ -182,7 +180,7 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
     const route=extractRailRoute(text);
     const routeNotes=[route.origin?'مبدأ: '+route.origin:'',route.destination?'مقصد: '+route.destination:''].filter(Boolean);
     const notes=text.match(/(?:توضیحات|توضیح)\\s*[:：]?\\s*(.+)$/u);if(notes)routeNotes.push(notes[1].trim());
-    if(routeNotes.length)v.notes=[v.notes,...routeNotes].filter(Boolean).join('؛ ');
+    if(routeNotes.length){const existingNotes=(values.notes||'').split(/[؛;]/).map(note=>note.trim()).filter(note=>note&&!/^(?:مبدأ|مقصد):/u.test(note));v.notes=[...existingNotes,...routeNotes].join('؛ ');}
     const missing:Step|null=v.kind==='duty'
       ?(!v.dutyType?'dutyType':!v.colleague?'colleague':!v.startDate?'startDate':!v.startTime?'startTime':!v.endDate?'endDate':!v.endTime?'endTime':null)
       :(!v.colleague?'colleague':!v.startDate?'startDate':!v.startTrain?'startTrain':!v.startTime?'startTime':!v.endDate?'endDate':!v.endTrain?'endTrain':!v.endTime?'endTime':null);
