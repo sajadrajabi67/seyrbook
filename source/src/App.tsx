@@ -186,11 +186,14 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, onComplete }: {
   const pendingFieldRef=useRef<VoiceField|null>(null);
 
   const selectKind=(value:Service['kind'])=>{
+    const changed=kindRef.current!==null&&kindRef.current!==value;
     kindRef.current=value;
     setKind(value);
-    const next={...liveValuesRef.current,kind:value};
+    const next=changed?{kind:value}:{...liveValuesRef.current,kind:value};
     liveValuesRef.current=next;
     setLiveValues(next);
+    pendingFieldRef.current=null;
+    setPendingField(null);
   };
 
   const dateValue=(raw:string):string|null=>{
