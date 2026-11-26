@@ -94,7 +94,7 @@ export function extractRailColleague(value: string): string {
   const text = normalizeRailSpeech(value);
   // Stop at the first field cue or action word; never absorb "تاریخ رفت"
   // (or later train details) into the colleague's name.
-  const stopWords = '(?:تاریخ|کد|شماره|قطار(?:مون|مان|م)?|ساعت|امروز|دیروز|فردا|پریروز|پس\\s*فردا|حرکت|رفتم|رفتیم|رفت|بردم|بردیم|برگشتم|برگشت|رسیدم|در|با|توضیحات|توضیح|رزرو|ساعت|و)';
+  const stopWords = '(?:تاریخ|کد|شماره|قطار(?:مون|مان|م)?|ساعت|همکارم?|امروز|دیروز|فردا|پریروز|پس\\s*فردا|حرکت|رفتم|رفتیم|رفت|بردم|بردیم|برگشتم|برگشت|رسیدم|در|با|توضیحات|توضیح|رزرو|و)';
   const token = '(?!(?:' + stopWords + ')(?:\\s|$))[\\u0600-\\u06FF‌]+';
   const name = '(' + token + '(?:\\s+' + token + '){0,1})';
   const honorific = '(?:(?:آقای|اقای|جناب|خانم|مهندس)\\s+)?';
