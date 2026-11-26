@@ -76,7 +76,7 @@ public class AndroidSpeechPlugin extends Plugin implements RecognitionListener {
             return;
         }
         loadingModel = true;
-        LibVosk.setLogLevel(LogLevel.WARN);
+        LibVosk.setLogLevel(LogLevel.WARNINGS);
         StorageService.unpack(
             getContext(),
             MODEL_ASSET,
