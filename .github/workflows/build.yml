@@ -342,8 +342,8 @@ jobs:
           android {
               defaultConfig {
                   // Android SpeechRecognizer uses the device speech service; no ABI-specific ASR libraries are bundled.
-                  versionCode 100017
-                  versionName "1.0.16"
+                  versionCode 100018
+                  versionName "1.0.17"
               }
               signingConfigs {
                   release {
@@ -388,7 +388,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100017' versionName='1.0.16'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100018' versionName='1.0.17'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
