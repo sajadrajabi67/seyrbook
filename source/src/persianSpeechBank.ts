@@ -92,14 +92,16 @@ export function extractRailColleague(value: string): string {
   const text = normalizeRailSpeech(value);
   const prefix = '(?:با\\s+(?:(?:همکارم?|رفیقم)\\s+)?|همراه\\s+|همکارم?\\s+|رفیقم\\s+|کنار\\s+|به\\s+اتفاق\\s+|(?:آقای|اقای|جناب|خانم|مهندس)\\s+)';
   const stop = '(?=\\s+(?:از|به|تا|قطار|ساعت|امروز|دیروز|فردا|پریروز|پس\\s*فردا|حرکت|رفتم|رفتیم|بردم|بردیم|برگشتم|رسیدم|در|با|توضیحات|توضیح)(?:\\s|$)|$)';
-  const nameToken='(?!(?:از|به|تا|قطار|ساعت|امروز|دیروز|فردا|پریروز|پس\\s*فردا|حرکت|رفتم|رفتیم|بردم|بردیم|برگشتم|رسیدم|در|با|توضیحات|توضیح)(?:\\s|$))[\\u0600-\\u06FF‌]+';\n  const match = text.match(new RegExp(prefix+'((?:آقای|اقای|جناب|خانم|مهندس)\\s*)?('+nameToken+'(?:\\s+'+nameToken+'){0,2})'+stop,'u'));
+  const nameToken='(?!(?:از|به|تا|قطار|ساعت|امروز|دیروز|فردا|پریروز|پس\\s*فردا|حرکت|رفتم|رفتیم|بردم|بردیم|برگشتم|رسیدم|در|با|توضیحات|توضیح)(?:\\s|$))[\\u0600-\\u06FF‌]+';
+  const match = text.match(new RegExp(prefix+'((?:آقای|اقای|جناب|خانم|مهندس)\\s*)?('+nameToken+'(?:\\s+'+nameToken+'){0,2})'+stop,'u'));
   if (!match) return '';
   return (match[2] || '').replace(/^(?:آقای|اقای|جناب|خانم|مهندس)\\s*/u, '').replace(/(?:بودم|هستم|است|بود)$/u, '').trim().replace(/\\s+/g, ' ');
 }
 
 export function extractRailRoute(value: string): { origin: string; destination: string } {
   const text = normalizeRailSpeech(value);
-  const stationToken='(?!(?:از|به|تا|قطار|ساعت|امروز|دیروز|فردا|پریروز|پس\\s*فردا|حرکت|رفتم|رفتیم|بردم|بردیم|برگشتم|رسیدم|در|با|توضیحات|توضیح)(?:\\s|$))[\\u0600-\\u06FF‌]+';\n  const station = stationToken+'(?:\\s+'+stationToken+')?';
+  const stationToken='(?!(?:از|به|تا|قطار|ساعت|امروز|دیروز|فردا|پریروز|پس\\s*فردا|حرکت|رفتم|رفتیم|بردم|بردیم|برگشتم|رسیدم|در|با|توضیحات|توضیح)(?:\\s|$))[\\u0600-\\u06FF‌]+';
+  const station = stationToken+'(?:\\s+'+stationToken+')?';
   const stop = '(?=\\s+(?:به|تا|از|قطار|ساعت|حرکت|راه|رفتم|رفتیم|بردم|بردیم|برگشتم|رسیدم|آمدم|و|بعد|امروز|دیروز|فردا)(?:\\s|$)|$)';
   const originMatch = text.match(new RegExp('(?:از\\s+(?:ایستگاه\\s+)?|مبدأ\\s*)('+station+')'+stop,'u'));
   const destinationMatch = text.match(new RegExp('(?:به\\s+(?:ایستگاه\\s+)?|تا\\s+(?:ایستگاه\\s+)?|سمت\\s+)('+station+')'+stop,'u'));
