@@ -107,6 +107,7 @@ jobs:
           test -d /tmp/vosk-fa-model/vosk-model-small-fa-0.42
           mv /tmp/vosk-fa-model/vosk-model-small-fa-0.42 android/app/src/main/assets/model-fa-0.42
           test -s android/app/src/main/assets/model-fa-0.42/am/final.mdl
+          test -s android/app/src/main/assets/model-fa-0.42/uuid
           cat >> android/app/build.gradle <<'GRADLE'
 
           dependencies {
