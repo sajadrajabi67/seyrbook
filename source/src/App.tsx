@@ -176,8 +176,8 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
   const stepHistory=useRef<Step[]>([]);
   const prompts:Record<Step,string>={kind:'نوع سرویس را بفرمایید: مسافری یا کشیک؟',editLookup:'شماره سرویس را بفرمایید؛ یا بگویید آخرین سرویس ناقص.',editConfirm:'آیا می‌خواهید این سرویس را تکمیل کنید؟',dutyType:'نوع کشیک را بفرمایید: دپو یا مانور؟',colleague:'نام همکار را بفرمایید.',startDate:'تاریخ قطار رفت را بفرمایید؛ می‌توانید بگویید امروز.',startTrain:'کد عددی قطار رفت را بفرمایید.',startTime:'ساعت قطار رفت را بفرمایید.',endDate:'تاریخ قطار برگشت را بفرمایید.',endTrain:'کد عددی قطار برگشت را بفرمایید.',endTime:'ساعت قطار برگشت را بفرمایید.',durationMode:'جمع ساعت کار به صورت واقعی محاسبه شود یا دستی؟',durationHours:'ساعت را بفرمایید.',notes:'توضیحات را بفرمایید؛ اگر توضیحی ندارید بگویید رد.',review:'اطلاعات آماده بررسی است.'};
   const numberWords:Record<string,number>={صفر:0,یک:1,یه:1,دو:2,سه:3,چهار:4,پنج:5,شش:6,هفت:7,هشت:8,نه:9,ده:10,یازده:11,دوازده:12,سیزده:13,چهارده:14,پانزده:15,شانزده:16,هفده:17,هجده:18,نوزده:19,بیست:20,سی:30,چهل:40,پنجاه:50,شصت:60,هفتاد:70,هشتاد:80,نود:90,صد:100,دویست:200,سیصد:300,چهارصد:400,پانصد:500,ششصد:600,هفتصد:700,هشتصد:800,نهصد:900};
-  const numberValue=(raw:string):number|null=>{const d=raw.match(/[۰-۹0-9]+/);if(d)return Number(toEnglishDigits(d[0]));const words=raw.replace(/ساعت|دقیقه|عدد/g,' ').split(/[\s،,]+/).filter(x=>x&&x!=='و');if(!words.length||words.some(x=>numberWords[x]===undefined))return null;return words.reduce((sum,x)=>sum+numberWords[x],0);};
-  const dateValue=(raw:string):string|null=>{
+  const numberValue=(raw:unknown):number|null=>{const safeRaw=String(raw??'');const d=safeRaw.match(/[۰-۹0-9]+/);if(d)return Number(toEnglishDigits(d[0]));const words=safeRaw.replace(/ساعت|دقیقه|عدد/g,' ').split(/[\s،,]+/).filter(x=>x&&x!=='و');if(!words.length||words.some(x=>numberWords[x]===undefined))return null;return words.reduce((sum,x)=>sum+numberWords[x],0);};
+  const dateValue=(raw:unknown):string|null=>{
     const spoken=normalizeRailSpeech(raw);
     const relative:Record<string,number>={امروز:0,'تاریخ امروز':0,دیروز:-1,پریروز:-2,فردا:1,'پس فردا':2};
     const relativeKey=Object.keys(relative).find(key=>spoken.includes(key));
@@ -189,7 +189,7 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
     if(monthIndex>=0){const before=spoken.slice(0,spoken.indexOf(monthNames[monthIndex])).trim();const dayText=(before.match(/([\u0600-\u06FF0-9۰-۹]+(?:\s+و\s+[\u0600-\u06FF0-9۰-۹]+)?)(?:\s*)$/u)||[])[1]||'';const day=dayText?parseRailNumber(dayText):null;const todayParts=new Intl.DateTimeFormat('en-u-ca-persian',{year:'numeric'}).formatToParts(new Date());const currentYear=Number(toEnglishDigits(todayParts.find(part=>part.type==='year')?.value||''));const yearMatch=toEnglishDigits(spoken).match(/14\d{2}/);const year=yearMatch?Number(yearMatch[0]):currentYear;if(day!==null&&day>=1&&day<=31){const out=year+'-'+String(monthIndex+1).padStart(2,'0')+'-'+String(day).padStart(2,'0');return parseJalaliDate(out)?out:null;}}
     return null;
   };
-  const parseContinuousService=(raw:string):{values:Partial<Service>;missing:Step|null}|null=>{
+  const parseContinuousService=(raw:unknown):{values:Partial<Service>;missing:Step|null}|null=>{
     const text=normalizeRailSpeech(raw);
     const spokenKind=hasRailDutyIntent(text)?'duty':hasRailPassengerIntent(text)?'passenger':values.kind;
     if(!spokenKind)return null;
@@ -245,7 +245,7 @@ function VoiceAssistantPage({ back, monthId, serviceNumber, services, onComplete
   const say=(text:string)=>setMessages(items=>[...items,{role:'assistant',text}]);
   const ask=(s:Step)=>{stepHistory.current.push(step);setStep(s);say(prompts[s]);};
   const advance=(current:Step,v:Partial<Service>):Step=>{if(current==='kind')return v.kind==='duty'?'dutyType':'colleague';if(current==='dutyType')return 'colleague';if(current==='colleague')return 'startDate';if(current==='startDate')return v.kind==='duty'?'startTime':'startTrain';if(current==='startTrain')return 'startTime';if(current==='startTime')return 'endDate';if(current==='endDate')return v.kind==='duty'?'endTime':'endTrain';if(current==='endTrain')return 'endTime';if(current==='endTime')return v.kind==='duty'?'notes':'durationMode';if(current==='durationMode')return v.manual?'durationHours':'notes';if(current==='durationHours')return 'notes';return 'review';};
-  const processAnswer=(raw:string)=>{const answer=raw.trim();if(!answer)return;setMessages(items=>[...items,{role:'user',text:answer}]);if(step!=='review'&&step!=='editLookup'&&step!=='editConfirm'&&!partialReview&&!/(ویرایش|تکمیل|ادامه سرویس)/u.test(answer)){const parsed=parseContinuousService(answer);if(parsed){const merged={...values,...parsed.values};setValues(merged);if(parsed.missing){
+  const processAnswer=(raw:unknown)=>{const answer=String(raw??'').trim();if(!answer)return;setMessages(items=>[...items,{role:'user',text:answer}]);if(step!=='review'&&step!=='editLookup'&&step!=='editConfirm'&&!partialReview&&!/(ویرایش|تکمیل|ادامه سرویس)/u.test(answer)){const parsed=parseContinuousService(answer);if(parsed){const merged={...values,...parsed.values};setValues(merged);if(parsed.missing){
       const missingLabels: string[]=[];
       if(!parsed.values.colleague)missingLabels.push('نام همکار');
       if(parsed.values.kind==='duty'){
