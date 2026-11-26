@@ -10,7 +10,7 @@ import BrakePercentage from './BrakePercentage';
 import SiemensColdDouble from './SiemensColdDouble';
 import AtcMiddleBlock from './AtcMiddleBlock';
 import PersistentImage from './PersistentImage';
-import { extractRailColleague, extractRailRoute, extractRailTrain, extractRailTrainNumbers, hasRailDutyIntent, hasRailPassengerIntent, normalizeRailSpeech, parseRailNumber, parseRailTime } from './persianSpeechBank';
+import { extractRailColleague, extractRailRoute, extractRailTrain, extractRailTrainNumbers, normalizeRailSpeech, parseRailNumber, parseRailTime } from './persianSpeechBank';
 
 type Month = { id: string; name: string; order: number; createdAt: number };
 type Service = { id: string; monthId: string; number: number; createdAt: number; kind: 'passenger' | 'duty'; dutyType: 'دپو' | 'مانور' | ''; colleague: string; startDate: string; startTrain: string; startReserved: boolean; startTime: string; endDate: string; endTrain: string; endReserved: boolean; endTime: string; workDuration: string; belowRest: string; notes: string; manual: boolean };
