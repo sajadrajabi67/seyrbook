@@ -24,6 +24,8 @@ the complete Android pipeline is verified.
       25 frames and produce only 2 CTC steps.
 - [ ] Validate numerical and transcript parity between FP32 and quantized
       streaming exports using the same real Persian audio.
+- [ ] Run the new one-utterance FLEURS Persian INT4 pipeline probe in CI; this
+      checks real audio decoding and end-to-end plumbing, not model accuracy.
 - [ ] Verify feature extraction numerically against the publisher's reference
       pipeline and a known audio clip.
 - [ ] Build and benchmark the tract runtime for Android ABIs.
@@ -77,6 +79,15 @@ synthetic filter matrix; the real publisher filter file is separately loaded
 and shape-checked. This reference belongs to the Rizeh v1.0 family, but is from
 a separate fixed-window deployment artifact. It has not yet been numerically
 compared against the streaming graph on a known audio clip.
+
+## Real-audio probe
+
+`real_audio_smoke_test.py` fetches one public Persian utterance from the
+`google/fleurs` `fa_ir` test split, converts it to mono 16 kHz PCM, runs the
+publisher-filterbank log-mel reference and the INT4 streaming graph, then
+prints the reference and hypothesis with a one-utterance word error rate.
+The workflow runs this probe automatically. A single utterance is only an
+integration check and must not be presented as a reliable accuracy score.
 
 ## Decoder source
 
