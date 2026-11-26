@@ -97,7 +97,26 @@ jobs:
           npx cap add android
           npx cap sync android
 
-          # No bundled ASR engine: use Android's installed speech-recognition service.
+      - name: Bundle offline Persian speech model and Vosk runtime
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/assets
+          curl -L --fail --retry 3 "https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip" -o /tmp/vosk-model-small-fa-0.42.zip
+          unzip -q /tmp/vosk-model-small-fa-0.42.zip -d /tmp/vosk-fa-model
+          test -d /tmp/vosk-fa-model/vosk-model-small-fa-0.42
+          mv /tmp/vosk-fa-model/vosk-model-small-fa-0.42 android/app/src/main/assets/model-fa-0.42
+          test -s android/app/src/main/assets/model-fa-0.42/am/final.mdl
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          dependencies {
+              implementation 'net.java.dev.jna:jna:5.18.1@aar'
+              implementation 'com.alphacephei:vosk-android:0.3.75@aar'
+          }
+          GRADLE
+          echo "Bundled the Persian Vosk 0.42 model for fully offline streaming recognition."
+          du -sh android/app/src/main/assets/model-fa-0.42
+
       - name: Fix Android status bar and safe content insets
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
@@ -263,7 +282,7 @@ jobs:
               sed -i "s#<application#    <uses-permission android:name=\"$PERMISSION\" />\\n    <application#" "$MANIFEST"
             fi
           done
-          echo "Android online Persian speech recognition and microphone/internet permissions configured."
+          echo "Offline Vosk Persian speech recognition and microphone permission configured."
           echo "White status bar, dark system icons, and top safe inset configured."
 
       - name: Apply Seyrbook launcher icon
@@ -341,9 +360,9 @@ jobs:
 
           android {
               defaultConfig {
-                  // Android SpeechRecognizer uses the device speech service; no ABI-specific ASR libraries are bundled.
-                  versionCode 100020
-                  versionName "1.0.19"
+                  // Vosk offline Persian streaming recognition is bundled in the APK.
+                  versionCode 100021
+                  versionName "1.0.20"
               }
               signingConfigs {
                   release {
@@ -388,7 +407,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100020' versionName='1.0.19'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100021' versionName='1.0.20'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
