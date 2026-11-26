@@ -2,9 +2,9 @@ use std::error::Error;
 use tract_onnx::prelude::*;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let model_path = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| "model.int4.onnx".to_string());
+    let mut args = std::env::args().skip(1);
+    let model_path = args.next().unwrap_or_else(|| "model.int4.onnx".to_string());
+    let audio_frames: usize = args.next().unwrap_or_else(|| "25".to_string()).parse()?;
 
     eprintln!("Loading Shenava INT4 ONNX graph with tract...");
     let model = tract_onnx::onnx()
@@ -23,8 +23,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut cache_len = Tensor::from_shape(&[1], &[0i64])?;
 
     for step in 1..=3 {
-        let audio = Tensor::from_shape(&[1, 80, 25], &vec![0.0f32; 80 * 25])?;
-        let length = Tensor::from_shape(&[1], &[25i64])?;
+        let audio = Tensor::from_shape(
+            &[1, 80, audio_frames],
+            &vec![0.0f32; 80 * audio_frames],
+        )?;
+        let length = Tensor::from_shape(&[1], &[audio_frames as i64])?;
         let outputs = model.run(tvec![
             audio.into(),
             length.into(),
@@ -59,6 +62,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         eprintln!("tract step {step}: logits={shape:?}; cache hand-off OK");
     }
 
-    println!("PASS: tract loaded and executed the INT4 graph for three streaming chunks.");
+    println!("PASS: tract loaded and executed {model_path} with {audio_frames} input frames for three chunks.");
     Ok(())
 }
