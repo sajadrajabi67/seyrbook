@@ -70,6 +70,8 @@ def fetch_one_sample():
 
         row = payload["rows"][0]["row"]
         audio = row.get("audio")
+        if isinstance(audio, list):
+            audio = next((item for item in audio if isinstance(item, dict)), None)
         audio_url = None
         audio_bytes = None
         if isinstance(audio, dict):
