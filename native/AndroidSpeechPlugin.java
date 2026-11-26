@@ -29,6 +29,7 @@ public class AndroidSpeechPlugin extends Plugin implements RecognitionListener {
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Model model;
+    private Recognizer recognizer;
     private SpeechService speechService;
     private boolean loadingModel = false;
     private boolean listening = false;
@@ -95,11 +96,12 @@ public class AndroidSpeechPlugin extends Plugin implements RecognitionListener {
     private void startListening(PluginCall call) {
         try {
             finalText = new StringBuilder();
-            Recognizer recognizer = new Recognizer(model, SAMPLE_RATE);
+            recognizer = new Recognizer(model, SAMPLE_RATE);
             speechService = new SpeechService(recognizer, SAMPLE_RATE);
             if (!speechService.startListening(this)) {
                 speechService.shutdown();
                 speechService = null;
+                closeRecognizer();
                 call.reject("میکروفون در حال استفاده است یا امکان شروع شنیدن وجود ندارد.");
                 return;
             }
@@ -116,6 +118,7 @@ public class AndroidSpeechPlugin extends Plugin implements RecognitionListener {
                 try { speechService.shutdown(); } catch (Exception ignored) { }
                 speechService = null;
             }
+            closeRecognizer();
             call.reject("شروع میکروفون آفلاین ممکن نشد: " + error.getMessage(), error);
         }
     }
@@ -130,6 +133,7 @@ public class AndroidSpeechPlugin extends Plugin implements RecognitionListener {
                 try {
                     current.stop();
                     current.shutdown();
+                    closeRecognizer();
                 } catch (Exception error) {
                     call.reject("توقف میکروفون با خطا روبه‌رو شد: " + error.getMessage(), error);
                     return;
@@ -196,12 +200,21 @@ public class AndroidSpeechPlugin extends Plugin implements RecognitionListener {
         if (current != null) {
             try { current.shutdown(); } catch (Exception ignored) { }
         }
+        closeRecognizer();
     }
 
     @Override
     public void onTimeout() {
         // The continuous SpeechService is started without a timeout. This callback
         // is retained for API compatibility and intentionally does not stop listening.
+    }
+
+    private void closeRecognizer() {
+        Recognizer current = recognizer;
+        recognizer = null;
+        if (current != null) {
+            try { current.close(); } catch (Exception ignored) { }
+        }
     }
 
     @Override
@@ -213,6 +226,7 @@ public class AndroidSpeechPlugin extends Plugin implements RecognitionListener {
             try { current.stop(); } catch (Exception ignored) { }
             try { current.shutdown(); } catch (Exception ignored) { }
         }
+        closeRecognizer();
         if (model != null) {
             try { model.close(); } catch (Exception ignored) { }
             model = null;
