@@ -156,8 +156,8 @@ public class AndroidSpeechPlugin extends Plugin {
         intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
         // Keep a single listening window open through ordinary speaking pauses.
         // These extras are honored by Google speech services on supported Android devices.
-        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 45000L);
-        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 30000L);
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 60000L);
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 45000L);
         intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1000L);
         return intent;
     }
@@ -186,7 +186,7 @@ public class AndroidSpeechPlugin extends Plugin {
             restartTask = null;
             if (listening && stopCall == null) startRecognitionWindow();
         };
-        mainHandler.postDelayed(restartTask, 220);
+        mainHandler.postDelayed(restartTask, 1000);
     }
 
     @PluginMethod
