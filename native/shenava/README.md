@@ -9,7 +9,8 @@ the complete Android pipeline is verified.
 - [x] Create an isolated branch from the current speech prototype.
 - [x] Run the INT4 graph smoke test for three consecutive chunks with ONNX
       Runtime on GitHub Actions.
-- [x] Load and execute the same INT4 graph with tract on Linux.
+- [x] Load and execute the INT4 graph with tract on Linux.
+- [ ] Complete the extended tract run for both FP32 (121 frames) and INT4 (25 frames).
 - [x] Verify the five runtime outputs and cache hand-off for the INT4 graph.
 - [x] Add a stateful greedy CTC decoder that preserves the previous token
       across chunk boundaries.
@@ -87,8 +88,11 @@ compared against the streaming graph on a known audio clip.
 - SentencePiece `▁` is displayed as a word space.
 - `test_ctc_decoder.py` exercises the cross-chunk behavior.
 
-This decoder is a tested text-processing component; it does not establish
-model accuracy or correct chunking. The feature extractor and decoder are
+The synthetic parity harness currently uses candidate chunk schedules: FP32
+121-frame windows shifted by 112 with a 105-frame first chunk; INT4 25-frame
+windows shifted by 16 with a 16-frame first chunk. The synthetic greedy
+transcripts matched. This is evidence for the candidate cache/chunk schedule,
+not a real-audio parity result. The feature extractor and decoder are
 source modules in this branch; they are not yet wired into the Android plugin.
 
 ## Validation boundary
