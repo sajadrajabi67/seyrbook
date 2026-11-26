@@ -9,7 +9,10 @@ import onnxruntime as ort
 
 from ctc_decoder import StreamingGreedyCTC
 
-TOKENS = Path("tokens.txt")
+ROOT = Path(__file__).resolve().parents[2]
+TOKENS = ROOT / "tokens.txt"
+FP32_MODEL = ROOT / "model.onnx"
+INT4_MODEL = ROOT / "model.int4.onnx"
 
 
 def make_chunks(features, window, shift, first_valid):
@@ -73,8 +76,8 @@ def main():
     rng = np.random.default_rng(20261126)
     features = (-5.0 + 1.5 * rng.standard_normal((80, 1600))).astype(np.float32)
 
-    fp32_text = transcribe_graph("model.onnx", features, 121, 112, 105, tokens)
-    int4_text = transcribe_graph("model.int4.onnx", features, 25, 16, 16, tokens)
+    fp32_text = transcribe_graph(str(FP32_MODEL), features, 121, 112, 105, tokens)
+    int4_text = transcribe_graph(str(INT4_MODEL), features, 25, 16, 16, tokens)
     print(f"FP32 decoded: {fp32_text!r}")
     print(f"INT4 decoded: {int4_text!r}")
     if fp32_text != int4_text:
