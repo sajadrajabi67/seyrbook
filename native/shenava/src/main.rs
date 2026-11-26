@@ -12,11 +12,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         .into_optimized()?
         .into_runnable()?;
 
-    eprintln!("Runtime input facts:");
-    for (i, fact) in model.input_outlets()?.iter().enumerate() {
-        eprintln!("  input {i}: {:?}", model.outlet_fact(*fact)?);
-    }
-
     let mut cache_channel = Tensor::from_shape(
         &[1, 16, 70, 256],
         &vec![0.0f32; 16 * 70 * 256],
@@ -40,7 +35,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         eprintln!("Step {step} output tensors:");
         for (i, value) in outputs.iter().enumerate() {
-            let tensor = value.to_tensor();
+            let tensor = value.clone().into_tensor();
             eprintln!("  output {i}: dtype={:?}, shape={:?}", tensor.datum_type(), tensor.shape());
         }
 
