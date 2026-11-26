@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 
-from audio_features import log_mel_spectrogram, preemphasize
+from audio_features import log_mel_spectrogram, preemphasize, load_mel_filters
 
 
 class AudioFeatureTests(unittest.TestCase):
@@ -16,6 +16,17 @@ class AudioFeatureTests(unittest.TestCase):
         features = log_mel_spectrogram(audio, filters)
         self.assertEqual(features.shape, (80, 11))
         self.assertEqual(features.dtype, np.float32)
+        self.assertTrue(np.isfinite(features).all())
+
+    def test_publisher_filterbank_processes_audio_when_available(self):
+        from pathlib import Path
+        sidecar = Path("mel_filters_slaney_80x257.json")
+        if not sidecar.exists():
+            self.skipTest("Publisher filterbank is downloaded by CI, not stored in source")
+        filters = load_mel_filters(sidecar)
+        audio = np.sin(np.arange(3200, dtype=np.float32) * 0.025)
+        features = log_mel_spectrogram(audio, filters)
+        self.assertEqual(features.shape, (80, 21))
         self.assertTrue(np.isfinite(features).all())
 
     def test_rejects_wrong_filter_shape(self):
