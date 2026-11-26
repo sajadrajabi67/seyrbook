@@ -553,6 +553,239 @@ type AndroidSpeechPlugin = {
   addListener(eventName: string, listenerFunc: (event: any) => void): Promise<{ remove: () => Promise<void> }>;
 };
 const AndroidSpeech = registerPlugin<AndroidSpeechPlugin>('AndroidSpeech');
+
+const currentJalaliDate = (offsetDays = 0): string => {
+  const date = new Date();
+  date.setDate(date.getDate() + offsetDays);
+  const parts = new Intl.DateTimeFormat('en-u-ca-persian', { year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) => toEnglishDigits(parts.find((part) => part.type === type)?.value || '');
+  const value = get('year') + '/' + get('month').padStart(2, '0') + '/' + get('day').padStart(2, '0');
+  return parseJalaliDate(value) ? toFa(value) : '';
+};
+
+function parseSpokenJalaliDate(raw: string): string {
+  const text = normalizeRailSpeech(raw);
+  const relative: Record<string, number> = { 'امروز': 0, 'تاریخ امروز': 0, 'دیروز': -1, 'پریروز': -2, 'فردا': 1, 'پس فردا': 2 };
+  const relativeKey = Object.keys(relative).find((key) => text.includes(key));
+  if (relativeKey) return currentJalaliDate(relative[relativeKey]);
+  const numeric = toEnglishDigits(text).match(/(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
+  if (numeric) {
+    const value = numeric[1] + '/' + numeric[2].padStart(2, '0') + '/' + numeric[3].padStart(2, '0');
+    return parseJalaliDate(value) ? toFa(value) : '';
+  }
+  const shortNumeric = toEnglishDigits(text).match(/(?:^|\s)(\d{1,2})[/-](\d{1,2})[/-](14\d{2})(?:\s|$)/);
+  if (shortNumeric) {
+    const value = shortNumeric[3] + '/' + shortNumeric[2].padStart(2, '0') + '/' + shortNumeric[1].padStart(2, '0');
+    return parseJalaliDate(value) ? toFa(value) : '';
+  }
+  const months = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+  const monthIndex = months.findIndex((month) => text.includes(month));
+  if (monthIndex >= 0) {
+    const monthName = months[monthIndex];
+    const before = text.slice(0, text.indexOf(monthName)).trim();
+    const after = text.slice(text.indexOf(monthName) + monthName.length).trim();
+    const dayText = (before.match(/([\u0600-\u06FF0-9۰-۹]+(?:\s+و\s+[\u0600-\u06FF0-9۰-۹]+)?)$/u) || [])[1] || '';
+    const day = dayText ? parseRailNumber(dayText) : null;
+    const yearMatch = toEnglishDigits(text).match(/14\d{2}/);
+    let year = yearMatch ? Number(yearMatch[0]) : 0;
+    if (!year && after) {
+      const spokenYear = parseRailNumber(after.replace(/سال|هجری|شمسی/g, '').trim());
+      if (spokenYear !== null) year = spokenYear < 1000 ? 1000 + spokenYear : spokenYear;
+    }
+    if (!year) {
+      const yearParts = new Intl.DateTimeFormat('en-u-ca-persian', { year: 'numeric' }).formatToParts(new Date());
+      year = Number(toEnglishDigits(yearParts.find((part) => part.type === 'year')?.value || ''));
+    }
+    if (day !== null && day >= 1 && day <= 31) {
+      const value = year + '/' + String(monthIndex + 1).padStart(2, '0') + '/' + String(day).padStart(2, '0');
+      return parseJalaliDate(value) ? toFa(value) : '';
+    }
+  }
+  const parts = text.split(/\s+/).filter(Boolean);
+  if (parts.length >= 3) {
+    const day = parseRailNumber(parts[0]);
+    const month = parseRailNumber(parts[1]);
+    const yearNumber = parseRailNumber(parts.slice(2).join(' '));
+    if (day !== null && month !== null && yearNumber !== null && day >= 1 && day <= 31 && month >= 1 && month <= 12) {
+      const year = yearNumber < 1000 ? 1000 + yearNumber : yearNumber;
+      const value = year + '/' + String(month).padStart(2, '0') + '/' + String(day).padStart(2, '0');
+      return parseJalaliDate(value) ? toFa(value) : '';
+    }
+  }
+  return '';
+}
+
+function parsePassengerVoiceFields(raw: string): Partial<Service> {
+  const text = normalizeRailSpeech(raw);
+  const patch: Partial<Service> = {};
+  const colleague = extractRailColleague(text);
+  if (colleague) patch.colleague = colleague;
+
+  const outboundTrain = extractRailTrain(text, 'outbound');
+  const inboundTrain = extractRailTrain(text, 'inbound');
+  if (outboundTrain) patch.startTrain = toFa(outboundTrain);
+  if (inboundTrain) patch.endTrain = toFa(inboundTrain);
+  const trainNumbers = extractRailTrainNumbers(text);
+  if (!patch.startTrain && trainNumbers[0]) patch.startTrain = toFa(trainNumbers[0]);
+  if (!patch.endTrain && trainNumbers.length > 1) patch.endTrain = toFa(trainNumbers[1]);
+
+  const captureAfter = (pattern: RegExp): string => {
+    const match = text.match(pattern);
+    return match && match[1] ? match[1].trim() : '';
+  };
+  const startDateText = captureAfter(/(?:تاریخ\s*(?:قطار\s*)?رفت|رفت\s*تاریخ)\s*(.+?)(?=\s+(?:کد|قطار|ساعت|رزرو|تاریخ|همکار|توضیحات|توضیح|برگشت)\b|$)/u);
+  const endDateText = captureAfter(/(?:تاریخ\s*(?:قطار\s*)?برگشت|برگشت\s*تاریخ)\s*(.+?)(?=\s+(?:کد|قطار|ساعت|رزرو|تاریخ|همکار|توضیحات|توضیح)\b|$)/u);
+  const startDate = startDateText ? parseSpokenJalaliDate(startDateText) : '';
+  const endDate = endDateText ? parseSpokenJalaliDate(endDateText) : '';
+  if (startDate) patch.startDate = startDate;
+  if (endDate) patch.endDate = endDate;
+  if (!patch.startDate) {
+    const standalone = parseSpokenJalaliDate(text);
+    if (standalone && /امروز|دیروز|پریروز|فردا|پس\s*فردا/u.test(text)) patch.startDate = standalone;
+  }
+
+  const startTimeText = captureAfter(/(?:ساعت\s*)?(?:قطار\s*)?رفت\s*(?:ساعت\s*)?(.+?)(?=\s+(?:تاریخ|کد|قطار|ساعت|رزرو|همکار|توضیحات|توضیح|برگشت)\b|$)/u);
+  const endTimeText = captureAfter(/(?:ساعت\s*)?(?:قطار\s*)?برگشت\s*(?:ساعت\s*)?(.+?)(?=\s+(?:تاریخ|کد|قطار|ساعت|رزرو|همکار|توضیحات|توضیح)\b|$)/u);
+  const startTime = startTimeText ? parseRailTime(startTimeText) : null;
+  const endTime = endTimeText ? parseRailTime(endTimeText) : null;
+  if (startTime) patch.startTime = toFa(startTime);
+  if (endTime) patch.endTime = toFa(endTime);
+
+  if (/(?:قطار\s*رفت|رفت\s*قطار).{0,35}رزرو|رزرو.{0,35}(?:قطار\s*رفت|رفت\s*قطار)/u.test(text)) {
+    patch.startReserved = true;
+    patch.startTrain = '';
+  }
+  if (/(?:قطار\s*برگشت|برگشت\s*قطار).{0,35}رزرو|رزرو.{0,35}(?:قطار\s*برگشت|برگشت\s*قطار)/u.test(text)) {
+    patch.endReserved = true;
+    patch.endTrain = '';
+  }
+  return patch;
+}
+
+function PassengerVoiceMic({ onPatch }: { onPatch: (patch: Partial<Service>) => void }) {
+  const [status, setStatus] = useState<'idle' | 'preparing' | 'listening' | 'finishing' | 'error'>('idle');
+  const [errorText, setErrorText] = useState('');
+  const listeningRef = useRef(false);
+  const transcriptRef = useRef('');
+  const onPatchRef = useRef(onPatch);
+  onPatchRef.current = onPatch;
+
+  const applyTranscript = (raw: string) => {
+    const patch = parsePassengerVoiceFields(raw);
+    if (Object.keys(patch).length) onPatchRef.current(patch);
+  };
+
+  useEffect(() => {
+    let active = true;
+    const subscriptions: Array<{ remove: () => Promise<void> }> = [];
+    const attach = async () => {
+      const [resultListener, errorListener] = await Promise.all([
+        AndroidSpeech.addListener('result', (event) => {
+          if (!active || !listeningRef.current) return;
+          const segment = String(event?.text || '').trim();
+          if (!segment) return;
+          transcriptRef.current = transcriptRef.current ? transcriptRef.current + ' ' + segment : segment;
+          applyTranscript(transcriptRef.current);
+        }),
+        AndroidSpeech.addListener('speechError', (event) => {
+          if (!active) return;
+          listeningRef.current = false;
+          setStatus('error');
+          setErrorText(String(event?.message || 'خطا در تشخیص گفتار.'));
+        })
+      ]);
+      if (active) subscriptions.push(resultListener, errorListener);
+      else {
+        void resultListener.remove();
+        void errorListener.remove();
+      }
+    };
+    void attach().catch((error) => {
+      if (active) {
+        setStatus('error');
+        setErrorText(error instanceof Error ? error.message : 'اتصال میکروفون ممکن نشد.');
+      }
+    });
+    return () => {
+      active = false;
+      listeningRef.current = false;
+      subscriptions.forEach((item) => { void item.remove(); });
+      void AndroidSpeech.stop().catch(() => undefined);
+    };
+  }, []);
+
+  const playCue = (starting: boolean) => {
+    try {
+      const AudioContextCtor = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioContextCtor) return;
+      const context = new AudioContextCtor();
+      void context.resume();
+      const notes = starting ? [660, 880] : [880, 587];
+      const startAt = context.currentTime + 0.015;
+      notes.forEach((frequency, index) => {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        const noteStart = startAt + index * 0.105;
+        oscillator.type = 'sine';
+        oscillator.frequency.setValueAtTime(frequency, noteStart);
+        gain.gain.setValueAtTime(0.0001, noteStart);
+        gain.gain.exponentialRampToValueAtTime(0.045, noteStart + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.095);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start(noteStart);
+        oscillator.stop(noteStart + 0.1);
+        oscillator.onended = () => { if (index === notes.length - 1) void context.close(); };
+      });
+    } catch (error) {
+      console.debug('صدای میکروفون در دسترس نیست:', error);
+    }
+  };
+
+  const toggle = async () => {
+    if (status === 'preparing' || status === 'finishing') return;
+    if (listeningRef.current) {
+      setStatus('finishing');
+      playCue(false);
+      try {
+        const result = await AndroidSpeech.stop();
+        const finalText = String(result?.text || transcriptRef.current).trim();
+        if (finalText) applyTranscript(finalText);
+        transcriptRef.current = '';
+        listeningRef.current = false;
+        setStatus('idle');
+      } catch (error) {
+        listeningRef.current = false;
+        setStatus('error');
+        setErrorText(error instanceof Error ? error.message : 'پایان شنود ممکن نشد.');
+      }
+      return;
+    }
+    transcriptRef.current = '';
+    setErrorText('');
+    setStatus('preparing');
+    try {
+      listeningRef.current = true;
+      await AndroidSpeech.start();
+      setStatus('listening');
+      playCue(true);
+    } catch (error) {
+      listeningRef.current = false;
+      setStatus('error');
+      setErrorText(error instanceof Error ? error.message : 'راه‌اندازی میکروفون ناموفق بود.');
+    }
+  };
+
+  return <div className="flex min-w-0 flex-col items-center gap-1">
+    <button type="button" data-testid="voice-form-microphone" onClick={() => { void toggle(); }} disabled={status === 'preparing' || status === 'finishing'} aria-label={status === 'listening' ? 'توقف ورود صوتی' : 'شروع ورود صوتی'} className={'flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl px-3 py-3 text-sm font-extrabold shadow-lg transition active:scale-[.98] disabled:opacity-40 ' + (status === 'listening' ? 'bg-rose-600 text-white shadow-rose-200' : 'bg-[#112764] text-white shadow-blue-200')}>
+      <Mic className={'h-5 w-5 shrink-0 ' + (status === 'listening' ? 'animate-pulse' : '')} />
+      <span>{status === 'preparing' ? 'آماده‌سازی…' : status === 'finishing' ? 'پایان…' : status === 'listening' ? 'توقف میکروفون' : status === 'error' ? 'تلاش دوباره' : 'میکروفون'}</span>
+    </button>
+    {status === 'listening' && <span className="text-[10px] font-bold text-emerald-700">در حال شنیدن؛ فرم را اسکرول کن و صحبت کن</span>}
+    {status === 'error' && <span role="alert" className="text-center text-[10px] leading-5 text-rose-700">{errorText}</span>}
+  </div>;
+}
+
 async function fileToBase64(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = '';
@@ -593,7 +826,7 @@ function App() {
   const monthServices = useMemo(() => store.services.filter((item) => item.monthId === monthId).sort(compareServices), [store.services, monthId]);
   const filteredServices = useMemo(() => { const query = normalizeSearch(search); const visible = query ? monthServices.filter((service) => normalizeSearch([service.colleague, service.startDate, service.endDate, service.startTrain, service.endTrain, service.dutyType].join(' ')).includes(query)) : monthServices; return [...visible].sort((a, b) => b.number - a.number || a.id.localeCompare(b.id)); }, [monthServices, search]);
   const reportItems = useMemo(() => store.services.filter((service) => service.monthId === reportMonthId).sort(compareServices), [store.services, reportMonthId]); const reportLeaves = useMemo(() => store.leaves.filter((leave) => leave.monthId === reportMonthId), [store.leaves, reportMonthId]); const rowsForReport = useMemo(() => reportRows(reportItems, reportLeaves), [reportItems, reportLeaves]); const monthLeaves = useMemo(() => store.leaves.filter((leave) => leave.monthId === leaveMonthId).sort((a, b) => { const first = parseJalaliDate(a.date)!; const second = parseJalaliDate(b.date)!; return jalaliDayNumber(first.year, first.month, first.day) - jalaliDayNumber(second.year, second.month, second.day) || a.id.localeCompare(b.id); }), [store.leaves, leaveMonthId]); const selectedPrintColumns = useMemo(() => PRINT_COLUMNS.filter((column) => printColumns.includes(column.key)), [printColumns]);
-  const setServiceField = (field: keyof Service, value: string | boolean) => setForm((current) => { const next = { ...current, [field]: value } as Service; if (field === 'startReserved' && value === true) next.startTrain = ''; if (field === 'endReserved' && value === true) next.endTrain = ''; if (['startDate', 'startTime', 'endDate', 'endTime'].includes(field) && !current.manual) next.workDuration = workDuration(next.startDate, next.startTime, next.endDate, next.endTime); return next; });
+  const setServiceField = (field: keyof Service, value: string | boolean) => setForm((current) => { const next = { ...current, [field]: value } as Service; if (field === 'startReserved' && value === true) next.startTrain = ''; if (field === 'endReserved' && value === true) next.endTrain = ''; if (['startDate', 'startTime', 'endDate', 'endTime'].includes(field) && !current.manual) next.workDuration = workDuration(next.startDate, next.startTime, next.endDate, next.endTime); return next; }); const applyPassengerVoicePatch = (patch: Partial<Service>) => setForm((current) => { const next = { ...current, ...patch }; if (patch.startReserved === true) next.startTrain = ''; if (patch.endReserved === true) next.endTrain = ''; if (!current.manual && ['startDate', 'startTime', 'endDate', 'endTime'].some((key) => patch[key as keyof Service] !== undefined)) next.workDuration = workDuration(next.startDate, next.startTime, next.endDate, next.endTime); return next; });
   const openMonth = (month: Month) => { setMonthId(month.id); setSearch(''); if (monthAction === 'new') { setChooserFromList(false); setPage('choose-service'); } else setPage('list'); };
   const saveMonth = () => { const name = normalizeName(monthName); if (!name) return setNotice('نام ماه را وارد کنید.'); if (store.months.some((item) => normalizeName(item.name) === name && item.id !== activeMonth?.id)) return setNotice('این ماه قبلاً ثبت شده است.'); updateStore((current) => activeMonth ? { ...current, months: current.months.map((item) => item.id === activeMonth.id ? { ...item, name } : item) } : { ...current, months: [...current.months, { id: makeId(), name, order: current.months.length, createdAt: Date.now() }] }); setModal(null); setActiveMonth(null); setMonthName(''); setNotice(activeMonth ? 'نام ماه با موفقیت تغییر کرد.' : 'ماه با موفقیت ثبت شد.', 'success'); };
   const saveService = () => { if (!form.colleague.trim()) return setNotice('وارد کردن نام همکار الزامی است.'); if (!form.startDate) return setNotice('انتخاب تاریخ شروع الزامی است.'); if (form.kind === 'duty') { if (!form.dutyType) return setNotice('نوع کشیک را انتخاب کنید.'); if (form.endDate && form.startTime && form.endTime) { const start = absoluteMinutes(form.startDate, form.startTime); const end = absoluteMinutes(form.endDate, form.endTime); if (start === null || end === null) return setNotice('ساعت شروع و پایان کشیک را بررسی کنید.', 'error'); if (end < start) return setNotice('زمان پایان کشیک نمی‌تواند قبل از زمان شروع باشد.', 'error'); } } const normalized = { ...form, colleague: form.colleague.trim(), startTrain: form.kind === 'duty' || form.startReserved ? '' : form.startTrain, endTrain: form.kind === 'duty' || form.endReserved ? '' : form.endTrain, startReserved: form.kind === 'duty' ? false : form.startReserved, endReserved: form.kind === 'duty' ? false : form.endReserved, belowRest: form.kind === 'duty' ? '۰۰:۰۰' : form.belowRest }; updateStore((current) => editing ? { ...current, services: current.services.map((item) => item.id === normalized.id ? normalized : item) } : { ...current, services: [...current.services, normalized] }); setNotice(editing ? (form.kind === 'duty' ? 'کشیک با موفقیت ویرایش شد.' : 'سرویس با موفقیت ویرایش شد.') : (form.kind === 'duty' ? 'کشیک با موفقیت ثبت شد.' : 'سرویس با موفقیت ثبت شد.'), 'success'); setPage('list'); };
@@ -649,7 +882,7 @@ function App() {
     {page === 'months' && <section><Header title="ماه‌های کارکرد" back={() => setPage('home')} /><Button testId="add-month" className="mb-5 w-full" onClick={() => { setActiveMonth(null); setMonthName(''); setModal('month'); }}><Plus className="inline h-5 w-5" /> ایجاد ماه کارکرد</Button><p className="mb-4 text-sm leading-7 text-slate-500">{monthAction === 'new' ? 'برای ثبت سرویس، ماه کارکرد را انتخاب کنید.' : 'برای مشاهده سرویس‌ها، ماه کارکرد را انتخاب کنید.'}</p><div className="space-y-3">{[...store.months].sort((a, b) => b.createdAt - a.createdAt || b.order - a.order).map((item) => <div key={item.id} className="month-card relative z-0 flex min-w-0 items-center gap-2 rounded-3xl border border-blue-100 bg-white p-2 shadow-sm focus-within:z-20"><button type="button" data-testid={`month-${item.id}`} onClick={() => openMonth(item)} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl px-2 text-right font-black hover:bg-blue-50"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700"><CalendarDays className="h-5 w-5" /></span><span className="min-w-0 truncate">{item.name}</span><ChevronLeft className="me-auto shrink-0 text-slate-400" /></button><ActionMenu label={`گزینه‌های ماه ${item.name}`} testId={`month-menu-${item.id}`}><MenuButton testId={`rename-${item.id}`} onClick={() => { setActiveMonth(item); setMonthName(item.name); setModal('rename'); }}><Pencil className="h-4 w-4" /> ویرایش</MenuButton><MenuButton testId={`delete-month-${item.id}`} danger onClick={() => { setActiveMonth(item); setModal('delete-month'); }}><Trash2Icon /> حذف</MenuButton></ActionMenu></div>)}{!store.months.length && <Card className="py-12 text-center text-sm font-bold text-slate-500">هنوز ماه کارکردی ایجاد نشده است.</Card>}</div></section>}
     {page === 'leave' && <section><Header title="ثبت مرخصی" back={() => setPage('home')} /><div className="space-y-4"><Card><h2 className="mb-3 font-black">انتخاب ماه کارکرد</h2>{store.months.length ? <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{store.months.map((month) => <button key={month.id} type="button" data-testid={`leave-month-${month.id}`} onClick={() => { setLeaveMonthId(month.id); if (!editingLeaveId) setLeaveDate(''); }} className={`min-h-12 rounded-2xl border px-4 text-right font-bold ${leaveMonthId === month.id ? 'border-blue-700 bg-blue-700 text-white' : 'border-blue-100 bg-blue-50 text-blue-900 hover:bg-blue-100'}`}>{month.name}</button>)}</div> : <div><p className="mb-3 text-sm text-slate-500">هنوز ماهی ایجاد نشده است.</p><Button testId="leave-create-month" onClick={() => { setMonthAction('list'); setPage('months'); }}>ایجاد ماه کارکرد</Button></div>}</Card>{leaveMonthId && store.months.some((month) => month.id === leaveMonthId) && <><Card><h2 className="mb-3 font-black">{editingLeaveId ? 'ویرایش روز مرخصی (برای انتقال، ماه دیگری انتخاب کنید)' : 'افزودن روز مرخصی'}</h2><Label>تاریخ مرخصی</Label><Picker testId="leave-date" value={leaveDate} onClick={() => setModal('leave-date')} /><p className="mt-2 text-sm text-slate-500">برای هر روز یک تاریخ جداگانه ثبت کنید. هر روز معادل ۸ ساعت کارکرد ماهانه است.</p><div className="mt-4 flex flex-wrap gap-2"><Button testId="save-leave" onClick={saveLeave}>{editingLeaveId ? 'ذخیره تغییرات' : 'ثبت روز مرخصی'}</Button>{editingLeaveId && <Button testId="cancel-leave-edit" kind="soft" onClick={() => { setEditingLeaveId(null); setLeaveDate(''); }}>انصراف</Button>}</div></Card><Card><h2 className="mb-3 font-black">روزهای مرخصی ({toFa(monthLeaves.length)})</h2><div className="space-y-2">{monthLeaves.map((leave) => <div key={leave.id} className="flex flex-wrap items-center gap-2 rounded-2xl border border-blue-100 bg-blue-50 p-3"><span data-testid={`leave-item-${leave.id}`} className="flex min-w-0 flex-1 flex-col gap-1 font-bold"><span>{leave.date}</span><span>۸ ساعت</span></span><Button testId={`edit-leave-${leave.id}`} kind="soft" className="border border-blue-200" onClick={() => { setEditingLeaveId(leave.id); setLeaveDate(leave.date); }}>ویرایش</Button><Button testId={`delete-leave-${leave.id}`} kind="danger" onClick={() => { setPendingDeletion({ kind: 'leave', id: leave.id }); setModal('confirm-delete'); }}>حذف</Button></div>)}{!monthLeaves.length && <p className="text-sm text-slate-500">برای این ماه هنوز مرخصی ثبت نشده است.</p>}</div></Card><Stats value={getStats(store.services.filter((service) => service.monthId === leaveMonthId), monthLeaves)} listLayout /></>}</div></section>}
     {page === 'choose-service' && <section className="flex min-h-[calc(100dvh-9rem)] flex-col"><Header title="ثبت فعالیت" back={() => setPage(chooserFromList ? 'list' : 'months')} /><div className="flex flex-1 flex-col justify-center"><div className="space-y-3"><p className="mb-4 text-sm leading-7 text-slate-600">نوع فعالیت موردنظر را انتخاب کنید.</p><button type="button" data-testid="choose-passenger" onClick={() => { setForm(emptyService(monthId, nextServiceNumber)); setEditing(false); setPage('form'); }} className="home-access-card min-h-16 w-full"><span className="home-access-icon"><TrainFront className="h-6 w-6" /></span><span className="min-w-0"><b className="block text-base font-black text-slate-900">مسافری</b></span><ChevronLeft className="me-auto h-5 w-5 text-slate-300" /></button><button type="button" data-testid="choose-duty" onClick={() => { setForm({ ...emptyService(monthId, nextServiceNumber), kind: 'duty' }); setEditing(false); setPage('form'); }} className="home-access-card min-h-16 w-full"><span className="home-access-icon"><Clock3 className="h-6 w-6" /></span><span className="min-w-0"><b className="block text-base font-black text-slate-900">کشیک</b></span><ChevronLeft className="me-auto h-5 w-5 text-slate-300" /></button><button type="button" data-testid="choose-freight" disabled aria-disabled="true" className="home-access-card min-h-16 w-full cursor-not-allowed border border-blue-100 bg-blue-50/70"><span className="home-access-icon bg-blue-100 text-blue-400"><TrainFront className="h-6 w-6" /></span><span className="min-w-0"><b className="block text-base font-black text-slate-500">باری</b><small className="mt-0.5 block text-xs text-slate-400">در حال ساخت</small></span><ChevronLeft className="me-auto h-5 w-5 text-slate-300/70" /></button></div></div></section>}
-    {page === 'form' && <section><Header title={form.kind === 'duty' ? (editing ? 'ویرایش کشیک' : 'ثبت کشیک') : (editing ? 'ویرایش سرویس' : 'ثبت سرویس جدید')} back={() => setPage(editing ? 'list' : 'choose-service')} /><div className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3"><div className="min-w-0"><p className="text-xs text-blue-600">ماه کارکرد</p><p className="truncate font-black text-blue-950">{selectedMonth?.name || '—'}</p></div><span className="rounded-xl bg-white px-3 py-2 text-xs font-black text-blue-800">{form.kind === 'duty' ? 'کشیک' : `سرویس شماره ${toFa(form.number)}`}</span></div><div className="space-y-4 pb-24"><Card><div className="mb-4 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-2xl bg-blue-50 text-blue-700"><UserRound className="h-5 w-5" /></span><h2 className="font-black">مشخصات همراه</h2></div><div className="flex min-w-0 items-center gap-2"><div className="flex w-24 shrink-0 items-center gap-1 text-sm font-bold text-slate-700"><span>همکار</span><span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] text-red-600">اجباری</span></div><input data-testid="colleague" value={form.colleague} onChange={(event) => setServiceField('colleague', event.target.value)} placeholder="نام همکار را وارد کنید" className="input min-w-0 flex-1" /></div></Card>{form.kind === 'duty' ? <Card><h2 className="mb-3 flex items-center gap-2 font-black"><span>نوع کشیک</span><span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] text-red-600">اجباری</span></h2><div className="grid grid-cols-2 gap-2">{(['دپو', 'مانور'] as const).map((type) => <button key={type} type="button" data-testid={`duty-type-${type}`} onClick={() => setForm((current) => ({ ...current, dutyType: type }))} className={`min-h-12 rounded-xl border px-3 font-black ${form.dutyType === type ? 'border-blue-700 bg-blue-700 text-white' : 'border-blue-100 bg-blue-50 text-blue-900'}`}>{type}</button>)}</div><div className="mt-4 space-y-3"><div className="flex min-w-0 items-center gap-2"><div className="flex w-24 shrink-0 items-center gap-1 text-sm font-bold text-slate-700"><span>تاریخ شروع</span><span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] text-red-600">اجباری</span></div><Picker testId="date-شروع" value={form.startDate} onClick={() => { setDateTarget('startDate'); setModal('date'); }} /></div><div className="flex min-w-0 items-center gap-2"><div className="flex w-24 shrink-0 items-center gap-1 text-sm font-bold text-slate-700"><span>ساعت شروع</span></div><Picker testId="time-شروع" value={form.startTime} onClick={() => { setTimeTarget('startTime'); setModal('time'); }} clock /></div><div className="flex min-w-0 items-center gap-2"><div className="flex w-24 shrink-0 items-center gap-1 text-sm font-bold text-slate-700"><span>تاریخ پایان</span></div><Picker testId="date-پایان" value={form.endDate} onClick={() => { setDateTarget('endDate'); setModal('date'); }} /></div><div className="flex min-w-0 items-center gap-2"><div className="flex w-24 shrink-0 items-center gap-1 text-sm font-bold text-slate-700"><span>ساعت پایان</span></div><Picker testId="time-پایان" value={form.endTime} onClick={() => { setTimeTarget('endTime'); setModal('time'); }} clock /></div></div></Card> : <><TripCard kind="رفت" date={form.startDate} code={form.startTrain} reserved={form.startReserved} reservedChange={(value) => setServiceField('startReserved', value)} time={form.startTime} dateClick={() => { setDateTarget('startDate'); setModal('date'); }} timeClick={() => { setTimeTarget('startTime'); setModal('time'); }} codeChange={(value) => setServiceField('startTrain', toFa(digitsOnly(value)))} /><TripCard kind="برگشت" date={form.endDate} code={form.endTrain} reserved={form.endReserved} reservedChange={(value) => setServiceField('endReserved', value)} time={form.endTime} dateClick={() => { setDateTarget('endDate'); setModal('date'); }} timeClick={() => { setTimeTarget('endTime'); setModal('time'); }} codeChange={(value) => setServiceField('endTrain', toFa(digitsOnly(value)))} /></>}<Card><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-black">جمع ساعت کار</h2><p className="mt-1 text-xs leading-6 text-slate-500">مقدار پیشنهادی را می‌توانید دستی اصلاح کنید.</p></div><Button testId="recalculate" kind="soft" onClick={() => setForm((current) => ({ ...current, workDuration: workDuration(current.startDate, current.startTime, current.endDate, current.endTime), manual: false }))}><RotateCcw className="inline h-4 w-4" /> محاسبه مجدد</Button></div><Picker testId="work-time" value={form.workDuration} clock onClick={() => { setTimeTarget('workDuration'); setModal('time'); }} placeholder="ثبت یا ویرایش جمع ساعت" /></Card><Card><Label>توضیحات</Label><textarea data-testid="notes" value={form.notes} onChange={(event) => setServiceField('notes', event.target.value)} className="input min-h-28" placeholder="توضیحات اختیاری سرویس" /></Card><div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto w-full max-w-3xl px-4 sm:px-6 lg:px-8"><div className="rounded-[22px] bg-white/90 p-2 shadow-xl ring-1 ring-blue-100 backdrop-blur"><Button testId="save-service" className="w-full py-3" onClick={saveService}><Check className="inline h-5 w-5" /> {editing ? 'ذخیره تغییرات سرویس' : 'ثبت سرویس'}</Button></div></div></div></section>}
+    {page === 'form' && <section><Header title={form.kind === 'duty' ? (editing ? 'ویرایش کشیک' : 'ثبت کشیک') : (editing ? 'ویرایش سرویس' : 'ثبت سرویس جدید')} back={() => setPage(editing ? 'list' : 'choose-service')} /><div className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3"><div className="min-w-0"><p className="text-xs text-blue-600">ماه کارکرد</p><p className="truncate font-black text-blue-950">{selectedMonth?.name || '—'}</p></div><span className="rounded-xl bg-white px-3 py-2 text-xs font-black text-blue-800">{form.kind === 'duty' ? 'کشیک' : `سرویس شماره ${toFa(form.number)}`}</span></div><div className="space-y-4 pb-24"><Card><div className="mb-4 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-2xl bg-blue-50 text-blue-700"><UserRound className="h-5 w-5" /></span><h2 className="font-black">مشخصات همراه</h2></div><div className="flex min-w-0 items-center gap-2"><div className="flex w-24 shrink-0 items-center gap-1 text-sm font-bold text-slate-700"><span>همکار</span><span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] text-red-600">اجباری</span></div><input data-testid="colleague" value={form.colleague} onChange={(event) => setServiceField('colleague', event.target.value)} placeholder="نام همکار را وارد کنید" className="input min-w-0 flex-1" /></div></Card>{form.kind === 'duty' ? <Card><h2 className="mb-3 flex items-center gap-2 font-black"><span>نوع کشیک</span><span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] text-red-600">اجباری</span></h2><div className="grid grid-cols-2 gap-2">{(['دپو', 'مانور'] as const).map((type) => <button key={type} type="button" data-testid={`duty-type-${type}`} onClick={() => setForm((current) => ({ ...current, dutyType: type }))} className={`min-h-12 rounded-xl border px-3 font-black ${form.dutyType === type ? 'border-blue-700 bg-blue-700 text-white' : 'border-blue-100 bg-blue-50 text-blue-900'}`}>{type}</button>)}</div><div className="mt-4 space-y-3"><div className="flex min-w-0 items-center gap-2"><div className="flex w-24 shrink-0 items-center gap-1 text-sm font-bold text-slate-700"><span>تاریخ شروع</span><span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] text-red-600">اجباری</span></div><Picker testId="date-شروع" value={form.startDate} onClick={() => { setDateTarget('startDate'); setModal('date'); }} /></div><div className="flex min-w-0 items-center gap-2"><div className="flex w-24 shrink-0 items-center gap-1 text-sm font-bold text-slate-700"><span>ساعت شروع</span></div><Picker testId="time-شروع" value={form.startTime} onClick={() => { setTimeTarget('startTime'); setModal('time'); }} clock /></div><div className="flex min-w-0 items-center gap-2"><div className="flex w-24 shrink-0 items-center gap-1 text-sm font-bold text-slate-700"><span>تاریخ پایان</span></div><Picker testId="date-پایان" value={form.endDate} onClick={() => { setDateTarget('endDate'); setModal('date'); }} /></div><div className="flex min-w-0 items-center gap-2"><div className="flex w-24 shrink-0 items-center gap-1 text-sm font-bold text-slate-700"><span>ساعت پایان</span></div><Picker testId="time-پایان" value={form.endTime} onClick={() => { setTimeTarget('endTime'); setModal('time'); }} clock /></div></div></Card> : <><TripCard kind="رفت" date={form.startDate} code={form.startTrain} reserved={form.startReserved} reservedChange={(value) => setServiceField('startReserved', value)} time={form.startTime} dateClick={() => { setDateTarget('startDate'); setModal('date'); }} timeClick={() => { setTimeTarget('startTime'); setModal('time'); }} codeChange={(value) => setServiceField('startTrain', toFa(digitsOnly(value)))} /><TripCard kind="برگشت" date={form.endDate} code={form.endTrain} reserved={form.endReserved} reservedChange={(value) => setServiceField('endReserved', value)} time={form.endTime} dateClick={() => { setDateTarget('endDate'); setModal('date'); }} timeClick={() => { setTimeTarget('endTime'); setModal('time'); }} codeChange={(value) => setServiceField('endTrain', toFa(digitsOnly(value)))} /></>}<Card><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-black">جمع ساعت کار</h2><p className="mt-1 text-xs leading-6 text-slate-500">مقدار پیشنهادی را می‌توانید دستی اصلاح کنید.</p></div><Button testId="recalculate" kind="soft" onClick={() => setForm((current) => ({ ...current, workDuration: workDuration(current.startDate, current.startTime, current.endDate, current.endTime), manual: false }))}><RotateCcw className="inline h-4 w-4" /> محاسبه مجدد</Button></div><Picker testId="work-time" value={form.workDuration} clock onClick={() => { setTimeTarget('workDuration'); setModal('time'); }} placeholder="ثبت یا ویرایش جمع ساعت" /></Card><Card><Label>توضیحات</Label><textarea data-testid="notes" value={form.notes} onChange={(event) => setServiceField('notes', event.target.value)} className="input min-h-28" placeholder="توضیحات اختیاری سرویس" /></Card><div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto w-full max-w-3xl px-4 sm:px-6 lg:px-8"><div className="rounded-[22px] bg-white/90 p-2 shadow-xl ring-1 ring-blue-100 backdrop-blur">{form.kind === 'passenger' ? <div className="grid grid-cols-2 items-start gap-2"><Button testId="save-service" className="w-full py-3" onClick={saveService}><Check className="inline h-5 w-5" /> {editing ? 'ذخیره تغییرات سرویس' : 'ثبت سرویس'}</Button><PassengerVoiceMic onPatch={applyPassengerVoicePatch} /></div> : <Button testId="save-service" className="w-full py-3" onClick={saveService}><Check className="inline h-5 w-5" /> {editing ? 'ذخیره تغییرات سرویس' : 'ثبت سرویس'}</Button>}</div></div></div></section>}
     {page === 'list' && <section><Header title="سرویس‌های ثبت شده" back={() => setPage('months')} compact /><div className="mb-3 flex justify-center"><b className="inline-flex max-w-full items-center justify-center break-words rounded-xl bg-[#112764] px-5 py-2.5 text-center text-base font-black text-white">{selectedMonth?.name}</b></div><div className="relative mb-4"><Search className="pointer-events-none absolute right-3 top-3.5 h-5 w-5 text-slate-400" /><input data-testid="search" value={search} onChange={(event) => setSearch(event.target.value)} className="input ps-14" placeholder="جست‌وجو در تاریخ، همکار یا کد قطار" /></div><Stats value={getStats(filteredServices, store.leaves.filter((leave) => leave.monthId === monthId))} listLayout /><div className="my-5 flex flex-wrap items-center justify-between gap-3"><b>فهرست سرویس‌ها</b><Button testId="new-service" onClick={() => { setChooserFromList(true); setPage('choose-service'); }}><Plus className="inline h-4 w-4" /> ثبت سرویس جدید</Button></div><div className="space-y-4">{filteredServices.map((service) => <ServiceCard key={service.id} service={service} edit={() => { setForm(service); setEditing(true); setPage('form'); }} remove={() => { setServiceToDelete(service); setModal('delete-service'); }} />)}{!filteredServices.length && <Card className="py-12 text-center"><p className="text-sm font-bold text-slate-500">هنوز سرویسی ثبت نشده است.</p><Button testId="empty-new-service" className="mt-4" onClick={() => { setChooserFromList(true); setPage('choose-service'); }}><Plus className="inline h-4 w-4" /> ثبت سرویس جدید</Button></Card>}</div></section>}
     {page === 'report' && <section><Header title="گزارش خروجی" back={() => setPage('list')} /><div className="space-y-4"><Card><div className="mb-4"><h2 className="font-black">اطلاعات نمایشی گزارش</h2><p className="mt-1 text-xs leading-6 text-slate-500">این اطلاعات فقط در فایل خروجی نمایش داده می‌شوند و گزارش‌گیری را محدود نمی‌کنند.</p></div><div className="grid grid-cols-1 gap-4 sm:grid-cols-2"><div className="min-w-0"><Label>نام و نام خانوادگی</Label><div className="flex min-w-0 items-center gap-1"><input data-testid="report-full-name" value={reportInfo.fullName} disabled={!!savedName} onChange={(event) => setReportInfo((current) => ({ ...current, fullName: event.target.value }))} className="input min-w-0 flex-1 disabled:bg-slate-100 disabled:text-slate-800 disabled:opacity-100" placeholder="نام و نام خانوادگی" /><button type="button" data-testid="add-report-name" aria-label="ذخیره نام و نام خانوادگی" onClick={() => saveReportField('fullName')} className="grid h-11 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 font-black text-emerald-700 hover:bg-emerald-100"><Save className="h-5 w-5" /></button><button type="button" data-testid="remove-report-name" aria-label="حذف نام و نام خانوادگی ذخیره‌شده" onClick={() => deleteReportField('fullName')} className="grid h-11 w-10 shrink-0 place-items-center rounded-xl bg-red-50 font-black text-red-700 hover:bg-red-100"><Trash2 className="h-5 w-5" /></button></div></div><div className="min-w-0"><Label>کد انحصاری</Label><div className="flex min-w-0 items-center gap-1"><input data-testid="report-personal-code" inputMode="numeric" value={reportInfo.personalCode} disabled={!!savedCode} onChange={(event) => setReportInfo((current) => ({ ...current, personalCode: toFa(digitsOnly(event.target.value)) }))} className="input min-w-0 flex-1 disabled:bg-slate-100 disabled:text-slate-800 disabled:opacity-100" placeholder="کد انحصاری" /><button type="button" data-testid="add-report-code" aria-label="ذخیره کد انحصاری" onClick={() => saveReportField('personalCode')} className="grid h-11 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 font-black text-emerald-700 hover:bg-emerald-100"><Save className="h-5 w-5" /></button><button type="button" data-testid="remove-report-code" aria-label="حذف کد انحصاری ذخیره‌شده" onClick={() => deleteReportField('personalCode')} className="grid h-11 w-10 shrink-0 place-items-center rounded-xl bg-red-50 font-black text-red-700 hover:bg-red-100"><Trash2 className="h-5 w-5" /></button></div></div><div className="min-w-0"><Label>تاریخ از</Label><Picker testId="report-from-date" value={reportInfo.fromDate} onClick={() => { setReportDateTarget('fromDate'); setModal('report-date'); }} placeholder="فقط برای نمایش در خروجی" /></div><div className="min-w-0"><Label>تا تاریخ</Label><Picker testId="report-to-date" value={reportInfo.toDate} onClick={() => { setReportDateTarget('toDate'); setModal('report-date'); }} placeholder="فقط برای نمایش در خروجی" /></div></div></Card><Card><button type="button" data-testid="open-print-settings" onClick={() => setModal('print-settings')} className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-blue-50 px-4 py-3 text-right text-blue-950 transition hover:bg-blue-100 active:scale-[.99]"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-700 text-white"><Settings2 className="h-5 w-5" /></span><span className="min-w-0 flex-1"><b className="block font-black">تنظیمات صفحه چاپ</b><small className="mt-0.5 block text-xs text-blue-700">{toFa(selectedPrintColumns.length)} ستون از {toFa(PRINT_COLUMNS.length)} ستون انتخاب شده</small></span><ChevronLeft className="h-5 w-5 shrink-0 text-blue-400" /></button></Card><Card><div className="mb-4"><h2 className="font-black">انتخاب خروجی و ماه کارکرد</h2><p className="mt-1 text-xs leading-6 text-slate-500">ابتدا نوع خروجی و سپس ماه موردنظر را انتخاب کنید.</p></div><p className="mb-2 text-sm font-extrabold text-slate-700">۱. نوع خروجی</p><div className="grid grid-cols-1 gap-2 min-[440px]:grid-cols-3">{outputOptions.map((option) => <button type="button" key={option.kind} data-testid={option.testId} onClick={() => setOutputKind(option.kind)} className={`flex min-h-12 items-center justify-center gap-2 rounded-2xl border px-3 text-sm font-extrabold transition active:scale-[.98] ${outputKind === option.kind ? 'border-blue-700 bg-blue-700 text-white shadow-lg shadow-blue-200' : 'border-blue-100 bg-blue-50 text-blue-800 hover:bg-blue-100'}`}>{option.icon}{option.label}</button>)}</div><p className="mb-2 mt-5 text-sm font-extrabold text-slate-700">۲. ماه کارکرد</p><div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{store.months.map((month) => <button key={month.id} type="button" data-testid={`output-month-${month.id}`} onClick={() => setReportMonthId(month.id)} className={`flex min-h-12 items-center gap-3 rounded-2xl border p-3 text-right font-black transition active:scale-[.99] ${reportMonthId === month.id ? 'border-blue-700 bg-blue-700 text-white shadow-lg shadow-blue-200' : 'border-blue-100 bg-white hover:bg-blue-50'}`}><CalendarDays className={`h-5 w-5 shrink-0 ${reportMonthId === month.id ? 'text-white' : 'text-blue-700'}`} /><span className="min-w-0 flex-1 truncate">{month.name}</span>{reportMonthId === month.id && <Check className="h-5 w-5 shrink-0" />}</button>)}</div>{!store.months.length && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-center text-sm font-bold text-amber-800">هنوز ماه کارکردی برای گرفتن خروجی وجود ندارد.</p>}{reportMonthId && !rowsForReport.length && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-center text-sm font-bold text-amber-800">برای این ماه سرویس یا مرخصی برای گزارش وجود ندارد.</p>}<Button testId="generate-output" disabled={outputBusy || !outputKind || !reportMonthId || !rowsForReport.length} className="mt-5 w-full py-3" onClick={startSelectedOutput}><Download className="inline h-5 w-5" /> {outputKind ? `ساخت ${outputOptions.find((option) => option.kind === outputKind)?.label}` : 'نوع خروجی را انتخاب کنید'}</Button></Card>{reportMonthId && <Stats value={getStats(reportItems, reportLeaves)} listLayout />}</div></section>}
     {page === 'backup' && <section><Header title="پشتیبان" back={() => setPage('home')} /><div className="space-y-4"><Card><div className="mb-4 flex items-start gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-blue-50 text-blue-700"><ShieldCheck className="h-6 w-6" /></span><div><h2 className="font-black">پشتیبان‌گیری</h2><div className="mt-3"><LocalDataWarning /></div><p className="mt-3 text-sm leading-7 text-slate-500">ماه‌هایی را انتخاب کنید که باید با تمام سرویس‌ها و جزئیاتشان در فایل پشتیبان قرار بگیرند.</p></div></div><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><b className="text-sm">انتخاب ماه برای پشتیبان‌گیری</b><button type="button" data-testid="backup-select-all" onClick={() => setBackupMonthIds(backupMonthIds.length === store.months.length ? [] : store.months.map((month) => month.id))} className="min-h-11 rounded-xl bg-blue-50 px-3 text-sm font-black text-blue-800 hover:bg-blue-100">{backupMonthIds.length === store.months.length && store.months.length ? 'حذف انتخاب همه' : 'انتخاب همه'}</button></div><div className="space-y-2">{store.months.map((month) => { const checked = backupMonthIds.includes(month.id); const count = store.services.filter((service) => service.monthId === month.id).length; return <label key={month.id} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2.5 transition ${checked ? 'border-blue-200 bg-blue-50' : 'border-slate-200 bg-white'}`}><input data-testid={`backup-month-${month.id}`} type="checkbox" checked={checked} onChange={() => setBackupMonthIds((current) => current.includes(month.id) ? current.filter((id) => id !== month.id) : [...current, month.id])} /><span className="min-w-0 flex-1"><b className="block truncate text-sm">{month.name}</b><small className="text-slate-500">{toFa(count)} سرویس</small></span>{checked && <Check className="h-5 w-5 text-blue-700" />}</label>; })}{!store.months.length && <p className="rounded-2xl bg-amber-50 p-4 text-center text-sm font-bold text-amber-800">هنوز ماهی برای پشتیبان‌گیری وجود ندارد.</p>}</div><Button testId="create-backup" disabled={!backupMonthIds.length} className="mt-5 w-full py-3" onClick={createBackup}><Download className="inline h-5 w-5" /> ایجاد فایل پشتیبان</Button></Card><Card><div className="flex items-start gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-700"><Upload className="h-6 w-6" /></span><div><h2 className="font-black">فراخوانی</h2><p className="mt-1 text-sm leading-7 text-slate-500">فایل پشتیبان ثبت سرویس را از حافظه گوشی انتخاب کنید. فایل پیش از هر تغییری بررسی می‌شود.</p></div></div><input ref={backupInputRef} data-testid="backup-file-input" type="file" accept="application/json,.json" className="hidden" onChange={(event) => void chooseBackupFile(event.target.files?.[0])} /><Button testId="choose-backup-file" kind="soft" className="mt-5 w-full py-3" onClick={() => backupInputRef.current?.click()}><Upload className="inline h-5 w-5" /> انتخاب فایل پشتیبان</Button><p className="mt-3 text-xs leading-6 text-slate-500">اطلاعات فعلی بدون انتخاب و تأیید صریح شما حذف یا جایگزین نمی‌شوند.</p></Card></div></section>}
