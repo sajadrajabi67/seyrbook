@@ -28,5 +28,10 @@ jobs:
           sha256sum model.int4.onnx tokens.txt
       - name: Install CPU graph runtime
         run: python -m pip install --disable-pip-version-check numpy onnxruntime
-      - name: Validate streaming graph and cache handoff
+      - name: Validate streaming graph and cache handoff with ONNX Runtime
         run: python native/shenava/model_smoke_test.py
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Execute the same INT4 graph with tract
+        working-directory: native/shenava
+        run: cargo run --release -- ../../model.int4.onnx
