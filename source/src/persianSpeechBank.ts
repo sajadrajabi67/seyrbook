@@ -24,8 +24,10 @@ export const PERSIAN_SPEECH_BANK = {
   corrections: ['اصلاح کن', 'اشتباه گفتم', 'منظورم', 'درستش', 'به جای قبلی', 'عوضش کن'],
 } as const;
 
-export function normalizeRailSpeech(value: string): string {
-  return value
+export function normalizeRailSpeech(value: unknown): string {
+  // Native speech callbacks and older Android bridges may provide non-string payloads.
+  // Coerce at the parser boundary so a malformed value cannot crash the assistant UI.
+  return String(value ?? '')
     .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/ۀ/g, 'ه')
     .replace(/[\u064B-\u065F\u0670]/g, '')
     .replace(/[،؛,.!?؟]+/g, ' ').replace(/\s+/g, ' ').trim();
