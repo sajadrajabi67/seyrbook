@@ -194,6 +194,57 @@ jobs:
               }
           }
           JAVA
+          cat > "$PACKAGE_DIR/NativeSpeechRecognitionPlugin.java" <<JAVA
+          package $PACKAGE;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.speech.RecognizerIntent;
+          import androidx.activity.result.ActivityResult;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.ActivityCallback;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.util.ArrayList;
+
+          @CapacitorPlugin(name = "NativeSpeechRecognition")
+          public class NativeSpeechRecognitionPlugin extends Plugin {
+              @PluginMethod
+              public void listen(PluginCall call) {
+                  Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR");
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR");
+                  intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "نام همکار را بگویید");
+                  intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                  try {
+                      startActivityForResult(call, intent, "handleSpeechResult");
+                  } catch (Exception error) {
+                      call.reject("سرویس تشخیص گفتار فارسی در این گوشی در دسترس نیست.", error);
+                  }
+              }
+
+              @ActivityCallback
+              private void handleSpeechResult(PluginCall call, ActivityResult result) {
+                  if (call == null) return;
+                  if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+                      call.reject("تشخیص گفتار لغو شد یا نتیجه‌ای دریافت نشد.");
+                      return;
+                  }
+                  ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                  if (matches == null || matches.isEmpty() || matches.get(0).trim().isEmpty()) {
+                      call.reject("گفتار قابل تشخیصی دریافت نشد.");
+                      return;
+                  }
+                  JSObject response = new JSObject();
+                  response.put("text", matches.get(0).trim());
+                  call.resolve(response);
+              }
+          }
+          JAVA
+
           cat > "$MAIN_ACTIVITY" <<JAVA
           package $PACKAGE;
 
@@ -209,6 +260,7 @@ jobs:
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(NativeDownloadsPlugin.class);
+                  registerPlugin(NativeSpeechRecognitionPlugin.class);
                   super.onCreate(savedInstanceState);
 
                   // Keep both Android system bars visible with dark icons.
