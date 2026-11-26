@@ -111,7 +111,8 @@ export function extractRailRoute(value: string): { origin: string; destination: 
 export function parseRailTime(value: string): string | null {
   let text = normalizeRailSpeech(value).replace(/^(?:ساعت|حدود|تقریبا)\s*/u, '').replace(/\s*(?:صبح|ظهر|عصر|شب)$/u, (part) => part.trim());
   const period = /صبح|ظهر|عصر|شب/u.exec(text)?.[0] || '';
-  const numeric = text.match(/(\d{1,2})\s*(?::|٫)\s*(\d{1,2})/u);
+  const asciiDigits = text.replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
+  const numeric = asciiDigits.match(/(\d{1,2})\s*(?::|٫)\s*(\d{1,2})/u);
   let hour: number | null = null;
   let minute = 0;
   if (numeric) { hour = Number(numeric[1]); minute = Number(numeric[2]); }
