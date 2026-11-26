@@ -16,15 +16,16 @@ def make_chunks(features, window, shift, first_valid):
     total = features.shape[1]
     overlap = window - shift
     start = 0
-    valid = min(first_valid, total)
+    first = True
     while start < total:
-        valid = min(window, total - start)
-        chunk = features[:, start:start + window]
+        valid = min(first_valid if first else window, total - start)
+        chunk = features[:, start:start + valid]
         if chunk.shape[1] < window:
             chunk = np.pad(chunk, ((0, 0), (0, window - chunk.shape[1])))
         yield chunk.astype(np.float32, copy=False), valid
-        if start == 0:
+        if first:
             start = max(0, first_valid - overlap)
+            first = False
         else:
             start += shift
 
