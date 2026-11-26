@@ -1,0 +1,32 @@
+name: Shenava Rizeh INT4 model smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - experiment/shenava-rizeh-android
+    paths:
+      - ".github/workflows/shenava-model-smoke.yml"
+      - "native/shenava/**"
+
+jobs:
+  model-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download pinned model assets
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.0-tract-streaming/resolve/main/model.int4.onnx" -o model.int4.onnx
+          curl -L --fail --retry 3 "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.0-tract-streaming/resolve/main/tokens.txt" -o tokens.txt
+          test -s model.int4.onnx
+          test -s tokens.txt
+          sha256sum model.int4.onnx tokens.txt
+      - name: Install CPU graph runtime
+        run: python -m pip install --disable-pip-version-check numpy onnxruntime
+      - name: Validate streaming graph and cache handoff
+        run: python native/shenava/model_smoke_test.py
