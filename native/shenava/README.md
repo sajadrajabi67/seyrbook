@@ -1,55 +1,99 @@
 # Shenava Rizeh Android evaluation
 
-This directory is an isolated validation area for the Shenava Rizeh v1.0 INT4
-streaming model. It is intentionally separate from the production app's Vosk
-implementation until the complete Android pipeline is verified.
+This directory is an isolated validation area for Shenava Rizeh. It is
+intentionally separate from the production app's Vosk implementation until
+the complete Android pipeline is verified.
 
 ## Current stage
 
 - [x] Create an isolated branch from the current speech prototype.
-- [x] Add a CPU ONNX graph smoke test that checks model inputs, outputs, cache
-      hand-off, and tokenizer cardinality.
-- [x] Run the INT4 graph smoke test successfully for three consecutive chunks
-      on GitHub Actions using ONNX Runtime.
-- [x] Load and execute the same INT4 graph with tract 0.23.10 for three
-      consecutive chunks in optimized mode on a Linux runner.
-- [x] Verify the five runtime outputs and cache hand-off. In tract, the two
-      length outputs are represented as TDim; the cache length is converted
-      to a concrete i64 before it is supplied to the next chunk.
-- [ ] Verify the exact audio feature-extraction implementation against the
-      model publisher's reference pipeline.
-- [ ] Resolve the model-card streaming contract (121 frames, 112-frame shift)
-      versus the downloaded INT4 graph's static [1, 80, 25] audio input.
+- [x] Run the INT4 graph smoke test for three consecutive chunks with ONNX
+      Runtime on GitHub Actions.
+- [x] Load and execute the same INT4 graph with tract on Linux.
+- [x] Verify the five runtime outputs and cache hand-off for the INT4 graph.
+- [x] Add a stateful greedy CTC decoder that preserves the previous token
+      across chunk boundaries.
+- [x] Add unit tests for repeated tokens across chunks, blank resets, and reset.
+- [x] Record the reference NeMo audio-feature settings in
+      `feature_contract.json`.
+- [ ] Explain why the FP32 graph accepts 121 frames while INT8 and INT4 accept
+      25 frames and produce only 2 CTC steps.
+- [ ] Validate numerical and transcript parity between FP32 and quantized
+      streaming exports using the same real Persian audio.
+- [ ] Verify feature extraction numerically against the publisher's reference
+      pipeline and a known audio clip.
 - [ ] Build and benchmark the tract runtime for Android ABIs.
 - [ ] Implement microphone capture, 16 kHz resampling, streaming feature
-      extraction, cache-aware inference, and CTC decoding in the Android app.
-- [ ] Test live partial transcript and field correction behavior on a
-      physical device using railway-specific Persian utterances.
+      extraction, cache-aware inference, and live CTC decoding in the app.
+- [ ] Test partial transcript and field correction behavior on a physical
+      device using railway-specific Persian utterances.
 
-## Model facts
+## Graph contract findings
 
-The selected model is `Reza2kn/Shenava-Rizeh-v1.0-tract-streaming`,
-`model.int4.onnx`, under Apache-2.0. The model card's retained technical notes
-describe 121-frame log-mel chunks shifted by 112 frames, with an initial
-105-frame chunk padded to 121. However, the exact downloaded INT4 graph exposes
-a static audio input shape of [1, 80, 25] and logits [1, 2, 1025]. This is a
-material contract discrepancy. The graph accepts three consecutive zero-input
-chunks with cache hand-off in both ONNX Runtime and tract 0.23.10, but zero
-features do not validate audio preprocessing or transcription quality.
+The model download is pinned to Hugging Face revision
+`f06f8a35e5605e8778bd3440daf5535ad3033e02`.
 
-The optimized tract smoke run completed the three model executions in about
-10 seconds after compilation. This is a Linux x86 runner measurement, not a
-measurement on the target phone. The publisher's WER/RTF figures are not
-measurements on the target phone or on railway vocabulary.
+The latest signature inspection found:
 
-Passing these smoke tests proves that the downloaded INT4 graph can be loaded
-and stepped repeatedly in ONNX Runtime and tract on Linux. It does not prove
-feature-extraction parity, real Persian transcription, Android ABI support,
-microphone behavior, or on-device performance. Do not ship an APK from this
-experiment until those stages are validated.
+| Export | Audio input | CTC output |
+|---|---:|---:|
+| `model.onnx` FP32 | `[1,80,121]` | `[1,14,1025]` |
+| `model.int8.onnx` | `[1,80,25]` | `[1,2,1025]` |
+| `model.int4.onnx` | `[1,80,25]` | `[1,2,1025]` |
+
+The cache tensor dimensions are the same across these exports. The INT4 graph
+has executed repeatedly with cache hand-off in ONNX Runtime and tract, but
+that smoke test used zero-filled features. The quantized graph's shorter
+25-frame step is not yet reconciled with the 121-frame FP32 streaming
+description in the model card. Do not treat the quantized graph as a
+drop-in replacement until a real-audio parity test establishes its chunk
+shift, overlap, and CTC behavior.
+
+## Audio feature reference
+
+`feature_contract.json` records the NeMo-compatible reference published
+alongside the Rizeh v1.0 ONNX FP16 deployment export at revision
+`d393dce04e8b8f4ae87e7cbc0c2d7c48072c44a2`:
+
+- Mono audio, 16 kHz.
+- Pre-emphasis 0.97.
+- 512-point FFT, 400-sample Hann window (periodic false), 160-sample hop.
+- Centered STFT with 256-sample reflect padding.
+- 80 Slaney-normalized mel filters.
+- Squared magnitude spectrum, natural logarithm with additive
+  `5.960464477539063e-08` guard.
+- `normalize=NA`; no extra feature normalization.
+
+This reference belongs to the Rizeh v1.0 family, but it is from a separate
+fixed-window deployment artifact. It has not yet been numerically compared
+against the streaming graph. The filter coefficients must be taken from the
+matching publisher asset `mel_filters_slaney_80x257.json`, not recreated
+with an arbitrary mel implementation.
+
+## Decoder source
+
+`ctc_decoder.py` contains the stateful greedy CTC collapse:
+- Argmax over the 1025 output classes.
+- Blank ID 1024 is removed.
+- Consecutive repeated IDs are collapsed, including repeats at a chunk
+  boundary; a blank resets the repeat state.
+- SentencePiece `▁` is displayed as a word space.
+- `test_ctc_decoder.py` exercises the cross-chunk behavior.
+
+This decoder is a tested text-processing component; it does not establish
+model accuracy or correct chunking.
+
+## Validation boundary
+
+Passing the current tests proves only that the graph can be loaded and
+stepped on a Linux runner and that the decoder's state rules pass unit tests.
+It does not prove feature-extraction parity, real Persian transcription,
+Android ABI support, microphone behavior, or on-device performance. Do not
+ship an APK from this experiment until those stages are validated.
 
 ## Safety boundary
 
-Do not replace or remove the current Vosk implementation, alter the published
-APK workflow, or change the main branch as part of this evaluation. Keep the
-existing app's signing, package ID, data store, UI, and export behavior intact.
+Do not replace or remove the current Vosk implementation, alter the
+published APK workflow, or change the main branch as part of this evaluation.
+Keep the existing app's signing, package ID, data store, UI, and export
+behavior intact.
