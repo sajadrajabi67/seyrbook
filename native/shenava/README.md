@@ -10,31 +10,43 @@ implementation until the complete Android pipeline is verified.
 - [x] Add a CPU ONNX graph smoke test that checks model inputs, outputs, cache
       hand-off, and tokenizer cardinality.
 - [x] Run the INT4 graph smoke test successfully for three consecutive chunks
-      on GitHub Actions using ONNX Runtime 1.32.0.
+      on GitHub Actions using ONNX Runtime.
+- [x] Load and execute the same INT4 graph with tract 0.23.10 for three
+      consecutive chunks in optimized mode on a Linux runner.
+- [x] Verify the five runtime outputs and cache hand-off. In tract, the two
+      length outputs are represented as TDim; the cache length is converted
+      to a concrete i64 before it is supplied to the next chunk.
 - [ ] Verify the exact audio feature-extraction implementation against the
       model publisher's reference pipeline.
+- [ ] Resolve the model-card streaming contract (121 frames, 112-frame shift)
+      versus the downloaded INT4 graph's static [1, 80, 25] audio input.
 - [ ] Build and benchmark the tract runtime for Android ABIs.
 - [ ] Implement microphone capture, 16 kHz resampling, streaming feature
       extraction, cache-aware inference, and CTC decoding in the Android app.
-- [ ] Test the live partial transcript and field correction behavior on a
+- [ ] Test live partial transcript and field correction behavior on a
       physical device using railway-specific Persian utterances.
 
 ## Model facts
 
 The selected model is `Reza2kn/Shenava-Rizeh-v1.0-tract-streaming`,
-`model.int4.onnx`, under Apache-2.0. The model card describes a 121-frame log-mel input chunk, but the downloaded
-INT4 graph itself exposes a static input shape of `[1, 80, 25]` and output
-logits `[1, 2, 1025]`. This mismatch must be resolved against the exact model
-revision and reference preprocessing before implementing audio chunking. The
-graph accepted three consecutive zero-feature chunks with cache hand-off in
-ONNX Runtime 1.32.0. This validates only the ONNX graph on Linux, not tract or
-Android. The publisher's reported benchmark is not a measurement on the target
-phone or on railway vocabulary.
+`model.int4.onnx`, under Apache-2.0. The model card's retained technical notes
+describe 121-frame log-mel chunks shifted by 112 frames, with an initial
+105-frame chunk padded to 121. However, the exact downloaded INT4 graph exposes
+a static audio input shape of [1, 80, 25] and logits [1, 2, 1025]. This is a
+material contract discrepancy. The graph accepts three consecutive zero-input
+chunks with cache hand-off in both ONNX Runtime and tract 0.23.10, but zero
+features do not validate audio preprocessing or transcription quality.
 
-The graph smoke test uses ONNX Runtime on a Linux runner only. Passing it does
-not prove tract compatibility, Android performance, microphone preprocessing
-parity, or transcription accuracy. Do not build an APK from this experiment
-until the graph-signature discrepancy and feature-extraction parity are resolved.
+The optimized tract smoke run completed the three model executions in about
+10 seconds after compilation. This is a Linux x86 runner measurement, not a
+measurement on the target phone. The publisher's WER/RTF figures are not
+measurements on the target phone or on railway vocabulary.
+
+Passing these smoke tests proves that the downloaded INT4 graph can be loaded
+and stepped repeatedly in ONNX Runtime and tract on Linux. It does not prove
+feature-extraction parity, real Persian transcription, Android ABI support,
+microphone behavior, or on-device performance. Do not ship an APK from this
+experiment until those stages are validated.
 
 ## Safety boundary
 
