@@ -3,6 +3,8 @@ package __PACKAGE__;
 import android.Manifest;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -22,7 +24,10 @@ public class AndroidSpeechPlugin extends Plugin {
     private SpeechRecognizer recognizer;
     private PluginCall stopCall;
     private boolean listening = false;
+    private boolean recognitionRunning = false;
     private String finalText = "";
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private Runnable restartTask;
 
     @PluginMethod
     public void start(PluginCall call) {
@@ -42,7 +47,6 @@ public class AndroidSpeechPlugin extends Plugin {
         }
     }
 
-    // SpeechRecognizer must be created and controlled exclusively on Android's main thread.
     private void startAfterPermission(PluginCall call) {
         getActivity().runOnUiThread(() -> startAfterPermissionOnMainThread(call));
     }
@@ -53,20 +57,40 @@ public class AndroidSpeechPlugin extends Plugin {
             return;
         }
         try {
-            if (recognizer != null) {
-                try { recognizer.destroy(); } catch (Exception ignored) { }
-                recognizer = null;
-            }
+            releaseRecognizer();
             finalText = "";
             stopCall = null;
+            listening = true;
             recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
             recognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle params) { notifyListeners("speechReady", new JSObject()); }
+                @Override public void onReadyForSpeech(Bundle params) {
+                    recognitionRunning = true;
+                    notifyListeners("speechReady", new JSObject());
+                }
                 @Override public void onBeginningOfSpeech() { }
                 @Override public void onRmsChanged(float rmsdB) { }
                 @Override public void onBufferReceived(byte[] buffer) { }
                 @Override public void onEndOfSpeech() { }
+
                 @Override public void onError(int error) {
+                    recognitionRunning = false;
+                    if (stopCall != null) {
+                        listening = false;
+                        finishStopCall(true, finalText);
+                        releaseRecognizer();
+                        return;
+                    }
+                    if (!listening) {
+                        releaseRecognizer();
+                        return;
+                    }
+                    // Android speech services often close a single recognition window after
+                    // a pause. Keep the user's microphone session alive across those windows.
+                    if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                        error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        scheduleNextRecognition();
+                        return;
+                    }
                     listening = false;
                     String message = errorMessage(error);
                     JSObject event = new JSObject();
@@ -75,16 +99,28 @@ public class AndroidSpeechPlugin extends Plugin {
                     finishStopCall(false, message);
                     releaseRecognizer();
                 }
+
                 @Override public void onResults(Bundle results) {
+                    recognitionRunning = false;
                     ArrayList<String> matches = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    finalText = matches == null || matches.isEmpty() ? "" : matches.get(0).trim();
-                    listening = false;
-                    JSObject event = new JSObject();
-                    event.put("text", finalText);
-                    notifyListeners("result", event);
-                    finishStopCall(true, finalText);
-                    releaseRecognizer();
+                    String segment = matches == null || matches.isEmpty() ? "" : matches.get(0).trim();
+                    if (!segment.isEmpty()) {
+                        finalText = finalText.isEmpty() ? segment : finalText + " " + segment;
+                        JSObject event = new JSObject();
+                        event.put("text", segment);
+                        notifyListeners("result", event);
+                    }
+                    if (stopCall != null) {
+                        listening = false;
+                        finishStopCall(true, finalText);
+                        releaseRecognizer();
+                    } else if (listening) {
+                        scheduleNextRecognition();
+                    } else {
+                        releaseRecognizer();
+                    }
                 }
+
                 @Override public void onPartialResults(Bundle results) {
                     ArrayList<String> matches = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (matches != null && !matches.isEmpty()) {
@@ -95,19 +131,11 @@ public class AndroidSpeechPlugin extends Plugin {
                 }
                 @Override public void onEvent(int eventType, Bundle params) { }
             });
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR");
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR");
-            intent.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false);
-            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-            // Let the installed Android speech service decide online/offline availability.
-            intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
-            listening = true;
-            recognizer.startListening(intent);
+
+            startRecognitionWindow();
             JSObject result = new JSObject();
             result.put("listening", true);
+            result.put("continuous", true);
             result.put("engine", "android");
             call.resolve(result);
         } catch (Exception error) {
@@ -115,6 +143,45 @@ public class AndroidSpeechPlugin extends Plugin {
             releaseRecognizer();
             call.reject("شروع سرویس تشخیص گفتار اندروید ناموفق بود: " + error.getMessage(), error);
         }
+    }
+
+    private Intent createRecognitionIntent() {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR");
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR");
+        intent.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false);
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
+        return intent;
+    }
+
+    private void startRecognitionWindow() {
+        if (!listening || stopCall != null || recognizer == null) return;
+        try {
+            recognitionRunning = true;
+            recognizer.startListening(createRecognitionIntent());
+        } catch (Exception error) {
+            recognitionRunning = false;
+            listening = false;
+            String message = "ادامه شنیدن صدا ممکن نشد: " + error.getMessage();
+            JSObject event = new JSObject();
+            event.put("message", message);
+            notifyListeners("speechError", event);
+            finishStopCall(false, message);
+            releaseRecognizer();
+        }
+    }
+
+    private void scheduleNextRecognition() {
+        if (!listening || stopCall != null) return;
+        if (restartTask != null) mainHandler.removeCallbacks(restartTask);
+        restartTask = () -> {
+            restartTask = null;
+            if (listening && stopCall == null) startRecognitionWindow();
+        };
+        mainHandler.postDelayed(restartTask, 220);
     }
 
     @PluginMethod
@@ -130,19 +197,22 @@ public class AndroidSpeechPlugin extends Plugin {
             call.resolve(result);
             return;
         }
-        if (recognizer == null) {
+        stopCall = call;
+        if (restartTask != null) {
+            mainHandler.removeCallbacks(restartTask);
+            restartTask = null;
+        }
+        if (!recognitionRunning || recognizer == null) {
             listening = false;
-            JSObject result = new JSObject();
-            result.put("stopped", true);
-            result.put("text", finalText);
-            call.resolve(result);
+            finishStopCall(true, finalText);
+            releaseRecognizer();
             return;
         }
-        stopCall = call;
         try {
             recognizer.stopListening();
         } catch (Exception error) {
-            finishStopCall(false, "پایان ضبط صدا ناموفق بود: " + error.getMessage());
+            listening = false;
+            finishStopCall(true, finalText);
             releaseRecognizer();
         }
     }
@@ -178,6 +248,11 @@ public class AndroidSpeechPlugin extends Plugin {
     }
 
     private void releaseRecognizer() {
+        if (restartTask != null) {
+            mainHandler.removeCallbacks(restartTask);
+            restartTask = null;
+        }
+        recognitionRunning = false;
         SpeechRecognizer current = recognizer;
         recognizer = null;
         if (current != null) {
