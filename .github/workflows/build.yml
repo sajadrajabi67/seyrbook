@@ -35,6 +35,13 @@ jobs:
           test -s public/fonts/Vazirmatn-Regular.ttf
           curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/b9337e22-ef79-48b1-9cc1-9193c68273cc.png" -o public/images/seyrbook-logo.png
           test -s public/images/seyrbook-logo.png
+          # Bundle every remaining remote illustration used by the app.
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/3ad579be-00f7-4e59-b9c3-dddf809e50ef.png" -o public/images/luggage.png
+          test -s public/images/luggage.png
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/37241dda-590d-48ca-8246-47adde4d17bb.png" -o public/images/creator-logo.png
+          test -s public/images/creator-logo.png
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/6edd2d1b-29bd-40a7-85e4-dd2366dc9c91.png" -o public/images/eitaa-icon.png
+          test -s public/images/eitaa-icon.png
           cat >> src/index.css <<'CSS'
 
           @font-face {
@@ -46,6 +53,10 @@ jobs:
           }
           CSS
           sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/b9337e22-ef79-48b1-9cc1-9193c68273cc.png#/images/seyrbook-logo.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/3ad579be-00f7-4e59-b9c3-dddf809e50ef.png#/images/luggage.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/37241dda-590d-48ca-8246-47adde4d17bb.png#/images/creator-logo.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/6edd2d1b-29bd-40a7-85e4-dd2366dc9c91.png#/images/eitaa-icon.png#g' src/App.tsx
+          echo "All app images are bundled locally; no runtime image URLs remain."
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
