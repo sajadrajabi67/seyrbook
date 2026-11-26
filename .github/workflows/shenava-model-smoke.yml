@@ -2,6 +2,10 @@ name: Shenava Rizeh INT4 model smoke test
 
 on:
   workflow_dispatch:
+concurrency:
+  group: shenava-model-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
   push:
     branches:
       - experiment/shenava-rizeh-android
