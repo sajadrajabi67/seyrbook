@@ -13,6 +13,9 @@ the complete Android pipeline is verified.
 - [x] Verify the five runtime outputs and cache hand-off for the INT4 graph.
 - [x] Add a stateful greedy CTC decoder that preserves the previous token
       across chunk boundaries.
+- [x] Add a NumPy reference log-mel feature extractor and deterministic unit tests.
+- [x] Download and checksum the publisher's Slaney mel-filterbank sidecar in CI.
+- [x] Make the tract smoke runner accept graph-specific audio-frame counts.
 - [x] Add unit tests for repeated tokens across chunks, blank resets, and reset.
 - [x] Record the reference NeMo audio-feature settings in
       `feature_contract.json`.
@@ -65,11 +68,14 @@ alongside the Rizeh v1.0 ONNX FP16 deployment export at revision
   `5.960464477539063e-08` guard.
 - `normalize=NA`; no extra feature normalization.
 
-This reference belongs to the Rizeh v1.0 family, but it is from a separate
-fixed-window deployment artifact. It has not yet been numerically compared
-against the streaming graph. The filter coefficients must be taken from the
-matching publisher asset `mel_filters_slaney_80x257.json`, not recreated
-with an arbitrary mel implementation.
+The matching publisher files are downloaded in CI from that fixed revision,
+then verified by SHA-256. `audio_features.py` implements the described
+pre-emphasis, centered STFT, power spectrum, mel projection, and log operation.
+Its current unit tests validate dimensions and numerical sanity using a
+synthetic filter matrix; the real publisher filter file is separately loaded
+and shape-checked. This reference belongs to the Rizeh v1.0 family, but is from
+a separate fixed-window deployment artifact. It has not yet been numerically
+compared against the streaming graph on a known audio clip.
 
 ## Decoder source
 
@@ -82,7 +88,8 @@ with an arbitrary mel implementation.
 - `test_ctc_decoder.py` exercises the cross-chunk behavior.
 
 This decoder is a tested text-processing component; it does not establish
-model accuracy or correct chunking.
+model accuracy or correct chunking. The feature extractor and decoder are
+source modules in this branch; they are not yet wired into the Android plugin.
 
 ## Validation boundary
 
