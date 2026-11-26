@@ -81,7 +81,7 @@ export function extractRailTrain(value: string, direction: 'outbound' | 'inbound
 
 export function extractRailTrainNumbers(value: string): string[] {
   const text = normalizeRailSpeech(value);
-  const re = new RegExp('قطار\\s*(?:شماره\\s*|کد\\s*)?('+spokenNumberPattern+')','gu');
+  const re = new RegExp('قطار(?:مون|مان|م)?\\s*(?:شماره\\s*|کد\\s*)?('+spokenNumberPattern+')','gu');
   const found: string[] = [];
   for (const match of text.matchAll(re)) {
     const number = parseRailNumber(match[1]);
@@ -93,7 +93,7 @@ export function extractRailTrainNumbers(value: string): string[] {
 export function extractRailColleague(value: string): string {
   const text = normalizeRailSpeech(value);
   const prefix = '(?:با\\s+(?:(?:همکارم?|رفیقم)\\s+)?|همراه\\s+|همکارم?\\s+|رفیقم\\s+|کنار\\s+|به\\s+اتفاق\\s+|(?:آقای|اقای|جناب|خانم|مهندس)\\s+)';
-  const stop = '(?=\\s+(?:از|به|تا|قطار|ساعت|امروز|دیروز|فردا|پریروز|پس\\s*فردا|حرکت|رفتم|رفتیم|بردم|بردیم|برگشتم|رسیدم|در|با|توضیحات|توضیح)(?:\\s|$)|$)';
+  const stop = '(?=\\s+(?:از|به|تا|قطار(?:مون|مان|م)?|ساعت|امروز|دیروز|فردا|پریروز|پس\\s*فردا|حرکت|رفتم|رفتیم|بردم|بردیم|برگشتم|رسیدم|در|با|توضیحات|توضیح)(?:\\s|$)|$)';
   const nameToken='(?!(?:از|به|تا|قطار|ساعت|امروز|دیروز|فردا|پریروز|پس\\s*فردا|حرکت|رفتم|رفتیم|بردم|بردیم|برگشتم|رسیدم|در|با|توضیحات|توضیح)(?:\\s|$))[\\u0600-\\u06FF‌]+';
   const match = text.match(new RegExp(prefix+'((?:آقای|اقای|جناب|خانم|مهندس)\\s*)?('+nameToken+'(?:\\s+'+nameToken+'){0,2})'+stop,'u'));
   if (!match) return '';
