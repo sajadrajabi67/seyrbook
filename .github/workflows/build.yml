@@ -25,18 +25,14 @@ jobs:
           PROJECT_DIR="$(dirname "$PACKAGE_JSON")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Use updated extracted App.tsx and welcome audio
+      - name: Use updated extracted app source
         run: |
           set -euo pipefail
           test -s source/src/App.tsx
           cp source/src/App.tsx "$PROJECT_DIR/src/App.tsx"
           test -s source/src/persianSpeechBank.ts
           cp source/src/persianSpeechBank.ts "$PROJECT_DIR/src/persianSpeechBank.ts"
-          test -s assets/welcome.mp3
-          mkdir -p "$PROJECT_DIR/public/audio"
-          cp assets/welcome.mp3 "$PROJECT_DIR/public/audio/welcome.mp3"
-          test -s "$PROJECT_DIR/public/audio/welcome.mp3"
-          echo "Using the committed App.tsx and the supplied Persian welcome audio."
+          echo "Using the committed app source; legacy welcome audio is no longer required."
 
       - name: Add standard Vazirmatn font and original Seyrbook logo
         working-directory: ${{ env.PROJECT_DIR }}
@@ -346,8 +342,8 @@ jobs:
           android {
               defaultConfig {
                   // Android SpeechRecognizer uses the device speech service; no ABI-specific ASR libraries are bundled.
-                  versionCode 100014
-                  versionName "1.0.13"
+                  versionCode 100015
+                  versionName "1.0.14"
               }
               signingConfigs {
                   release {
@@ -392,7 +388,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100014' versionName='1.0.13'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100015' versionName='1.0.14'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
