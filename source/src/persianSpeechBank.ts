@@ -121,7 +121,11 @@ export function parseRailTime(value: string): string | null {
   } else {
     const clean = text.replace(/دقیقه|ساعت|صبح|ظهر|عصر|شب/g, ' ').trim();
     const tokens = clean.split(/\s+/).filter((token) => token && token !== 'و');
-    const hasMinuteCue = /دقیقه/u.test(text) || tokens.length >= 3;
+    const twoPartClock = tokens.length === 2 && (
+      (/^[0-9۰-۹]+$/.test(tokens[0]) && /^[0-9۰-۹]+$/.test(tokens[1])) ||
+      (NUMBER_WORDS[tokens[0]] !== undefined && NUMBER_WORDS[tokens[0]] < 20 && NUMBER_WORDS[tokens[1]] !== undefined && NUMBER_WORDS[tokens[1]] >= 10)
+    );
+    const hasMinuteCue = /دقیقه/u.test(text) || tokens.length >= 3 || twoPartClock;
     if (hasMinuteCue) {
       let hourLength = 1;
       if (['بیست'].includes(tokens[0]) && tokens[1] && NUMBER_WORDS[tokens[1]] !== undefined && NUMBER_WORDS[tokens[1]] < 10) hourLength = 2;
