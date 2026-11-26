@@ -42,7 +42,12 @@ public class AndroidSpeechPlugin extends Plugin {
         }
     }
 
+    // SpeechRecognizer must be created and controlled exclusively on Android's main thread.
     private void startAfterPermission(PluginCall call) {
+        getActivity().runOnUiThread(() -> startAfterPermissionOnMainThread(call));
+    }
+
+    private void startAfterPermissionOnMainThread(PluginCall call) {
         if (!SpeechRecognizer.isRecognitionAvailable(getContext())) {
             call.reject("سرویس تشخیص گفتار روی این گوشی در دسترس نیست. لطفاً سرویس گفتار گوگل یا سرویس سازگار را نصب و فعال کنید.");
             return;
@@ -114,6 +119,10 @@ public class AndroidSpeechPlugin extends Plugin {
 
     @PluginMethod
     public void stop(PluginCall call) {
+        getActivity().runOnUiThread(() -> stopOnMainThread(call));
+    }
+
+    private void stopOnMainThread(PluginCall call) {
         if (!listening) {
             JSObject result = new JSObject();
             result.put("stopped", true);
