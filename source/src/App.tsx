@@ -318,12 +318,13 @@ function ServiceVoiceMic({ kind, onPatch, onBusyChange }: { kind: Service['kind'
   const [errorText, setErrorText] = useState('');
   const listeningRef = useRef(false);
   const transcriptRef = useRef('');
+  const partialRef = useRef('');
   const onPatchRef = useRef(onPatch);
   const kindRef = useRef(kind);
   onPatchRef.current = onPatch;
   kindRef.current = kind;
 
-  const applyFinalTranscript = (raw: string) => {
+  const applyTranscript = (raw: string) => {
     const patch = parseServiceVoiceFields(raw, kindRef.current);
     if (Object.keys(patch).length) onPatchRef.current(patch);
   };
@@ -332,14 +333,21 @@ function ServiceVoiceMic({ kind, onPatch, onBusyChange }: { kind: Service['kind'
     let active = true;
     const subscriptions: Array<{ remove: () => Promise<void> }> = [];
     const attach = async () => {
-      const [resultListener, errorListener] = await Promise.all([
+      const [partialListener, resultListener, errorListener] = await Promise.all([
+        AndroidSpeech.addListener('partialResult', (event) => {
+          if (!active || !listeningRef.current) return;
+          const partial = String(event?.text || '').trim();
+          if (!partial) return;
+          partialRef.current = partial;
+          applyTranscript([transcriptRef.current, partial].filter(Boolean).join(' '));
+        }),
         AndroidSpeech.addListener('result', (event) => {
           if (!active || !listeningRef.current) return;
           const segment = String(event?.text || '').trim();
           if (!segment) return;
-          // Keep recognized segments privately until the user stops the microphone.
-          // Nothing is written into the form while speech is still in progress.
           transcriptRef.current = [transcriptRef.current, segment].filter(Boolean).join(' ');
+          partialRef.current = '';
+          applyTranscript(transcriptRef.current);
         }),
         AndroidSpeech.addListener('speechError', (event) => {
           if (!active) return;
@@ -349,8 +357,9 @@ function ServiceVoiceMic({ kind, onPatch, onBusyChange }: { kind: Service['kind'
           setErrorText(String(event?.message || 'خطا در تشخیص گفتار آفلاین.'));
         })
       ]);
-      if (active) subscriptions.push(resultListener, errorListener);
+      if (active) subscriptions.push(partialListener, resultListener, errorListener);
       else {
+        partialListener.remove();
         resultListener.remove();
         errorListener.remove();
       }
@@ -377,9 +386,10 @@ function ServiceVoiceMic({ kind, onPatch, onBusyChange }: { kind: Service['kind'
       setStatus('finishing');
       try {
         const result = await AndroidSpeech.stop();
-        const finalText = String(result?.text || transcriptRef.current).trim();
-        if (finalText) applyFinalTranscript(finalText);
+        const finalText = String(result?.text || [transcriptRef.current, partialRef.current].filter(Boolean).join(' ')).trim();
+        if (finalText) applyTranscript(finalText);
         transcriptRef.current = '';
+        partialRef.current = '';
         listeningRef.current = false;
         onBusyChange(false);
         setStatus('idle');
@@ -392,6 +402,7 @@ function ServiceVoiceMic({ kind, onPatch, onBusyChange }: { kind: Service['kind'
       return;
     }
     transcriptRef.current = '';
+    partialRef.current = '';
     setErrorText('');
     onBusyChange(true);
     setStatus('preparing');
