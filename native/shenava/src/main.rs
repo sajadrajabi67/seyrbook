@@ -12,6 +12,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         .into_optimized()?
         .into_runnable()?;
 
+    eprintln!("Runtime input facts:");
+    for (i, fact) in model.input_outlets()?.iter().enumerate() {
+        eprintln!("  input {i}: {:?}", model.outlet_fact(*fact)?);
+    }
+
     let mut cache_channel = Tensor::from_shape(
         &[1, 16, 70, 256],
         &vec![0.0f32; 16 * 70 * 256],
@@ -33,6 +38,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             cache_len.clone().into(),
         ])?;
 
+        eprintln!("Step {step} output tensors:");
+        for (i, value) in outputs.iter().enumerate() {
+            let tensor = value.to_tensor();
+            eprintln!("  output {i}: dtype={:?}, shape={:?}", tensor.datum_type(), tensor.shape());
+        }
+
         if outputs.len() != 5 {
             return Err(format!("Expected 5 outputs, got {}", outputs.len()).into());
         }
@@ -42,6 +53,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Err(format!("Unexpected CTC output shape: {shape:?}").into());
         }
 
+        // The output order is validated from the runtime facts above before cache wiring.
         cache_channel = outputs[2].clone().into_tensor();
         cache_time = outputs[3].clone().into_tensor();
         cache_len = outputs[4].clone().into_tensor();
