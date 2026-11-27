@@ -249,9 +249,9 @@ jobs:
           JAVA
 
           # Add a native Android home-screen widget backed by the app's local service data.
-          mkdir -p "$PROJECT_DIR/android/app/src/main/res/layout" "$PROJECT_DIR/android/app/src/main/res/xml" "$PROJECT_DIR/android/app/src/main/res/drawable" "$PROJECT_DIR/android/app/src/main/res/values" "$PROJECT_DIR/android/app/src/main/res/font"
-          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-Regular.ttf" -o "$PROJECT_DIR/android/app/src/main/res/font/vazirmatn_regular.ttf"
-          test -s "$PROJECT_DIR/android/app/src/main/res/font/vazirmatn_regular.ttf"
+          mkdir -p "$PWD/android/app/src/main/res/layout" "$PWD/android/app/src/main/res/xml" "$PWD/android/app/src/main/res/drawable" "$PWD/android/app/src/main/res/values" "$PWD/android/app/src/main/res/font"
+          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-Regular.ttf" -o "$PWD/android/app/src/main/res/font/vazirmatn_regular.ttf"
+          test -s "$PWD/android/app/src/main/res/font/vazirmatn_regular.ttf"
           cat > "$PACKAGE_DIR/NativeWidgetPlugin.java" <<JAVA
           package $PACKAGE;
 
@@ -332,25 +332,25 @@ jobs:
           }
           JAVA
 
-          cat > "$PROJECT_DIR/android/app/src/main/res/drawable/seyrbook_widget_background.xml" <<'XML'
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget_background.xml" <<'XML'
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
               <solid android:color="#112764"/>
               <corners android:radius="22dp"/>
           </shape>
           XML
-          cat > "$PROJECT_DIR/android/app/src/main/res/drawable/seyrbook_widget_stat_background.xml" <<'XML'
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget_stat_background.xml" <<'XML'
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
               <solid android:color="#263D78"/>
               <corners android:radius="14dp"/>
           </shape>
           XML
-          cat > "$PROJECT_DIR/android/app/src/main/res/drawable/seyrbook_widget_button_background.xml" <<'XML'
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget_button_background.xml" <<'XML'
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
               <solid android:color="#FFFFFF"/>
               <corners android:radius="12dp"/>
           </shape>
           XML
-          cat > "$PROJECT_DIR/android/app/src/main/res/layout/seyrbook_widget.xml" <<'XML'
+          cat > "$PWD/android/app/src/main/res/layout/seyrbook_widget.xml" <<'XML'
           <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/widget_root"
               android:layout_width="match_parent"
@@ -476,7 +476,7 @@ jobs:
               </LinearLayout>
           </LinearLayout>
           XML
-          cat > "$PROJECT_DIR/android/app/src/main/res/xml/seyrbook_widget_info.xml" <<'XML'
+          cat > "$PWD/android/app/src/main/res/xml/seyrbook_widget_info.xml" <<'XML'
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
               android:minWidth="180dp"
               android:minHeight="180dp"
@@ -489,7 +489,7 @@ jobs:
               android:targetCellHeight="2"
               android:updatePeriodMillis="0"/>
           XML
-          cat > "$PROJECT_DIR/android/app/src/main/res/values/seyrbook_widget_strings.xml" <<'XML'
+          cat > "$PWD/android/app/src/main/res/values/seyrbook_widget_strings.xml" <<'XML'
           <resources>
               <string name="seyrbook_widget_name">ویجت سیربوک</string>
           </resources>
