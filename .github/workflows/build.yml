@@ -249,7 +249,8 @@ jobs:
           JAVA
 
           # Add a native Android home-screen widget backed by the app's local service data.
-          mkdir -p "$PROJECT_DIR/android/app/src/main/res/layout" "$PROJECT_DIR/android/app/src/main/res/xml" "$PROJECT_DIR/android/app/src/main/res/drawable"
+          mkdir -p "$PROJECT_DIR/android/app/src/main/res/layout" "$PROJECT_DIR/android/app/src/main/res/xml" "$PROJECT_DIR/android/app/src/main/res/drawable" "$PROJECT_DIR/android/app/src/main/res/values" "$PROJECT_DIR/android/app/src/main/res/font"
+          cp "$PROJECT_DIR/public/fonts/Vazirmatn-Regular.ttf" "$PROJECT_DIR/android/app/src/main/res/font/vazirmatn_regular.ttf"
           cat > "$PACKAGE_DIR/NativeWidgetPlugin.java" <<JAVA
           package $PACKAGE;
 
@@ -366,6 +367,7 @@ jobs:
                       android:layout_height="wrap_content"
                       android:layout_weight="1"
                       android:text="سیربوک"
+                      android:fontFamily="@font/vazirmatn_regular"
                       android:textColor="#FFFFFF"
                       android:textSize="18sp"
                       android:textStyle="bold"/>
