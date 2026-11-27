@@ -245,6 +245,272 @@ jobs:
           }
           JAVA
 
+          # Add a native Android home-screen widget backed by the app's local service data.
+          mkdir -p "$PROJECT_DIR/android/app/src/main/res/layout" "$PROJECT_DIR/android/app/src/main/res/xml" "$PROJECT_DIR/android/app/src/main/res/drawable"
+          cat > "$PACKAGE_DIR/NativeWidgetPlugin.java" <<JAVA
+          package $PACKAGE;
+
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.getcapacitor.JSObject;
+
+          @CapacitorPlugin(name = "NativeWidget")
+          public class NativeWidgetPlugin extends Plugin {
+              @PluginMethod
+              public void updateSummary(PluginCall call) {
+                  String monthLabel = call.getString("monthLabel", "ماه جاری");
+                  String serviceCount = call.getString("serviceCount", "۰");
+                  String workDuration = call.getString("workDuration", "۰۰:۰۰");
+                  getContext().getSharedPreferences("seyrbook_widget", 0).edit()
+                      .putString("monthLabel", monthLabel)
+                      .putString("serviceCount", serviceCount)
+                      .putString("workDuration", workDuration)
+                      .apply();
+                  SeyrbookWidgetProvider.updateAll(getContext());
+                  JSObject result = new JSObject();
+                  result.put("updated", true);
+                  call.resolve(result);
+              }
+          }
+          JAVA
+
+          cat > "$PACKAGE_DIR/SeyrbookWidgetProvider.java" <<JAVA
+          package $PACKAGE;
+
+          import android.app.PendingIntent;
+          import android.appwidget.AppWidgetManager;
+          import android.appwidget.AppWidgetProvider;
+          import android.content.ComponentName;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.widget.RemoteViews;
+
+          public class SeyrbookWidgetProvider extends AppWidgetProvider {
+              @Override
+              public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
+                  updateAll(context);
+              }
+
+              public static void updateAll(Context context) {
+                  AppWidgetManager manager = AppWidgetManager.getInstance(context);
+                  ComponentName component = new ComponentName(context, SeyrbookWidgetProvider.class);
+                  int[] ids = manager.getAppWidgetIds(component);
+                  android.content.SharedPreferences prefs = context.getSharedPreferences("seyrbook_widget", 0);
+                  String month = prefs.getString("monthLabel", "ماه جاری");
+                  String count = prefs.getString("serviceCount", "۰");
+                  String work = prefs.getString("workDuration", "۰۰:۰۰");
+                  for (int id : ids) {
+                      RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.seyrbook_widget);
+                      views.setTextViewText(R.id.widget_month, month);
+                      views.setTextViewText(R.id.widget_service_count, count);
+                      views.setTextViewText(R.id.widget_work_duration, work);
+                      views.setOnClickPendingIntent(R.id.widget_register, action(context, "register", 101));
+                      views.setOnClickPendingIntent(R.id.widget_assistant, action(context, "assistant", 102));
+                      views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
+                      manager.updateAppWidget(id, views);
+                  }
+              }
+
+              private static PendingIntent action(Context context, String target, int requestCode) {
+                  Intent intent = new Intent(context, MainActivity.class);
+                  intent.setAction(Intent.ACTION_VIEW);
+                  intent.setData(Uri.parse("seyrbook://widget?target=" + target));
+                  intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                  int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+                  return PendingIntent.getActivity(context, requestCode, intent, flags);
+              }
+          }
+          JAVA
+
+          cat > "$PROJECT_DIR/android/app/src/main/res/drawable/seyrbook_widget_background.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#112764"/>
+              <corners android:radius="22dp"/>
+          </shape>
+          XML
+          cat > "$PROJECT_DIR/android/app/src/main/res/drawable/seyrbook_widget_stat_background.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#263D78"/>
+              <corners android:radius="14dp"/>
+          </shape>
+          XML
+          cat > "$PROJECT_DIR/android/app/src/main/res/drawable/seyrbook_widget_button_background.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#FFFFFF"/>
+              <corners android:radius="12dp"/>
+          </shape>
+          XML
+          cat > "$PROJECT_DIR/android/app/src/main/res/layout/seyrbook_widget.xml" <<'XML'
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="vertical"
+              android:padding="12dp"
+              android:background="@drawable/seyrbook_widget_background">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:gravity="center_vertical"
+                  android:orientation="horizontal">
+                  <TextView
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:text="سیربوک"
+                      android:textColor="#FFFFFF"
+                      android:textSize="18sp"
+                      android:textStyle="bold"/>
+                  <TextView
+                      android:id="@+id/widget_month"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="ماه جاری"
+                      android:textColor="#D8E2FF"
+                      android:textSize="11sp"/>
+              </LinearLayout>
+              <TextView
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="2dp"
+                  android:text="دفتر همراه سیر لکوموتیوران"
+                  android:textColor="#D8E2FF"
+                  android:textSize="9sp"/>
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:layout_marginTop="10dp"
+                  android:orientation="horizontal">
+                  <LinearLayout
+                      android:layout_width="0dp"
+                      android:layout_height="match_parent"
+                      android:layout_weight="1"
+                      android:layout_marginEnd="5dp"
+                      android:padding="9dp"
+                      android:gravity="center_vertical"
+                      android:orientation="vertical"
+                      android:background="@drawable/seyrbook_widget_stat_background">
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="سرویس ثبت‌شده"
+                          android:textColor="#D8E2FF"
+                          android:textSize="10sp"/>
+                      <TextView
+                          android:id="@+id/widget_service_count"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="3dp"
+                          android:text="۰"
+                          android:textColor="#FFFFFF"
+                          android:textSize="23sp"
+                          android:textStyle="bold"/>
+                  </LinearLayout>
+                  <LinearLayout
+                      android:layout_width="0dp"
+                      android:layout_height="match_parent"
+                      android:layout_weight="1"
+                      android:layout_marginStart="5dp"
+                      android:padding="9dp"
+                      android:gravity="center_vertical"
+                      android:orientation="vertical"
+                      android:background="@drawable/seyrbook_widget_stat_background">
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="مجموع ساعت کار"
+                          android:textColor="#D8E2FF"
+                          android:textSize="10sp"/>
+                      <TextView
+                          android:id="@+id/widget_work_duration"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="3dp"
+                          android:text="۰۰:۰۰"
+                          android:textColor="#FFFFFF"
+                          android:textSize="21sp"
+                          android:textStyle="bold"/>
+                  </LinearLayout>
+              </LinearLayout>
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="9dp"
+                  android:orientation="horizontal">
+                  <TextView
+                      android:id="@+id/widget_register"
+                      android:layout_width="0dp"
+                      android:layout_height="36dp"
+                      android:layout_weight="1"
+                      android:layout_marginEnd="5dp"
+                      android:gravity="center"
+                      android:background="@drawable/seyrbook_widget_button_background"
+                      android:text="＋ ثبت سرویس"
+                      android:textColor="#112764"
+                      android:textSize="12sp"
+                      android:textStyle="bold"/>
+                  <TextView
+                      android:id="@+id/widget_assistant"
+                      android:layout_width="0dp"
+                      android:layout_height="36dp"
+                      android:layout_weight="1"
+                      android:layout_marginStart="5dp"
+                      android:gravity="center"
+                      android:background="@drawable/seyrbook_widget_button_background"
+                      android:text="✦ دستیار سیر"
+                      android:textColor="#112764"
+                      android:textSize="12sp"
+                      android:textStyle="bold"/>
+              </LinearLayout>
+          </LinearLayout>
+          XML
+          cat > "$PROJECT_DIR/android/app/src/main/res/xml/seyrbook_widget_info.xml" <<'XML'
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="180dp"
+              android:minHeight="180dp"
+              android:minResizeWidth="180dp"
+              android:minResizeHeight="150dp"
+              android:initialLayout="@layout/seyrbook_widget"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen"
+              android:targetCellWidth="2"
+              android:targetCellHeight="2"
+              android:updatePeriodMillis="0"/>
+          XML
+          cat > "$PROJECT_DIR/android/app/src/main/res/values/seyrbook_widget_strings.xml" <<'XML'
+          <resources>
+              <string name="seyrbook_widget_name">ویجت سیربوک</string>
+          </resources>
+          XML
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text(encoding="utf-8")
+          receiver = '''
+                  <receiver
+                      android:name=".SeyrbookWidgetProvider"
+                      android:exported="true"
+                      android:label="@string/seyrbook_widget_name">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.appwidget.provider"
+                          android:resource="@xml/seyrbook_widget_info" />
+                  </receiver>
+          '''
+          if "SeyrbookWidgetProvider" not in content:
+              content = content.replace("</application>", receiver + "\n    </application>")
+          manifest.write_text(content, encoding="utf-8")
+          PY
+          echo "Native Seyrbook home-screen widget resources and receiver created."
+
           cat > "$MAIN_ACTIVITY" <<JAVA
           package $PACKAGE;
 
@@ -261,6 +527,7 @@ jobs:
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(NativeDownloadsPlugin.class);
                   registerPlugin(NativeSpeechRecognitionPlugin.class);
+                  registerPlugin(NativeWidgetPlugin.class);
                   super.onCreate(savedInstanceState);
 
                   // Keep both Android system bars visible with dark icons.
@@ -382,8 +649,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100023
-                  versionName "1.0.22"
+                  versionCode 100024
+                  versionName "1.0.23"
               }
               signingConfigs {
                   release {
