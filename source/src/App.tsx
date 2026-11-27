@@ -154,6 +154,8 @@ type NativeDownloadsPlugin = { saveFile(options: { fileName: string; mimeType: s
 const NativeDownloads = registerPlugin<NativeDownloadsPlugin>('NativeDownloads');
 type NativeSpeechRecognitionPlugin = { listen(): Promise<{ text: string }> };
 const NativeSpeechRecognition = registerPlugin<NativeSpeechRecognitionPlugin>('NativeSpeechRecognition');
+type NativeWidgetPlugin = { updateSummary(options: { monthLabel: string; serviceCount: string; workDuration: string }): Promise<void> };
+const NativeWidget = registerPlugin<NativeWidgetPlugin>('NativeWidget');
 
 async function fileToBase64(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -170,7 +172,37 @@ function App() {
   const saveReportField = (field: 'fullName' | 'personalCode') => { const value = reportInfo[field].trim(); if (!value) return setNotice(field === 'fullName' ? 'نام و نام خانوادگی را وارد کنید.' : 'کد انحصاری را وارد کنید.', 'warning'); try { localStorage.setItem(field === 'fullName' ? REPORT_NAME_KEY : REPORT_CODE_KEY, value); if (field === 'fullName') setSavedName(value); else setSavedCode(value); setReportInfo((current) => ({ ...current, [field]: value })); setNotice(field === 'fullName' ? 'نام و نام خانوادگی ذخیره شد.' : 'کد انحصاری ذخیره شد.', 'success'); } catch { setNotice('ذخیره اطلاعات در این دستگاه ممکن نشد.', 'error'); } };
   const deleteReportField = (field: 'fullName' | 'personalCode') => { const value = field === 'fullName' ? savedName : savedCode; if (!value) return setNotice('اطلاعات ذخیره‌شده‌ای برای حذف وجود ندارد.', 'warning'); setPendingDeletion({ kind: 'report', field }); setModal('confirm-delete'); };
   const confirmPendingDeletion = () => { if (!pendingDeletion) return; if (pendingDeletion.kind === 'leave') { const id = pendingDeletion.id; updateStore((current) => ({ ...current, leaves: current.leaves.filter((item) => item.id !== id) })); if (editingLeaveId === id) { setEditingLeaveId(null); setLeaveDate(''); } setNotice('مرخصی حذف شد.', 'success'); } else { const field = pendingDeletion.field; try { localStorage.setItem(field === 'fullName' ? REPORT_NAME_KEY : REPORT_CODE_KEY, ''); if (field === 'fullName') setSavedName(''); else setSavedCode(''); setReportInfo((current) => ({ ...current, [field]: '' })); setNotice(field === 'fullName' ? 'نام حذف شد.' : 'کد انحصاری حذف شد.', 'success'); } catch { setNotice('حذف اطلاعات ذخیره‌شده در این دستگاه ممکن نشد.', 'error'); } } setPendingDeletion(null); setModal(null); };
-  useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(store)), [store]); useEffect(() => localStorage.setItem(PRINT_SETTINGS_KEY, JSON.stringify(printColumns)), [printColumns]); useEffect(() => { if (!notice) return; const timer = window.setTimeout(() => setNoticeState(null), 3000); return () => window.clearTimeout(timer); }, [notice]); useEffect(() => { const timer = window.setInterval(() => setTodayTick(Date.now()), 60000); return () => window.clearInterval(timer); }, []); useEffect(() => { if (page === 'creator') window.scrollTo({ top: 0, left: 0, behavior: 'instant' }); }, [page]);
+  useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(store)), [store]);
+  useEffect(() => {
+    const parts = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: 'long' }).formatToParts(new Date());
+    const monthName = parts.find((part) => part.type === 'month')?.value || 'ماه جاری';
+    const year = parts.find((part) => part.type === 'year')?.value || '';
+    const monthLabel = `${monthName} ${year}`.trim();
+    const normalizedMonth = normalizeSearch(monthName);
+    const normalizedYear = normalizeSearch(year);
+    const currentMonth = store.months.find((item) => normalizeSearch(item.name).includes(normalizedMonth) && normalizeSearch(item.name).includes(normalizedYear));
+    const services = currentMonth ? store.services.filter((item) => item.monthId === currentMonth.id) : [];
+    const leaves = currentMonth ? store.leaves.filter((item) => item.monthId === currentMonth.id) : [];
+    const summary = getStats(services, leaves);
+    void NativeWidget.updateSummary({ monthLabel, serviceCount: toFa(summary.count), workDuration: summary.work }).catch((error) => console.warn('به‌روزرسانی ویجت سیربوک انجام نشد:', error));
+  }, [store, todayTick]);
+  useEffect(() => {
+    let active = true;
+    const handleWidgetUrl = (url: string) => {
+      try {
+        const target = new URL(url).searchParams.get('target');
+        if (target === 'register') { setMonthAction('new'); setPage('months'); }
+        else if (target === 'assistant') setPage('seer');
+      } catch (error) { console.warn('نشانی ویجت سیربوک معتبر نیست:', error); }
+    };
+    void CapacitorApp.getLaunchUrl().then((launch) => { if (active && launch?.url) handleWidgetUrl(launch.url); }).catch(() => undefined);
+    let removeListener: (() => void) | undefined;
+    void CapacitorApp.addListener('appUrlOpen', ({ url }) => handleWidgetUrl(url)).then((listener) => {
+      if (active) removeListener = () => { void listener.remove(); };
+      else void listener.remove();
+    });
+    return () => { active = false; removeListener?.(); };
+  }, []); useEffect(() => localStorage.setItem(PRINT_SETTINGS_KEY, JSON.stringify(printColumns)), [printColumns]); useEffect(() => { if (!notice) return; const timer = window.setTimeout(() => setNoticeState(null), 3000); return () => window.clearTimeout(timer); }, [notice]); useEffect(() => { const timer = window.setInterval(() => setTodayTick(Date.now()), 60000); return () => window.clearInterval(timer); }, []); useEffect(() => { if (page === 'creator') window.scrollTo({ top: 0, left: 0, behavior: 'instant' }); }, [page]);
   useEffect(() => {
     let active = true;
     let removeListener: (() => void) | undefined;
