@@ -221,8 +221,7 @@ jobs:
           public class NativeSpeechRecognitionPlugin extends Plugin implements RecognitionListener {
               private SpeechRecognizer recognizer;
               private final Handler handler = new Handler(Looper.getMainLooper());
-              private boolean keepListening = false;
-              private boolean restartPending = false;
+              private boolean listening = false;
 
               @PluginMethod public void start(PluginCall call) {
                   if (getPermissionState("microphone") != PermissionState.GRANTED) { requestPermissionForAlias("microphone", call, "microphonePermissionResult"); return; }
@@ -234,36 +233,50 @@ jobs:
               }
               private void beginListening(PluginCall call) {
                   if (!SpeechRecognizer.isRecognitionAvailable(getContext())) { call.reject("سرویس تشخیص گفتار فارسی در این گوشی در دسترس نیست."); return; }
-                  try { stopInternal(); keepListening = true; recognizer = SpeechRecognizer.createSpeechRecognizer(getContext()); recognizer.setRecognitionListener(this); startRecognition(); call.resolve(); }
-                  catch (Exception error) { keepListening = false; stopInternal(); call.reject("شروع میکروفون ممکن نشد.", error); }
+                  try {
+                      stopInternal();
+                      listening = true;
+                      recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
+                      recognizer.setRecognitionListener(this);
+                      Intent intent = new Intent("android.speech.action.RECOGNIZE_SPEECH");
+                      intent.putExtra("android.speech.extra.LANGUAGE_MODEL", "free_form");
+                      intent.putExtra("android.speech.extra.LANGUAGE", "fa-IR");
+                      intent.putExtra("android.speech.extra.LANGUAGE_PREFERENCE", "fa-IR");
+                      intent.putExtra("android.speech.extra.PARTIAL_RESULTS", true);
+                      intent.putExtra("android.speech.extra.MAX_RESULTS", 1);
+                      recognizer.startListening(intent);
+                      call.resolve();
+                  } catch (Exception error) { listening = false; stopInternal(); call.reject("شروع میکروفون ممکن نشد.", error); }
               }
-              private void startRecognition() {
-                  if (!keepListening || recognizer == null || restartPending) return;
-                  Intent intent = new Intent("android.speech.action.RECOGNIZE_SPEECH");
-                  intent.putExtra("android.speech.extra.LANGUAGE_MODEL", "free_form");
-                  intent.putExtra("android.speech.extra.LANGUAGE", "fa-IR");
-                  intent.putExtra("android.speech.extra.LANGUAGE_PREFERENCE", "fa-IR");
-                  intent.putExtra("android.speech.extra.PARTIAL_RESULTS", true);
-                  intent.putExtra("android.speech.extra.MAX_RESULTS", 1);
-                  recognizer.startListening(intent);
-              }
-              @PluginMethod public void stop(PluginCall call) { keepListening = false; handler.removeCallbacksAndMessages(null); restartPending = false; stopInternal(); call.resolve(); }
+              @PluginMethod public void stop(PluginCall call) { listening = false; handler.removeCallbacksAndMessages(null); stopInternal(); call.resolve(); }
               private void stopInternal() { if (recognizer != null) { try { recognizer.cancel(); } catch (Exception ignored) {} try { recognizer.destroy(); } catch (Exception ignored) {} recognizer = null; } }
               private void emitText(Bundle results, boolean isFinal) {
-                  if (results == null) return; ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                  if (results == null) return;
+                  ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                   if (matches == null || matches.isEmpty() || matches.get(0).trim().isEmpty()) return;
                   JSObject data = new JSObject(); data.put("text", matches.get(0).trim()); data.put("isFinal", isFinal); notifyListeners("speechResult", data);
               }
               private void emitError(String message) { JSObject data = new JSObject(); data.put("message", message); notifyListeners("speechError", data); }
-              private void scheduleRestart(long delay) { if (!keepListening || restartPending) return; restartPending = true; handler.postDelayed(() -> { restartPending = false; if (keepListening && recognizer != null) { try { startRecognition(); } catch (Exception error) { emitError("ادامه شنود ممکن نشد؛ دوباره میکروفون را روشن کنید."); } } }, delay); }
               @Override public void onReadyForSpeech(Bundle params) {}
               @Override public void onBeginningOfSpeech() {}
               @Override public void onRmsChanged(float rmsdB) {}
               @Override public void onBufferReceived(byte[] buffer) {}
               @Override public void onEndOfSpeech() {}
-              @Override public void onError(int error) { if (!keepListening) return; if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { keepListening = false; emitError("اجازه دسترسی به میکروفون داده نشد."); return; } scheduleRestart(500); }
-              @Override public void onResults(Bundle results) { emitText(results, true); scheduleRestart(300); }
-              @Override public void onPartialResults(Bundle results) { emitText(results, false); }
+              @Override public void onError(int error) {
+                  if (!listening) return;
+                  listening = false;
+                  if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) emitError("گفتاری تشخیص داده نشد؛ دوباره می‌توانی میکروفون را روشن کنی.");
+                  else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) emitError("اجازه دسترسی به میکروفون داده نشد.");
+                  else emitError("شنود صدا متوقف شد؛ برای تلاش دوباره میکروفون را روشن کن.");
+                  handler.postDelayed(() -> stopInternal(), 200);
+              }
+              @Override public void onResults(Bundle results) {
+                  if (!listening) return;
+                  emitText(results, true);
+                  listening = false;
+                  handler.postDelayed(() -> stopInternal(), 250);
+              }
+              @Override public void onPartialResults(Bundle results) { if (listening) emitText(results, false); }
               @Override public void onEvent(int eventType, Bundle params) {}
           }
           JAVA
