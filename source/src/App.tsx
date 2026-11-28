@@ -57,7 +57,7 @@ function voiceTime(value: string): string | null { const raw=toEnglishDigits(val
 function voiceCode(value: string): string { const n=voiceNumber(value.replace(/[،,.]/g,' ').trim()); return n===null ? toFa(toEnglishDigits(value).replace(/\D/g,'')) : toFa(n); }
 function applyVoiceCommand(current: Service, spoken: string): Service {
   const text=spoken.replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ').trim(); if(!text)return current;
-  const markers=[...VOICE_MARKERS].sort((a,b)=>b.length-a.length); const re=new RegExp(markers.map((x)=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\const OUTPUT_HISTORY_KEY = 'seerbook-report-output-history';')).join('|'),'g'); const found=[...text.matchAll(re)]; if(!found.length)return current;
+  const markers=[...VOICE_MARKERS].sort((a,b)=>b.length-a.length); const re=new RegExp(markers.join('|'),'g'); const found=[...text.matchAll(re)]; if(!found.length)return current;
   const next={...current};
   for(let i=0;i<found.length;i++){ const marker=found[i][0]; const start=(found[i].index||0)+marker.length; const end=i+1<found.length?(found[i+1].index||text.length):text.length; const value=text.slice(start,end).replace(/^[\s:：،-]+|[\s،]+$/g,'').trim();
     if(marker==='همکار'||marker==='نام همکار'){ if(value)next.colleague=value; }
