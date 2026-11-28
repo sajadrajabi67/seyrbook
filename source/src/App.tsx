@@ -64,7 +64,7 @@ function applyVoiceCommand(current: Service, spoken: string): Service {
     else if(marker==='تاریخ امروز'){ const d=todayJalali(); next.startDate=toFa(String(d.year)+'/'+String(d.month).padStart(2,'0')+'/'+String(d.day).padStart(2,'0')); }
     else if(['تاریخ رفت','تاریخ شروع'].includes(marker)){ if(value && parseJalaliDate(value))next.startDate=value; }
     else if(['تاریخ برگشت','تاریخ پایان'].includes(marker)){ if(value && parseJalaliDate(value))next.endDate=value; }
-    else if(['کد قطار رفت','شماره قطار رفت','قطار رفت','قطار زوج','کد قطار','شماره قطار','قطار'].includes(marker)){ if(value){next.startTrain=voiceCode(value);next.startReserved=false;} }
+    else if(['کد قطار رفت','شماره قطار رفت','قطار رفت','قطار زوج','کد قطار','شماره قطار','قطار'].includes(marker)){ const code=voiceCode(value); if(code){next.startTrain=code;next.startReserved=false;} }
     else if(['کد قطار برگشت','شماره قطار برگشت','قطار برگشت'].includes(marker)){ if(value){next.endTrain=voiceCode(value);next.endReserved=false;} }
     else if(['ساعت قطار رفت','ساعت رفت','ساعت شروع'].includes(marker)){ const t=voiceTime(value); if(t)next.startTime=toFa(t); }
     else if(['ساعت قطار برگشت','ساعت برگشت','ساعت پایان'].includes(marker)){ const t=voiceTime(value); if(t)next.endTime=toFa(t); }
