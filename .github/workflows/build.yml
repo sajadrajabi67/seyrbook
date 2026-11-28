@@ -532,6 +532,8 @@ jobs:
                           android:resource="@xml/seyrbook_widget_info" />
                   </receiver>
           '''
+          if "android.permission.RECORD_AUDIO" not in content:
+              content = content.replace("<application", '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\\n    <application', 1)
           if "SeyrbookWidgetProvider" not in content:
               content = content.replace("</application>", receiver + "\n    </application>")
           manifest.write_text(content, encoding="utf-8")
