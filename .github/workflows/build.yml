@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - experiment/shenava-rizeh-android
+      - experiment/home-dashboard-magicpath
   workflow_dispatch:
 
 jobs:
