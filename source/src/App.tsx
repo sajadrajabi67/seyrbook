@@ -258,9 +258,10 @@ useEffect(() => {
       setVoiceTranscript(phrase);
       if (event.isFinal) setForm((current) => applyVoiceCommand(current, phrase));
     }).then((handle) => { resultHandle = handle; });
-    void NativeSpeechRecognition.addListener('speechError', (event) => { if (event?.message) setNotice(event.message, 'warning'); }).then((handle) => { errorHandle = handle; });
+    void NativeSpeechRecognition.addListener('speechError', (event) => { if (event?.message) { setVoiceActive(false); setNotice(event.message, 'warning'); } }).then((handle) => { errorHandle = handle; });
     return () => { void resultHandle?.remove(); void errorHandle?.remove(); };
   }, []);
+  useEffect(() => { if (page !== 'form' && voiceActive) { setVoiceActive(false); void NativeSpeechRecognition.stop().catch((error) => console.warn('توقف میکروفون هنگام خروج از فرم ناموفق بود:', error)); } }, [page, voiceActive]);
   const toggleVoiceInput = async () => {
     if (voiceActive) { setVoiceActive(false); try { await NativeSpeechRecognition.stop(); } catch (error) { console.error('توقف میکروفون ناموفق بود:', error); } return; }
     setVoiceTranscript(''); setVoiceActive(true);
