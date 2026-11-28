@@ -50,6 +50,28 @@ const normalizeName = (value: string) => value.trim().replace(/\s+/g, ' ');
 const normalizeSearch = (value: string) => toEnglishDigits(value).replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').toLowerCase().trim();
 const validTime = (value: string) => /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(toEnglishDigits(value));
 const safeFilePart = (value: string) => value.trim().replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').replace(/\s+/g, ' ').replace(/[. ]+$/g, '');
+const VOICE_MARKERS = ['نام همکار','همکار','تاریخ امروز','تاریخ برگشت','تاریخ پایان','تاریخ شروع','تاریخ رفت','شماره قطار برگشت','کد قطار برگشت','ساعت قطار برگشت','ساعت برگشت','قطار برگشت','شماره قطار رفت','کد قطار رفت','ساعت قطار رفت','ساعت رفت','قطار رفت','ساعت شروع','ساعت پایان','توضیحات','یادداشت'];
+const FA_NUMBER_WORDS: Record<string, number> = {'صفر':0,'یک':1,'یه':1,'دو':2,'سه':3,'چهار':4,'پنج':5,'شش':6,'شیش':6,'هفت':7,'هشت':8,'نه':9,'ده':10,'یازده':11,'دوازده':12,'سیزده':13,'چهارده':14,'پانزده':15,'شانزده':16,'شونزده':16,'هفده':17,'هجده':18,'هیجده':18,'نوزده':19,'بیست':20,'سی':30,'چهل':40,'پنجاه':50,'شصت':60,'هفتاد':70,'هشتاد':80,'نود':90,'صد':100,'یکصد':100,'دویست':200,'سیصد':300,'چهارصد':400,'پانصد':500,'ششصد':600,'هفتصد':700,'هشتصد':800,'نهصد':900,'هزار':1000};
+function voiceNumber(value: string): number | null { const raw=toEnglishDigits(value).trim(); if(/^\d+$/.test(raw)) return Number(raw); const words=raw.replace(/و/g,' ').split(/\s+/).filter(Boolean); if(!words.length || words.some((word)=>FA_NUMBER_WORDS[word]===undefined)) return null; let total=0; for(const word of words) total+=FA_NUMBER_WORDS[word]; return total; }
+function voiceTime(value: string): string | null { const raw=toEnglishDigits(value).trim(); const m=raw.match(/(\d{1,2})\s*[:٫]\s*(\d{1,2})/); let hour:number, minute=0; if(m){hour=Number(m[1]);minute=Number(m[2]);} else { const words=raw.replace(/[،,]/g,' ').replace(/و/g,' ').split(/\s+/).filter(Boolean); const nums=words.map((word)=>/^\d+$/.test(word)?Number(word):FA_NUMBER_WORDS[word]).filter((n):n is number=>n!==undefined); if(!nums.length)return null; hour=nums[0]; minute=nums.slice(1).reduce((a,b)=>a+b,0); } if(hour<0||hour>23||minute<0||minute>59)return null; return String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0'); }
+function voiceCode(value: string): string { const n=voiceNumber(value.replace(/[،,.]/g,' ').trim()); return n===null ? toFa(toEnglishDigits(value).replace(/\D/g,'')) : toFa(n); }
+function applyVoiceCommand(current: Service, spoken: string): Service {
+  const text=spoken.replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ').trim(); if(!text)return current;
+  const markers=[...VOICE_MARKERS].sort((a,b)=>b.length-a.length); const re=new RegExp(markers.map((x)=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\const OUTPUT_HISTORY_KEY = 'seerbook-report-output-history';')).join('|'),'g'); const found=[...text.matchAll(re)]; if(!found.length)return current;
+  const next={...current};
+  for(let i=0;i<found.length;i++){ const marker=found[i][0]; const start=(found[i].index||0)+marker.length; const end=i+1<found.length?(found[i+1].index||text.length):text.length; const value=text.slice(start,end).replace(/^[\s:：،-]+|[\s،]+$/g,'').trim();
+    if(marker==='همکار'||marker==='نام همکار'){ if(value)next.colleague=value; }
+    else if(marker==='تاریخ امروز'){ const d=todayJalali(); next.startDate=toFa(String(d.year)+'/'+String(d.month).padStart(2,'0')+'/'+String(d.day).padStart(2,'0')); }
+    else if(marker==='تاریخ رفت'||marker==='تاریخ شروع'){ if(value && parseJalaliDate(value))next.startDate=value; }
+    else if(marker==='تاریخ برگشت'||marker==='تاریخ پایان'){ if(value && parseJalaliDate(value))next.endDate=value; }
+    else if(['کد قطار رفت','شماره قطار رفت','قطار رفت'].includes(marker)){ if(value){next.startTrain=voiceCode(value);next.startReserved=false;} }
+    else if(['کد قطار برگشت','شماره قطار برگشت','قطار برگشت'].includes(marker)){ if(value){next.endTrain=voiceCode(value);next.endReserved=false;} }
+    else if(['ساعت قطار رفت','ساعت رفت','ساعت شروع'].includes(marker)){ const t=voiceTime(value); if(t)next.startTime=toFa(t); }
+    else if(['ساعت قطار برگشت','ساعت برگشت','ساعت پایان'].includes(marker)){ const t=voiceTime(value); if(t)next.endTime=toFa(t); }
+    else if(marker==='توضیحات'||marker==='یادداشت'){ if(value)next.notes=(next.notes+' '+value).trim(); }
+  }
+  if(!next.manual)next.workDuration=workDuration(next.startDate,next.startTime,next.endDate,next.endTime); return next;
+}
 const OUTPUT_HISTORY_KEY = 'seerbook-report-output-history';
 const SAVED_NAMES_KEY = 'seerbook-report-names';
 const SAVED_CODES_KEY = 'seerbook-report-codes';
