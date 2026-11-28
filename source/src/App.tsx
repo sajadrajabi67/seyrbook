@@ -289,7 +289,7 @@ useEffect(() => {
     if (voiceActive) { setVoiceActive(false); try { await NativeSpeechRecognition.stop(); } catch (error) { console.error('توقف میکروفون ناموفق بود:', error); } return; }
     setVoiceTranscript(''); setVoiceActive(true);
     try { await NativeSpeechRecognition.start(); }
-    catch (error) { setVoiceActive(false); console.error('شروع میکروفون ناموفق بود:', error); setNotice('دسترسی میکروفون یا سرویس تشخیص گفتار در این گوشی در دسترس نیست.', 'warning'); }
+    catch (error) { setVoiceActive(false); console.error('شروع میکروفون ناموفق بود:', error); const detail = error instanceof Error ? error.message : String((error as { message?: string } | null)?.message || error || 'خطای نامشخص'); setNotice(detail || 'شروع میکروفون ناموفق بود؛ علت مشخص نشد.', 'warning'); }
   };
   const openMonth = (month: Month) => { setMonthId(month.id); setSearch(''); if (monthAction === 'new') { setChooserFromList(false); setPage('choose-service'); } else setPage('list'); };
   const saveMonth = () => { const name = normalizeName(monthName); if (!name) return setNotice('نام ماه را وارد کنید.'); if (store.months.some((item) => normalizeName(item.name) === name && item.id !== activeMonth?.id)) return setNotice('این ماه قبلاً ثبت شده است.'); updateStore((current) => activeMonth ? { ...current, months: current.months.map((item) => item.id === activeMonth.id ? { ...item, name } : item) } : { ...current, months: [...current.months, { id: makeId(), name, order: current.months.length, createdAt: Date.now() }] }); setModal(null); setActiveMonth(null); setMonthName(''); setNotice(activeMonth ? 'نام ماه با موفقیت تغییر کرد.' : 'ماه با موفقیت ثبت شد.', 'success'); };
