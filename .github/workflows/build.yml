@@ -200,85 +200,51 @@ jobs:
           cat > "$PACKAGE_DIR/NativeSpeechRecognitionPlugin.java" <<JAVA
           package $PACKAGE;
 
-          import android.Manifest;
+          import android.app.Activity;
           import android.content.Intent;
-          import android.os.Bundle;
-          import android.os.Handler;
-          import android.os.Looper;
-          import android.speech.RecognitionListener;
-          import android.speech.SpeechRecognizer;
+          import android.speech.RecognizerIntent;
+          import androidx.activity.result.ActivityResult;
           import com.getcapacitor.JSObject;
-          import com.getcapacitor.PermissionState;
           import com.getcapacitor.Plugin;
           import com.getcapacitor.PluginCall;
           import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.ActivityCallback;
           import com.getcapacitor.annotation.CapacitorPlugin;
-          import com.getcapacitor.annotation.Permission;
-          import com.getcapacitor.annotation.PermissionCallback;
           import java.util.ArrayList;
 
-          @CapacitorPlugin(name = "NativeSpeechRecognition", permissions = { @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO }) })
-          public class NativeSpeechRecognitionPlugin extends Plugin implements RecognitionListener {
-              private SpeechRecognizer recognizer;
-              private final Handler handler = new Handler(Looper.getMainLooper());
-              private boolean listening = false;
-
-              @PluginMethod public void start(PluginCall call) {
-                  if (getPermissionState("microphone") != PermissionState.GRANTED) { requestPermissionForAlias("microphone", call, "microphonePermissionResult"); return; }
-                  beginListening(call);
-              }
-              @PermissionCallback public void microphonePermissionResult(PluginCall call) {
-                  if (getPermissionState("microphone") == PermissionState.GRANTED) beginListening(call);
-                  else call.reject("برای ورود صوتی سیربوک، اجازه دسترسی به میکروفون لازم است.");
-              }
-              private void beginListening(PluginCall call) {
-                  if (!SpeechRecognizer.isRecognitionAvailable(getContext())) { call.reject("سرویس تشخیص گفتار فارسی در این گوشی در دسترس نیست."); return; }
+          @CapacitorPlugin(name = "NativeSpeechRecognition")
+          public class NativeSpeechRecognitionPlugin extends Plugin {
+              @PluginMethod
+              public void listen(PluginCall call) {
+                  Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR");
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR");
+                  intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "نام همکار را بگویید");
+                  intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
                   try {
-                      handler.removeCallbacksAndMessages(null);
-                      stopInternal();
-                      listening = true;
-                      recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
-                      recognizer.setRecognitionListener(this);
-                      Intent intent = new Intent("android.speech.action.RECOGNIZE_SPEECH");
-                      intent.putExtra("android.speech.extra.LANGUAGE_MODEL", "free_form");
-                      intent.putExtra("android.speech.extra.LANGUAGE", "fa-IR");
-                      intent.putExtra("android.speech.extra.LANGUAGE_PREFERENCE", "fa-IR");
-                      intent.putExtra("android.speech.extra.PARTIAL_RESULTS", true);
-                      intent.putExtra("android.speech.extra.MAX_RESULTS", 1);
-                      recognizer.startListening(intent);
-                      call.resolve();
-                  } catch (Exception error) { listening = false; stopInternal(); call.reject("شروع میکروفون ممکن نشد.", error); }
+                      startActivityForResult(call, intent, "handleSpeechResult");
+                  } catch (Exception error) {
+                      call.reject("سرویس تشخیص گفتار فارسی در این گوشی در دسترس نیست.", error);
+                  }
               }
-              @PluginMethod public void stop(PluginCall call) { listening = false; handler.removeCallbacksAndMessages(null); stopInternal(); call.resolve(); }
-              private void stopInternal() { if (recognizer != null) { try { recognizer.cancel(); } catch (Exception ignored) {} try { recognizer.destroy(); } catch (Exception ignored) {} recognizer = null; } }
-              private void emitText(Bundle results, boolean isFinal) {
-                  if (results == null) return;
-                  ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                  if (matches == null || matches.isEmpty() || matches.get(0).trim().isEmpty()) return;
-                  JSObject data = new JSObject(); data.put("text", matches.get(0).trim()); data.put("isFinal", isFinal); notifyListeners("speechResult", data);
+
+              @ActivityCallback
+              private void handleSpeechResult(PluginCall call, ActivityResult result) {
+                  if (call == null) return;
+                  if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+                      call.reject("تشخیص گفتار لغو شد یا نتیجه‌ای دریافت نشد.");
+                      return;
+                  }
+                  ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                  if (matches == null || matches.isEmpty() || matches.get(0).trim().isEmpty()) {
+                      call.reject("گفتار قابل تشخیصی دریافت نشد.");
+                      return;
+                  }
+                  JSObject response = new JSObject();
+                  response.put("text", matches.get(0).trim());
+                  call.resolve(response);
               }
-              private void emitError(String message) { JSObject data = new JSObject(); data.put("message", message); notifyListeners("speechError", data); }
-              @Override public void onReadyForSpeech(Bundle params) {}
-              @Override public void onBeginningOfSpeech() {}
-              @Override public void onRmsChanged(float rmsdB) {}
-              @Override public void onBufferReceived(byte[] buffer) {}
-              @Override public void onEndOfSpeech() {}
-              @Override public void onError(int error) {
-                  if (!listening) return;
-                  listening = false;
-                  if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) emitError("گفتاری تشخیص داده نشد؛ دوباره می‌توانی میکروفون را روشن کنی.");
-                  else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) emitError("اجازه دسترسی به میکروفون داده نشد.");
-                  else emitError("شنود صدا متوقف شد؛ برای تلاش دوباره میکروفون را روشن کن.");
-                  handler.post(() -> stopInternal());
-              }
-              @Override public void onResults(Bundle results) {
-                  if (!listening) return;
-                  emitText(results, true);
-                  listening = false;
-                  handler.post(() -> stopInternal());
-              }
-              @Override public void onPartialResults(Bundle results) { if (listening) emitText(results, false); }
-              @Override public void onEvent(int eventType, Bundle params) {}
           }
           JAVA
 
