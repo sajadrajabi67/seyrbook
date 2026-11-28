@@ -364,7 +364,7 @@ function App() {
            <svg viewBox="0 0 354 112" width="100%" role="img" aria-label="قطار مسافری روی ریل و تابلو تعداد سرویس" className="-mx-3 mt-0.5 block w-[calc(100%+24px)] flex-1">
             <line x1="0" y1="88" x2="354" y2="88" stroke="#8292b2" strokeWidth="2.5"/><line x1="0" y1="96" x2="354" y2="96" stroke="#cbd4e5" strokeWidth="5"/>{Array.from({length:18},(_,i)=><line key={i} x1={i*21+3} y1="91" x2={i*21+3} y2="101" stroke="#9aa8c2" strokeWidth="2"/>)}<circle cx="310" cy="88" r="4" fill="#d2a33b"/>
              <line x1={trainBoardX} y1="36" x2={trainBoardX} y2="78" stroke="#64748b" strokeWidth="4"/><path d={`M${trainBoardX-36} 4 h72 q5 0 5 5 v29 q0 5 -5 5 h-72 q-5 0 -5 -5 v-29 q0 -5 5 -5`} fill="#12296b" stroke="#d6a83e" strokeWidth="2.5"/><circle cx={trainBoardX-29} cy="13" r="2.5" fill="#f3c75e"/><circle cx={trainBoardX+29} cy="13" r="2.5" fill="#f3c75e"/><text x={trainBoardX} y="29" textAnchor="middle" fontSize="19" fontWeight="900" fill="#f3c75e">{toFa(previousPassengerCount)}</text><path d={`M${trainBoardX-6} 78 h12 l-6 6 z`} fill="#64748b"/>
-             <image href="https://cdn.creativefabrica.com/2021/05/26/High-speed-train-icon-cartoon-style-Graphics-12529062-1.jpg" x={trainFrontX-145} y="43" width="178" height="43" preserveAspectRatio="xMidYMid meet" />
+             <image href="https://cdn.creativefabrica.com/2021/05/26/High-speed-train-icon-cartoon-style-Graphics-12529062-1.jpg" x={trainFrontX-145} y="43" width="178" height="43" preserveAspectRatio="xMidYMid meet" style={{ mixBlendMode: "multiply" }} />
           </svg>
         </div>
       </div>
