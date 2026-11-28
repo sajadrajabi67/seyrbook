@@ -290,7 +290,7 @@ function App() {
     const progress = monthLength ? Math.min(100, Math.round(elapsedDays / monthLength * 100)) : 0;
     return { year: workYear, month: workMonth, day, monthName, currentRecord, previousRecord, currentServices, previousServices, currentStats, previousStats, monthLength, remainingDays, progress };
   }, [store, todayTick, todayLabel.month]);
-  const previousPassengerCount = homeCalendar.previousStats.passengerCount; const currentPassengerCount = homeCalendar.currentStats.passengerCount; const trainBoardX = previousPassengerCount === 0 ? 310 : Math.max(54, 310 - previousPassengerCount * 8); const trainFrontX = Math.max(-55, previousPassengerCount > 0 ? 310 + (trainBoardX - 310) * (currentPassengerCount / previousPassengerCount) : 310 - currentPassengerCount * 8);
+  const previousPassengerCount = homeCalendar.previousStats.passengerCount; const currentPassengerCount = homeCalendar.currentStats.passengerCount; const trainBoardX = previousPassengerCount === 0 ? 310 : Math.max(54, 310 - previousPassengerCount * 8); const trainFrontX = Math.max(-55, previousPassengerCount > 0 ? 354 + (trainBoardX - 354) * (currentPassengerCount / previousPassengerCount) : 354 - currentPassengerCount * 8);
    const monthServices = useMemo(() => store.services.filter((item) => item.monthId === monthId).sort(compareServices), [store.services, monthId]);
   const filteredServices = useMemo(() => { const query = normalizeSearch(search); const visible = query ? monthServices.filter((service) => normalizeSearch([service.colleague, service.startDate, service.endDate, service.startTrain, service.endTrain, service.dutyType].join(' ')).includes(query)) : monthServices; return [...visible].sort((a, b) => b.number - a.number || a.id.localeCompare(b.id)); }, [monthServices, search]);
   const reportItems = useMemo(() => store.services.filter((service) => service.monthId === reportMonthId).sort(compareServices), [store.services, reportMonthId]); const reportLeaves = useMemo(() => store.leaves.filter((leave) => leave.monthId === reportMonthId), [store.leaves, reportMonthId]); const rowsForReport = useMemo(() => reportRows(reportItems, reportLeaves), [reportItems, reportLeaves]); const monthLeaves = useMemo(() => store.leaves.filter((leave) => leave.monthId === leaveMonthId).sort((a, b) => { const first = parseJalaliDate(a.date)!; const second = parseJalaliDate(b.date)!; return jalaliDayNumber(first.year, first.month, first.day) - jalaliDayNumber(second.year, second.month, second.day) || a.id.localeCompare(b.id); }), [store.leaves, leaveMonthId]); const selectedPrintColumns = useMemo(() => PRINT_COLUMNS.filter((column) => printColumns.includes(column.key)), [printColumns]);
@@ -364,7 +364,29 @@ function App() {
            <svg viewBox="0 0 354 112" width="100%" role="img" aria-label="قطار مسافری روی ریل و تابلو تعداد سرویس" className="-mx-3 mt-0.5 block w-[calc(100%+24px)] flex-1">
             <line x1="0" y1="88" x2="354" y2="88" stroke="#8292b2" strokeWidth="2.5"/><line x1="0" y1="96" x2="354" y2="96" stroke="#cbd4e5" strokeWidth="5"/>{Array.from({length:18},(_,i)=><line key={i} x1={i*21+3} y1="91" x2={i*21+3} y2="101" stroke="#9aa8c2" strokeWidth="2"/>)}<circle cx="310" cy="88" r="4" fill="#d2a33b"/>
              <line x1={trainBoardX} y1="36" x2={trainBoardX} y2="78" stroke="#64748b" strokeWidth="4"/><path d={`M${trainBoardX-36} 4 h72 q5 0 5 5 v29 q0 5 -5 5 h-72 q-5 0 -5 -5 v-29 q0 -5 5 -5`} fill="#12296b" stroke="#d6a83e" strokeWidth="2.5"/><circle cx={trainBoardX-29} cy="13" r="2.5" fill="#f3c75e"/><circle cx={trainBoardX+29} cy="13" r="2.5" fill="#f3c75e"/><text x={trainBoardX} y="29" textAnchor="middle" fontSize="19" fontWeight="900" fill="#f3c75e">{toFa(previousPassengerCount)}</text><path d={`M${trainBoardX-6} 78 h12 l-6 6 z`} fill="#64748b"/>
-             <image href="https://cdn.creativefabrica.com/2021/05/26/High-speed-train-icon-cartoon-style-Graphics-12529062-1.jpg" x={trainFrontX-145} y="43" width="178" height="43" preserveAspectRatio="xMidYMid meet" style={{ mixBlendMode: "multiply" }} />
+             <g data-testid="animated-chart-train" style={{ transform: `translateX(${trainFrontX}px)`, transition: 'transform 1.35s cubic-bezier(.22,.75,.25,1)', transformOrigin: '0 0' }}>
+              <g stroke="#263b61" strokeWidth="1.5" strokeLinejoin="round">
+                <path d="M1 57 Q2 51 10 49 L42 49 Q52 49 57 57 L57 76 L4 76 Q1 76 1 72 Z" fill="#f3c33f"/>
+                <path d="M1 61 Q8 59 12 54 L24 54 L24 66 L1 66 Z" fill="#d9e8f4"/>
+                <path d="M29 53 H43 Q49 54 52 61 H29 Z" fill="#d9e8f4"/>
+                <path d="M1 69 H57 V76 H4 Q1 76 1 72 Z" fill="#e4a927"/>
+                <path d="M4 76 H57" fill="none" strokeWidth="3"/>
+                <path d="M8 77 H53" fill="none" stroke="#263b61" strokeWidth="3"/>
+                <path d="M5 63 L0 67 L5 71" fill="#e5a928"/>
+                {Array.from({length:5},(_,i)=><g key={i} transform={`translate(${61+i*27},0)`}>
+                  <rect x="0" y="56" width="24" height="20" rx="3" fill="#f3c33f"/>
+                  <path d="M3 59 H10 V66 H3 Z M13 59 H21 V66 H13 Z" fill="#d9e8f4" strokeWidth="1"/>
+                  <path d="M0 72 H24" fill="none" stroke="#263b61" strokeWidth="2"/>
+                  <path d="M-2 76 H26" fill="none" stroke="#263b61" strokeWidth="2"/>
+                </g>)}
+                <g fill="#263b61" stroke="none">
+                  {[12,43,...Array.from({length:5},(_,i)=>64+i*27),84,111,138,165,192].map((x,i)=><circle key={i} cx={x} cy="81.5" r="4.7"/>)}
+                </g>
+                <g fill="#dce5ef" stroke="#263b61" strokeWidth="1">
+                  {[12,43,...Array.from({length:5},(_,i)=>64+i*27+18)].map((x,i)=><circle key={i} cx={x} cy="81.5" r="1.8"/>)}
+                </g>
+              </g>
+            </g>
           </svg>
         </div>
       </div>
