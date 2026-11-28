@@ -200,32 +200,64 @@ jobs:
           cat > "$PACKAGE_DIR/NativeSpeechRecognitionPlugin.java" <<JAVA
           package $PACKAGE;
 
+          import android.Manifest;
           import android.app.Activity;
           import android.content.Intent;
           import android.speech.RecognizerIntent;
           import androidx.activity.result.ActivityResult;
           import com.getcapacitor.JSObject;
+          import com.getcapacitor.PermissionState;
           import com.getcapacitor.Plugin;
           import com.getcapacitor.PluginCall;
           import com.getcapacitor.PluginMethod;
           import com.getcapacitor.annotation.ActivityCallback;
           import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.getcapacitor.annotation.Permission;
+          import com.getcapacitor.annotation.PermissionCallback;
           import java.util.ArrayList;
 
-          @CapacitorPlugin(name = "NativeSpeechRecognition")
+          @CapacitorPlugin(
+              name = "NativeSpeechRecognition",
+              permissions = {
+                  @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
+              }
+          )
           public class NativeSpeechRecognitionPlugin extends Plugin {
               @PluginMethod
               public void listen(PluginCall call) {
+                  if (getPermissionState("microphone") != PermissionState.GRANTED) {
+                      requestPermissionForAlias("microphone", call, "microphonePermissionCallback");
+                      return;
+                  }
+                  launchGoogleSpeech(call);
+              }
+
+              @PermissionCallback
+              private void microphonePermissionCallback(PluginCall call) {
+                  if (call == null) return;
+                  if (getPermissionState("microphone") != PermissionState.GRANTED) {
+                      call.reject("برای باز شدن میکروفون گوگل، اجازه دسترسی به میکروفون را فعال کنید.");
+                      return;
+                  }
+                  launchGoogleSpeech(call);
+              }
+
+              private void launchGoogleSpeech(PluginCall call) {
                   Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                   intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                   intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR");
                   intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR");
                   intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "نام همکار را بگویید");
                   intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                  intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
                   try {
+                      if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+                          call.reject("برنامه تشخیص گفتار گوگل در گوشی پیدا نشد. سرویس Google را نصب یا به‌روزرسانی کنید.");
+                          return;
+                      }
                       startActivityForResult(call, intent, "handleSpeechResult");
                   } catch (Exception error) {
-                      call.reject("سرویس تشخیص گفتار فارسی در این گوشی در دسترس نیست.", error);
+                      call.reject("باز کردن پنجره تشخیص گفتار گوگل ممکن نشد.", error);
                   }
               }
 
