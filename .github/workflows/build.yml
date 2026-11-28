@@ -265,7 +265,6 @@ jobs:
               @Override public void onResults(Bundle results) { emitText(results, true); scheduleRestart(300); }
               @Override public void onPartialResults(Bundle results) { emitText(results, false); }
               @Override public void onEvent(int eventType, Bundle params) {}
-              @Override protected void handleOnDestroy() { keepListening = false; handler.removeCallbacksAndMessages(null); stopInternal(); super.handleOnDestroy(); }
           }
           JAVA
 
