@@ -228,7 +228,7 @@ jobs:
                   if (getPermissionState("microphone") != PermissionState.GRANTED) { requestPermissionForAlias("microphone", call, "microphonePermissionResult"); return; }
                   beginListening(call);
               }
-              @PermissionCallback private void microphonePermissionResult(PluginCall call) {
+              @PermissionCallback public void microphonePermissionResult(PluginCall call) {
                   if (getPermissionState("microphone") == PermissionState.GRANTED) beginListening(call);
                   else call.reject("برای ورود صوتی سیربوک، اجازه دسترسی به میکروفون لازم است.");
               }
