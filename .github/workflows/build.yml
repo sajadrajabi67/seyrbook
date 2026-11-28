@@ -546,7 +546,7 @@ jobs:
           # Android 11+ package visibility: allow SpeechRecognizer to discover
           # installed RecognitionService providers (Google/Samsung speech services).
           if "<queries>" not in content:
-              content = content.replace("<application", '    <queries>\n        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>\n    </queries>\n    <application', 1)
+              content = content.replace("<application", '    <queries>\n        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>\n        <intent>\n            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />\n        </intent>\n    </queries>\n    <application', 1)
           if "android.permission.RECORD_AUDIO" not in content:
               content = content.replace("<application", '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application', 1)
           if "SeyrbookWidgetProvider" not in content:
