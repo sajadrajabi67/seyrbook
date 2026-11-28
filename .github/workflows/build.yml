@@ -6,7 +6,6 @@ on:
     branches:
       - experiment/shenava-rizeh-android
       - experiment/home-dashboard-magicpath
-      - experiment/home-dashboard-v2
   workflow_dispatch:
 
 jobs:
