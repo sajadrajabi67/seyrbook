@@ -288,7 +288,7 @@ function App() {
     const currentStats = getStats(currentServices, currentLeaves);
     const previousStats = getStats(previousServices, previousLeaves);
     const monthLength = jalaliMonthLength(workYear, workMonth);
-    const elapsedDays = day <= 15 ? jalaliMonthLength(year, month === 1 ? 12 : month - 1) - 15 + day : day - 15;
+    const elapsedDays = day <= 15 ? jalaliMonthLength(month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1) - 15 + day : day - 15;
     const remainingDays = Math.max(0, monthLength - elapsedDays);
     const progress = monthLength ? Math.min(100, Math.round(elapsedDays / monthLength * 100)) : 0;
     return { year: workYear, month: workMonth, day, monthName, currentRecord, previousRecord, currentServices, previousServices, currentStats, previousStats, monthLength, remainingDays, progress };
@@ -367,7 +367,7 @@ function App() {
           <svg viewBox="0 0 354 150" width="100%" role="img" aria-label="قطار روی ریل و تابلوی تعداد سرویس ماه قبل" className="mt-2 block w-full">
             <path d="M0 100 C60 82 110 96 180 88 C250 80 300 92 354 80 V112 H0Z" fill="#e9effa"/><rect x="0" y="112" width="354" height="38" fill="#eef2fa"/><line x1="0" y1="112" x2="354" y2="112" stroke="#7a86a6" strokeWidth="2"/><line x1="0" y1="121" x2="354" y2="121" stroke="#c9d3ea" strokeWidth="8" strokeDasharray="6 6"/>
             <line x1="60" y1="52" x2="60" y2="112" stroke="#7a86a6" strokeWidth="4"/><rect x="30" y="16" width="62" height="38" rx="8" fill="#12296b"/><text x="61" y="30" fontSize="9" fill="#b9c4e2" textAnchor="middle">ماه قبل</text><text x="61" y="46" fontSize="13" fontWeight="800" fill="#f6c453" textAnchor="middle">{toFa(homeCalendar.previousStats.passengerCount)} سرویس</text><circle cx="61" cy="9" r="4" fill="#9aa7c9"/>
-            <g><path d="M146 108 V86 Q146 80 152 80 H162 V70 H194 V108Z" fill="#f2b01e"/><rect x="152" y="84" width="9" height="9" fill="#12296b"/><rect x="168" y="62" width="20" height="8" fill="#12296b"/><rect x="146" y="104" width="154" height="5" fill="#12296b"/>{[158,182,212,238,266,290].map((x) => <circle key={x} cx={x} cy="111" r="4" fill="#12296b" />)}{[0,1,2,3,4].map((i) => <g key={i}><rect x={196 + i * 21} y="76" width="20" height="30" rx="3" fill="#f2b01e"/><rect x={200 + i * 21} y="82" width="6" height="8" fill="#12296b"/><rect x={209 + i * 21} y="82" width="5" height="8" fill="#12296b"/></g>)}</g>
+            <g><path d="M146 108 V86 Q146 80 152 80 H162 V70 H194 V108Z" fill="#f2b01e"/><rect x="152" y="84" width="9" height="9" fill="#12296b"/><rect x="168" y="62" width="20" height="8" fill="#12296b"/><rect x="146" y="104" width="154" height="5" fill="#12296b"/>{[158,182,212,238,266,290].map((x) => <circle key={x} cx={x} cy="111" r="4" fill="#12296b" />)}{[0,1,2,3,4,5].map((i) => <g key={i}><rect x={196 + i * 21} y="76" width="20" height="30" rx="3" fill="#f2b01e"/><rect x={200 + i * 21} y="82" width="6" height="8" fill="#12296b"/><rect x={209 + i * 21} y="82" width="5" height="8" fill="#12296b"/></g>)}</g>
           </svg>
           <div className="mt-auto flex items-end justify-between gap-2"><div><p className="text-xs text-[#5b6788]">ثبت‌شده این ماه</p><p className="text-[26px] font-black">{toFa(homeCalendar.currentStats.passengerCount)} سرویس</p></div><div className="rounded-2xl bg-[#e9effa] px-3 py-2 text-center text-xs font-semibold">{toFa(Math.max(0, homeCalendar.previousStats.passengerCount - homeCalendar.currentStats.passengerCount))} سرویس تا رکورد ماه قبل</div></div>
         </div>
