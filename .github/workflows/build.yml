@@ -234,6 +234,7 @@ jobs:
               private void beginListening(PluginCall call) {
                   if (!SpeechRecognizer.isRecognitionAvailable(getContext())) { call.reject("سرویس تشخیص گفتار فارسی در این گوشی در دسترس نیست."); return; }
                   try {
+                      handler.removeCallbacksAndMessages(null);
                       stopInternal();
                       listening = true;
                       recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
@@ -268,13 +269,13 @@ jobs:
                   if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) emitError("گفتاری تشخیص داده نشد؛ دوباره می‌توانی میکروفون را روشن کنی.");
                   else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) emitError("اجازه دسترسی به میکروفون داده نشد.");
                   else emitError("شنود صدا متوقف شد؛ برای تلاش دوباره میکروفون را روشن کن.");
-                  handler.postDelayed(() -> stopInternal(), 200);
+                  handler.post(() -> stopInternal());
               }
               @Override public void onResults(Bundle results) {
                   if (!listening) return;
                   emitText(results, true);
                   listening = false;
-                  handler.postDelayed(() -> stopInternal(), 250);
+                  handler.post(() -> stopInternal());
               }
               @Override public void onPartialResults(Bundle results) { if (listening) emitText(results, false); }
               @Override public void onEvent(int eventType, Bundle params) {}
@@ -690,8 +691,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100026
-                  versionName "1.0.25"
+                  versionCode 100027
+                  versionName "1.0.26"
               }
               signingConfigs {
                   release {
@@ -736,7 +737,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100026' versionName='1.0.25'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100027' versionName='1.0.26'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
