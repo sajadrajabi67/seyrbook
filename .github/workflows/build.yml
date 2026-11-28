@@ -695,8 +695,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100027
-                  versionName "1.0.26"
+                  versionCode 100028
+                  versionName "1.0.27"
               }
               signingConfigs {
                   release {
@@ -741,7 +741,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100027' versionName='1.0.26'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100028' versionName='1.0.27'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
