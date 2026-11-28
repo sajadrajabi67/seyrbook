@@ -365,25 +365,33 @@ function App() {
             <line x1="0" y1="88" x2="354" y2="88" stroke="#8292b2" strokeWidth="2.5"/><line x1="0" y1="96" x2="354" y2="96" stroke="#cbd4e5" strokeWidth="5"/>{Array.from({length:18},(_,i)=><line key={i} x1={i*21+3} y1="91" x2={i*21+3} y2="101" stroke="#9aa8c2" strokeWidth="2"/>)}<circle cx="310" cy="88" r="4" fill="#d2a33b"/>
              <line x1={trainBoardX} y1="36" x2={trainBoardX} y2="78" stroke="#64748b" strokeWidth="4"/><path d={`M${trainBoardX-36} 4 h72 q5 0 5 5 v29 q0 5 -5 5 h-72 q-5 0 -5 -5 v-29 q0 -5 5 -5`} fill="#12296b" stroke="#d6a83e" strokeWidth="2.5"/><circle cx={trainBoardX-29} cy="13" r="2.5" fill="#f3c75e"/><circle cx={trainBoardX+29} cy="13" r="2.5" fill="#f3c75e"/><text x={trainBoardX} y="29" textAnchor="middle" fontSize="19" fontWeight="900" fill="#f3c75e">{toFa(previousPassengerCount)}</text><path d={`M${trainBoardX-6} 78 h12 l-6 6 z`} fill="#64748b"/>
              <g data-testid="animated-chart-train" style={{ transform: `translateX(${trainFrontX}px)`, transition: 'transform 1.35s cubic-bezier(.22,.75,.25,1)', transformOrigin: '0 0' }}>
-              <g stroke="#263b61" strokeWidth="1.5" strokeLinejoin="round">
-                <path d="M1 57 Q2 51 10 49 L42 49 Q52 49 57 57 L57 76 L4 76 Q1 76 1 72 Z" fill="#f3c33f"/>
-                <path d="M1 61 Q8 59 12 54 L24 54 L24 66 L1 66 Z" fill="#d9e8f4"/>
-                <path d="M29 53 H43 Q49 54 52 61 H29 Z" fill="#d9e8f4"/>
-                <path d="M1 69 H57 V76 H4 Q1 76 1 72 Z" fill="#e4a927"/>
-                <path d="M4 76 H57" fill="none" strokeWidth="3"/>
-                <path d="M8 77 H53" fill="none" stroke="#263b61" strokeWidth="3"/>
-                <path d="M5 63 L0 67 L5 71" fill="#e5a928"/>
-                {Array.from({length:5},(_,i)=><g key={i} transform={`translate(${61+i*27},0)`}>
-                  <rect x="0" y="56" width="24" height="20" rx="3" fill="#f3c33f"/>
-                  <path d="M3 59 H10 V66 H3 Z M13 59 H21 V66 H13 Z" fill="#d9e8f4" strokeWidth="1"/>
-                  <path d="M0 72 H24" fill="none" stroke="#263b61" strokeWidth="2"/>
-                  <path d="M-2 76 H26" fill="none" stroke="#263b61" strokeWidth="2"/>
-                </g>)}
-                <g fill="#263b61" stroke="none">
-                  {[12,43,...Array.from({length:5},(_,i)=>64+i*27),84,111,138,165,192].map((x,i)=><circle key={i} cx={x} cy="81.5" r="4.7"/>)}
+              <g transform="translate(0 45) scale(.18)" strokeLinejoin="round">
+                <defs>
+                  <linearGradient id="seerTrainYellow" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#fff09a"/><stop offset="45%" stopColor="#ffd02c"/><stop offset="100%" stopColor="#e6a000"/></linearGradient>
+                  <linearGradient id="seerTrainGlass" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#315d78"/><stop offset="100%" stopColor="#102c42"/></linearGradient>
+                </defs>
+                <g stroke="#b57b08" strokeWidth="2.5">
+                  <path d="M-8 180 L12 170 Q48 145 87 127 Q120 109 157 109 H285 Q310 109 321 124 V197 H-8Z" fill="url(#seerTrainYellow)"/>
+                  <path d="M12 168 Q66 125 116 115 Q140 109 170 109 H286 Q307 110 316 126" fill="none" stroke="#fff1a7" strokeWidth="5" strokeLinecap="round"/>
+                  <path d="M43 151 Q82 123 120 117 Q140 113 157 113 V151Z" fill="url(#seerTrainGlass)" stroke="#f8f2d6" strokeWidth="3"/>
+                  <path d="M80 132 Q98 122 119 117 M80 132 L91 157 M119 117 L126 153" fill="none" stroke="#a8c0ce" strokeWidth="2.5"/>
+                  <path d="M170 114 H279 Q296 114 301 130 V152 H170Z" fill="url(#seerTrainGlass)" stroke="#f8f2d6" strokeWidth="3"/>
+                  <path d="M207 114 V152 M244 114 V152 M280 116 V152" fill="none" stroke="#a8c0ce" strokeWidth="2.5"/>
+                  <path d="M10 170 L32 161 L30 168 L12 177Z" fill="#fff" stroke="#e8aa12" strokeWidth="1.5"/>
+                  <path d="M25 177 L43 169" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round"/>
+                  <path d="M24 175 Q150 157 321 164" fill="none" stroke="#fff2b7" strokeWidth="4"/>
                 </g>
-                <g fill="#dce5ef" stroke="#263b61" strokeWidth="1">
-                  {[12,43,...Array.from({length:5},(_,i)=>64+i*27+18)].map((x,i)=><circle key={i} cx={x} cy="81.5" r="1.8"/>)}
+                <path d="M-8 180 H1161 V199 H-8Z" fill="#202830"/>
+                <path d="M-8 180 H1161" fill="none" stroke="#525d66" strokeWidth="2"/>
+                <g fill="#26323b" stroke="#aebbc3" strokeWidth="3"><circle cx="70" cy="197" r="11"/><circle cx="268" cy="197" r="11"/></g>
+                <g transform="translate(321 0)">
+                  {Array.from({length:5},(_,i)=><g key={i} transform={`translate(${i*168} 0)`}>
+                    <path d="M0 128 Q0 115 14 115 H154 Q168 115 168 128 V180 H0Z" fill="url(#seerTrainYellow)" stroke="#b57b08" strokeWidth="2.5"/>
+                    <path d="M12 123 H156 V154 H12Z" fill="url(#seerTrainGlass)" stroke="#f6f1dc" strokeWidth="3"/>
+                    <path d="M41 124 V153 M70 124 V153 M99 124 V153 M128 124 V153" fill="none" stroke="#a8c0ce" strokeWidth="2.5"/>
+                    <path d="M0 172 H168" fill="none" stroke="#fff1ae" strokeWidth="4"/>
+                    <g fill="#28343d" stroke="#aebbc3" strokeWidth="3"><circle cx="37" cy="197" r="10.5"/><circle cx="137" cy="197" r="10.5"/></g>
+                  </g>)}
                 </g>
               </g>
             </g>
