@@ -515,6 +515,15 @@ function App() {
 }
 function Trash2Icon() { return <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v5M14 11v5" /></svg>; }
 function NoticeToast({ notice }: { notice: Notice }) { const appearance: Record<NoticeKind, { box: string; icon: React.ReactNode }> = { success: { box: 'border-emerald-200 bg-emerald-50 text-emerald-950', icon: <CheckCircle2 className="h-6 w-6 text-emerald-600" /> }, error: { box: 'border-red-200 bg-red-50 text-red-950', icon: <AlertTriangle className="h-6 w-6 text-red-600" /> }, warning: { box: 'border-amber-200 bg-amber-50 text-amber-950', icon: <AlertTriangle className="h-6 w-6 text-amber-600" /> }, info: { box: 'border-blue-200 bg-blue-50 text-blue-950', icon: <Info className="h-6 w-6 text-blue-600" /> } }; const style = appearance[notice.kind]; return <div className="pointer-events-none fixed inset-x-0 top-0 z-[70] flex justify-center px-4 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-8"><div data-testid="notice" role="status" className={`notice-toast flex flex-col items-center justify-center gap-3 rounded-xl border px-5 py-5 text-center text-sm font-bold shadow-2xl ${style.box}`}>{style.icon}<p className="w-full min-w-0 text-center leading-7">{notice.message}</p></div></div>; }
+function PassengerWagonIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+    <rect x="1.5" y="3.5" width="17" height="11" rx="2" />
+    <path d="M4 6.5h2.5v3H4zM8.75 6.5h2.5v3h-2.5zM13.5 6.5H16v3h-2.5zM3.5 14.5l-1 2M16.5 14.5l1 2" />
+    <circle cx="5" cy="15.5" r="1.5" fill="currentColor" stroke="none" />
+    <circle cx="15" cy="15.5" r="1.5" fill="currentColor" stroke="none" />
+  </svg>;
+}
+
 function ServiceCard({ service, edit, remove }: { service: Service; edit: () => void; remove: () => void }) {
   const incomplete = isIncomplete(service);
   const tile = (label: string, value: string, icon: React.ReactNode, key: string) => <div key={key} className="min-w-0 rounded-xl bg-slate-50 p-3"><p className="flex items-center gap-1.5 text-xs text-slate-500"><span className="shrink-0 text-blue-700">{icon}</span><span className="truncate">{label}</span></p><p className="mt-1 break-words font-bold">{value || '—'}</p></div>;
@@ -554,13 +563,13 @@ function ServiceCard({ service, edit, remove }: { service: Service; edit: () => 
       <div data-testid="outbound-route-info" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         {routeInfo(service.startDate, <CalendarDays className="h-4 w-4" />, 'start-date')}
         {routeInfo(service.startTime, <Clock3 className="h-4 w-4" />, 'start-time')}
-        {routeInfo(trainDisplay(service, 'start'), <TrainFront className="h-4 w-4" />, 'start-train')}
+        {routeInfo(trainDisplay(service, 'start'), <PassengerWagonIcon />, 'start-train')}
         {routeInfo(service.startDiesel, <TrainFront className="h-4 w-4" />, 'start-diesel')}
       </div>
       <div data-testid="return-route-info" className="mt-2 flex flex-wrap items-center gap-2 text-sm">
         {routeInfo(service.endDate, <CalendarDays className="h-4 w-4" />, 'end-date')}
         {routeInfo(service.endTime, <Clock3 className="h-4 w-4" />, 'end-time')}
-        {routeInfo(trainDisplay(service, 'end'), <TrainFront className="h-4 w-4" />, 'end-train')}
+        {routeInfo(trainDisplay(service, 'end'), <PassengerWagonIcon />, 'end-train')}
         {routeInfo(service.endDiesel, <TrainFront className="h-4 w-4" />, 'end-diesel')}
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
