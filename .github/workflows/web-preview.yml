@@ -1,0 +1,101 @@
+name: Build Seyrbook Web Preview
+
+on:
+  push:
+    branches:
+      - experiment/home-dashboard-v2
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact version
+        uses: actions/checkout@v4
+
+      - name: Extract the same source used by the APK build
+        run: |
+          set -euo pipefail
+          test -f "سیربوک.zip"
+          mkdir -p source
+          unzip -q "سیربوک.zip" -d source
+          PACKAGE_JSON="$(find source -name package.json -print -quit)"
+          test -n "$PACKAGE_JSON"
+          PROJECT_DIR="$(dirname "$PACKAGE_JSON")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          test -s source/src/App.tsx
+          cp source/src/App.tsx "$PROJECT_DIR/src/App.tsx"
+
+      - name: Add the same Vazirmatn font and app images
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          set -euo pipefail
+          mkdir -p public/fonts public/images
+          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-Regular.ttf" -o public/fonts/Vazirmatn-Regular.ttf
+          test -s public/fonts/Vazirmatn-Regular.ttf
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/b9337e22-ef79-48b1-9cc1-9193c68273cc.png" -o public/images/seyrbook-logo.png
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/3ad579be-00f7-4e59-b9c3-dddf809e50ef.png" -o public/images/luggage.png
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/37241dda-590d-48ca-8246-47adde4d17bb.png" -o public/images/creator-logo.png
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/6edd2d1b-29bd-40a7-85e4-dd2366dc9c91.png" -o public/images/eitaa-icon.png
+          test -s public/images/seyrbook-logo.png
+          test -s public/images/luggage.png
+          test -s public/images/creator-logo.png
+          test -s public/images/eitaa-icon.png
+          cat >> src/index.css <<'CSS'
+
+          @font-face {
+            font-family: 'Vazirmatn';
+            src: url('/seyrbook/fonts/Vazirmatn-Regular.ttf') format('truetype');
+            font-style: normal;
+            font-weight: 100 900;
+            font-display: swap;
+          }
+          CSS
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/b9337e22-ef79-48b1-9cc1-9193c68273cc.png#/seyrbook/images/seyrbook-logo.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/3ad579be-00f7-4e59-b9c3-dddf809e50ef.png#/seyrbook/images/luggage.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/37241dda-590d-48ca-8246-47adde4d17bb.png#/seyrbook/images/creator-logo.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/6edd2d1b-29bd-40a7-85e4-dd2366dc9c91.png#/seyrbook/images/eitaa-icon.png#g' src/App.tsx
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install web dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          npm ci
+          npm install --save-exact @capacitor/core@7 @capacitor/app@7
+          npm install --save-dev --save-exact @capacitor/cli@7 @capacitor/android@7
+
+      - name: Build web app for GitHub Pages
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm run build -- --base=/seyrbook/
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload web build
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.PROJECT_DIR }}/dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy web preview
+        id: deployment
+        uses: actions/deploy-pages@v4
