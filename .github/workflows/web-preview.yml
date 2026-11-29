@@ -90,9 +90,6 @@ jobs:
           path: ${{ env.PROJECT_DIR }}/dist
 
   deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
     steps:
