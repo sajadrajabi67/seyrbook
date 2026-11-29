@@ -288,11 +288,11 @@ function App() {
     const startYear = day >= 16 ? year : (month === 1 ? year - 1 : year);
     const currentPeriodStart = jalaliDayNumber(startYear, startMonth, 16);
     const todayAbsolute = jalaliDayNumber(year, month, day);
-    const elapsedDays = Math.max(1, todayAbsolute - currentPeriodStart + 1);
+    const comparisonElapsedDays = Math.max(1, todayAbsolute - currentPeriodStart + 1);
     const previousStartMonth = startMonth === 1 ? 12 : startMonth - 1;
     const previousStartYear = startMonth === 1 ? startYear - 1 : startYear;
     const previousPeriodStart = jalaliDayNumber(previousStartYear, previousStartMonth, 16);
-    const previousPeriodEnd = previousPeriodStart + elapsedDays - 1;
+    const previousPeriodEnd = previousPeriodStart + comparisonElapsedDays - 1;
     const inRange = (value: string, from: number, to: number) => {
       const parsed = parseJalaliDate(value);
       if (!parsed) return false;
@@ -311,7 +311,7 @@ function App() {
     const elapsedDays = day <= 15 ? jalaliMonthLength(month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1) - 15 + day : day - 15;
     const remainingDays = Math.max(0, monthLength - elapsedDays);
     const progress = monthLength ? Math.min(100, Math.round(elapsedDays / monthLength * 100)) : 0;
-    return { year: workYear, month: workMonth, day, monthName, currentRecord, previousRecord, currentServices, previousServices, currentStats, previousStats, comparisonCurrentStats, comparisonPreviousStats, monthLength, remainingDays, progress };
+    return { year: workYear, month: workMonth, day, monthName, currentRecord, previousRecord, currentServices, previousServices, currentStats, previousStats, comparisonCurrentStats, comparisonPreviousStats, comparisonElapsedDays, monthLength, remainingDays, progress };
   }, [store, todayTick, todayLabel.month]);
   const previousPassengerCount = homeCalendar.previousStats.passengerCount; const currentPassengerCount = homeCalendar.currentStats.passengerCount; const trainBoardX = previousPassengerCount === 0 ? 310 : Math.max(54, 310 - previousPassengerCount * 8); const trainFrontX = Math.max(-55, previousPassengerCount > 0 ? 354 + (trainBoardX - 354) * (currentPassengerCount / previousPassengerCount) : 354 - currentPassengerCount * 8);
    const monthServices = useMemo(() => store.services.filter((item) => item.monthId === monthId).sort(compareServices), [store.services, monthId]);
@@ -441,7 +441,7 @@ function App() {
           <div aria-hidden="true" className="pointer-events-none absolute -inset-[2px] z-20 rounded-[22px] border-2 border-[#12296b]" />
           <div className="flex items-center justify-between gap-2">
             <p className="text-[13px] font-black text-[#12296b]">مقایسه ماه جاری با ماه قبل</p>
-            <span className="rounded-lg bg-[#fdf3d9] px-2 py-1 text-[10px] font-bold text-[#8a6410]">روز {toFa(homeCalendar.elapsedDays)} دوره</span>
+            <span className="rounded-lg bg-[#fdf3d9] px-2 py-1 text-[10px] font-bold text-[#8a6410]">روز {toFa(homeCalendar.comparisonElapsedDays)} دوره</span>
           </div>
           <div className="mt-1 grid grid-cols-[minmax(0,1fr)_68px_68px] items-center gap-1 border-b border-[#e7ebf3] pb-1 text-center text-[10px] font-bold">
             <span className="text-right text-[#7b87a4]">شاخص</span>
