@@ -567,6 +567,7 @@ jobs:
           import android.view.View;
           import android.view.WindowInsets;
           import android.view.WindowInsetsController;
+          import android.view.WindowManager;
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {
@@ -576,6 +577,10 @@ jobs:
                   registerPlugin(NativeSpeechRecognitionPlugin.class);
                   registerPlugin(NativeWidgetPlugin.class);
                   super.onCreate(savedInstanceState);
+
+                  // Resize the Android WebView when the software keyboard opens.
+                  // This keeps time-entry dialogs and their action buttons above Gboard.
+                  getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
                   // Keep both Android system bars visible with dark icons.
                   getWindow().setStatusBarColor(Color.WHITE);
@@ -602,7 +607,11 @@ jobs:
                       int bottomInset;
                       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                           topInset = insets.getInsets(WindowInsets.Type.statusBars()).top;
-                          bottomInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+                          // Use the larger of the navigation-bar and IME insets so
+                          // the WebView's usable area follows Gboard as well as Samsung Keyboard.
+                          bottomInset = insets.getInsets(
+                              WindowInsets.Type.navigationBars() | WindowInsets.Type.ime()
+                          ).bottom;
                       } else {
                           topInset = insets.getSystemWindowInsetTop();
                           bottomInset = insets.getSystemWindowInsetBottom();
