@@ -283,11 +283,22 @@ function App() {
     const previousLeaves = previousRecord ? store.leaves.filter((item) => item.monthId === previousRecord.id) : [];
     const currentStats = getStats(currentServices, currentLeaves);
     const previousStats = getStats(previousServices, previousLeaves);
+    // Compare equal elapsed calendar days: day 1..N of the current month against day 1..N of the previous month.
+    const withinElapsedDays = (value: string) => {
+      const parsed = parseJalaliDate(value);
+      return !!parsed && parsed.day <= day;
+    };
+    const comparableCurrentServices = currentServices.filter((item) => withinElapsedDays(item.startDate));
+    const comparablePreviousServices = previousServices.filter((item) => withinElapsedDays(item.startDate));
+    const comparableCurrentLeaves = currentLeaves.filter((item) => withinElapsedDays(item.date));
+    const comparablePreviousLeaves = previousLeaves.filter((item) => withinElapsedDays(item.date));
+    const comparisonCurrentStats = getStats(comparableCurrentServices, comparableCurrentLeaves);
+    const comparisonPreviousStats = getStats(comparablePreviousServices, comparablePreviousLeaves);
     const monthLength = jalaliMonthLength(workYear, workMonth);
     const elapsedDays = day <= 15 ? jalaliMonthLength(month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1) - 15 + day : day - 15;
     const remainingDays = Math.max(0, monthLength - elapsedDays);
     const progress = monthLength ? Math.min(100, Math.round(elapsedDays / monthLength * 100)) : 0;
-    return { year: workYear, month: workMonth, day, monthName, currentRecord, previousRecord, currentServices, previousServices, currentStats, previousStats, monthLength, remainingDays, progress };
+    return { year: workYear, month: workMonth, day, monthName, currentRecord, previousRecord, currentServices, previousServices, currentStats, previousStats, comparisonCurrentStats, comparisonPreviousStats, monthLength, remainingDays, progress };
   }, [store, todayTick, todayLabel.month]);
   const previousPassengerCount = homeCalendar.previousStats.passengerCount; const currentPassengerCount = homeCalendar.currentStats.passengerCount; const trainBoardX = previousPassengerCount === 0 ? 310 : Math.max(54, 310 - previousPassengerCount * 8); const trainFrontX = Math.max(-55, previousPassengerCount > 0 ? 354 + (trainBoardX - 354) * (currentPassengerCount / previousPassengerCount) : 354 - currentPassengerCount * 8);
    const monthServices = useMemo(() => store.services.filter((item) => item.monthId === monthId).sort(compareServices), [store.services, monthId]);
@@ -351,7 +362,7 @@ function App() {
         <div className="min-w-0"><h1 data-testid="home-title" className="text-[34px] font-[950] leading-tight tracking-tight text-[#12296b]">سیربوک</h1><p className="text-[13px] text-[#5b6788]">دفتر همراه سیر لکوموتیوران</p></div>
         <div className="shrink-0 rounded-[18px] bg-white px-3 py-2 text-right shadow-[0_4px_14px_rgba(18,41,107,.08)]"><p data-testid="home-greeting" className="text-sm font-bold">{savedName.trim() ? savedName.trim().split(/\s+/)[0] + ' جان، سلام' : 'جان، سلام'}</p><p className="mt-0.5 text-xs text-[#5b6788]">تلاشت پربرکت 🌱</p></div>
       </header>
-      <div data-testid="home-card-stack" className="relative h-[174px] touch-pan-y select-none" onPointerDown={(event) => { homeTouchStart.current = event.clientX; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerUp={(event) => { if (homeTouchStart.current !== null) { const delta = event.clientX - homeTouchStart.current; if (Math.abs(delta) > 32) setHomeCardIndex((current) => Math.max(0, Math.min(1, current + (delta < 0 ? 1 : -1)))); } homeTouchStart.current = null; }} onPointerCancel={() => { homeTouchStart.current = null; }}>
+      <div data-testid="home-card-stack" className="relative h-[174px] touch-pan-y select-none" onPointerDown={(event) => { homeTouchStart.current = event.clientX; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerUp={(event) => { if (homeTouchStart.current !== null) { const delta = event.clientX - homeTouchStart.current; if (Math.abs(delta) > 32) setHomeCardIndex((current) => Math.max(0, Math.min(2, current + (delta < 0 ? 1 : -1)))); } homeTouchStart.current = null; }} onPointerCancel={() => { homeTouchStart.current = null; }}>
         <div data-testid="home-card-1" className="absolute inset-x-0 top-0 flex h-[170px] flex-col rounded-[22px] border-2 border-[#12296b] bg-white p-3 shadow-[0_0_0_1px_rgba(18,41,107,.10),0_0_14px_rgba(18,41,107,.24),0_6px_18px_rgba(18,41,107,.10)] transition-all duration-500" style={{ transform: homeCardIndex === 0 ? 'translateY(0) scale(1)' : 'translateX(-115%) rotate(-5deg)', opacity: homeCardIndex === 0 ? 1 : 0, zIndex: homeCardIndex === 0 ? 10 : 0, pointerEvents: homeCardIndex === 0 ? 'auto' : 'none' }}>
           <div className="flex h-full items-center justify-between gap-2">
             <div className="flex min-w-0 flex-col items-start gap-3">
@@ -413,8 +424,33 @@ function App() {
           </svg>
           </div>
         </div>
+        <div data-testid="home-card-3" className="absolute inset-x-0 top-0 flex h-[170px] flex-col rounded-[22px] border-2 border-transparent bg-white p-3 shadow-[0_0_0_1px_rgba(18,41,107,.10),0_0_14px_rgba(18,41,107,.24),0_6px_18px_rgba(18,41,107,.10)] transition-all duration-500" style={{ transform: homeCardIndex === 2 ? 'translateY(0) scale(1)' : homeCardIndex === 1 ? 'translateY(8px) scale(.96)' : 'translateX(115%) rotate(5deg)', opacity: homeCardIndex === 2 ? 1 : homeCardIndex === 1 ? .92 : 0, zIndex: homeCardIndex === 2 ? 10 : homeCardIndex === 1 ? 9 : 0, pointerEvents: homeCardIndex === 2 ? 'auto' : 'none' }}>
+          <div aria-hidden="true" className="pointer-events-none absolute -inset-[2px] z-20 rounded-[22px] border-2 border-[#12296b]" />
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[13px] font-black text-[#12296b]">مقایسه ماه جاری با ماه قبل</p>
+            <span className="rounded-lg bg-[#fdf3d9] px-2 py-1 text-[10px] font-bold text-[#8a6410]">تا روز {toFa(homeCalendar.day)}</span>
+          </div>
+          <div className="mt-1 grid grid-cols-[minmax(0,1fr)_68px_68px] items-center gap-1 border-b border-[#e7ebf3] pb-1 text-center text-[10px] font-bold">
+            <span className="text-right text-[#7b87a4]">شاخص</span>
+            <span className="text-[#12296b]">ماه جاری</span>
+            <span className="text-[#c18e20]">ماه قبل</span>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col justify-around">
+            {[
+              ['مسافری', toFa(homeCalendar.comparisonCurrentStats.passengerCount), toFa(homeCalendar.comparisonPreviousStats.passengerCount)],
+              ['کشیک', toFa(homeCalendar.comparisonCurrentStats.dutyCount), toFa(homeCalendar.comparisonPreviousStats.dutyCount)],
+              ['مرخصی', toFa(homeCalendar.comparisonCurrentStats.leaveCount), toFa(homeCalendar.comparisonPreviousStats.leaveCount)],
+              ['ساعت کار', homeCalendar.comparisonCurrentStats.work, homeCalendar.comparisonPreviousStats.work],
+              ['زیر استراحت', homeCalendar.comparisonCurrentStats.rest, homeCalendar.comparisonPreviousStats.rest]
+            ].map(([label, current, previous]) => <div key={label} className="grid grid-cols-[minmax(0,1fr)_68px_68px] items-center gap-1 text-center">
+              <span className="text-right text-[11px] font-bold text-[#526080]">{label}</span>
+              <b data-testid={'comparison-current-' + label} className="text-[12px] font-black tabular-nums text-[#12296b]">{current}</b>
+              <b data-testid={'comparison-previous-' + label} className="text-[12px] font-black tabular-nums text-[#c18e20]">{previous}</b>
+            </div>)}
+          </div>
+        </div>
       </div>
-      <div className="flex items-center justify-center gap-3 pt-1"><button type="button" aria-label="کارت قبلی" data-testid="home-card-prev" onClick={() => setHomeCardIndex((current) => Math.max(0, current - 1))} disabled={homeCardIndex === 0} className="grid h-8 w-8 place-items-center rounded-full border border-[#dbe3f1] bg-white text-[#12296b] shadow-sm transition hover:-translate-x-0.5 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button><div className="flex items-center gap-1 rounded-full border border-[#e1e7f2] bg-white p-1 shadow-[0_3px_10px_rgba(18,41,107,.06)]">{[0,1].map((index) => <button key={index} type="button" aria-label={'رفتن به کارت ' + toFa(index + 1)} onClick={() => setHomeCardIndex(index)} className={'h-2 rounded-full transition-all duration-300 ' + (homeCardIndex === index ? 'w-9 bg-[#d2a33b]' : 'w-2 bg-[#c5cfe6]')} />)}</div><button type="button" aria-label="کارت بعدی" data-testid="home-card-next" onClick={() => setHomeCardIndex((current) => Math.min(1, current + 1))} disabled={homeCardIndex === 1} className="grid h-8 w-8 place-items-center rounded-full border border-[#dbe3f1] bg-white text-[#12296b] shadow-sm transition hover:translate-x-0.5 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button></div>
+      <div className="flex items-center justify-center gap-3 pt-1"><button type="button" aria-label="کارت قبلی" data-testid="home-card-prev" onClick={() => setHomeCardIndex((current) => Math.max(0, current - 1))} disabled={homeCardIndex === 0} className="grid h-8 w-8 place-items-center rounded-full border border-[#dbe3f1] bg-white text-[#12296b] shadow-sm transition hover:-translate-x-0.5 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button><div className="flex items-center gap-1 rounded-full border border-[#e1e7f2] bg-white p-1 shadow-[0_3px_10px_rgba(18,41,107,.06)]">{[0,1,2].map((index) => <button key={index} type="button" aria-label={'رفتن به کارت ' + toFa(index + 1)} onClick={() => setHomeCardIndex(index)} className={'h-2 rounded-full transition-all duration-300 ' + (homeCardIndex === index ? 'w-9 bg-[#d2a33b]' : 'w-2 bg-[#c5cfe6]')} />)}</div><button type="button" aria-label="کارت بعدی" data-testid="home-card-next" onClick={() => setHomeCardIndex((current) => Math.min(2, current + 1))} disabled={homeCardIndex === 1} className="grid h-8 w-8 place-items-center rounded-full border border-[#dbe3f1] bg-white text-[#12296b] shadow-sm transition hover:translate-x-0.5 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button></div>
       <button type="button" data-testid="new-home" onClick={() => { setMonthAction('new'); setPage('months'); }} className="flex min-h-[88px] w-full items-center gap-3 rounded-[26px] bg-gradient-to-br from-[#1e3a8a] to-[#12296b] p-[18px] text-right text-white shadow-[0_10px_24px_rgba(18,41,107,.25)] transition active:scale-[.985]"><span className="grid h-[52px] w-[52px] shrink-0 place-items-center rounded-2xl bg-white/15"><Plus className="h-7 w-7" /></span><span><b className="block text-[17px] font-black">ثبت کارکرد جدید</b><small className="mt-1 block text-[13px] opacity-85">افزودن سرویس و کشیک</small></span></button>
       <div className="grid grid-cols-2 gap-3">
         <button type="button" data-testid="edit-home" onClick={() => { setMonthAction('list'); setPage('months'); }} className="flex min-h-[72px] items-center gap-3 rounded-[20px] border border-[#e3e9f4] bg-white p-3.5 text-right text-sm font-semibold text-[#12296b]"><span className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-[14px] bg-[#e9effa]"><ClipboardList className="h-[22px] w-[22px]" /></span><span>سرویس‌ها</span></button>
