@@ -41,6 +41,7 @@ jobs:
         working-directory: /tmp/websrc/سیربوک
         run: |
           npm ci
+          npm install --no-save --package-lock=false @capacitor/app @capacitor/core
           npm run build -- --base=/seyrbook/
 
       - name: Upload Pages artifact
