@@ -361,11 +361,11 @@ function App() {
                 <span>{toFa(homeCalendar.remainingDays)} روز تا پایان کارکرد</span>
               </div>
             </div>
-            <div className="ml-6 flex shrink-0 items-center gap-2 text-[#12296b]">
+            <div className="ml-[3cm] flex shrink-0 items-center gap-2 text-[#12296b]">
               <CalendarDays className="h-[26px] w-[26px] text-[#b8861a] stroke-[1.6]" />
               <div className="flex flex-col items-center leading-none">
-                <span className="text-[44px] font-black">{todayLabel.day}</span>
-                <span className="mt-1 text-[20px] font-semibold">{todayLabel.month}</span>
+                <span className="text-[52px] font-black">{todayLabel.day}</span>
+                <span className="mt-1 text-[24px] font-black">{todayLabel.month}</span>
               </div>
             </div>
           </div>
