@@ -65,6 +65,61 @@ jobs:
           sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/37241dda-590d-48ca-8246-47adde4d17bb.png#/seyrbook/images/creator-logo.png#g' src/App.tsx
           sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/6edd2d1b-29bd-40a7-85e4-dd2366dc9c91.png#/seyrbook/images/eitaa-icon.png#g' src/App.tsx
 
+      - name: Configure installable full-screen web app (PWA)
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          set -euo pipefail
+          mkdir -p public
+          cp public/images/seyrbook-logo.png public/pwa-icon-192.png
+          cp public/images/seyrbook-logo.png public/pwa-icon-512.png
+          cat > public/manifest.webmanifest <<'MANIFEST'
+          {
+            "id": "/seyrbook/",
+            "name": "سیربوک",
+            "short_name": "سیربوک",
+            "description": "دفتر همراه سیر لکوموتیوران",
+            "lang": "fa",
+            "dir": "rtl",
+            "start_url": "/seyrbook/",
+            "scope": "/seyrbook/",
+            "display": "standalone",
+            "display_override": ["fullscreen", "standalone"],
+            "orientation": "portrait",
+            "background_color": "#ffffff",
+            "theme_color": "#112764",
+            "icons": [
+              { "src": "/seyrbook/pwa-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+              { "src": "/seyrbook/pwa-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+            ]
+          }
+          MANIFEST
+          cat > public/sw.js <<'SW'
+          const CACHE = 'seyrbook-web-v1';
+          self.addEventListener('install', event => { self.skipWaiting(); });
+          self.addEventListener('activate', event => {
+            event.waitUntil((async () => {
+              const keys = await caches.keys();
+              await Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)));
+              await self.clients.claim();
+            })());
+          });
+          self.addEventListener('fetch', event => {
+            if (event.request.method !== 'GET') return;
+            const url = new URL(event.request.url);
+            if (url.origin !== self.location.origin || !url.pathname.startsWith('/seyrbook/')) return;
+            event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+          });
+          SW
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('index.html')
+          s = p.read_text(encoding='utf-8')
+          additions = '''\n    <link rel="manifest" href="/seyrbook/manifest.webmanifest" />\n    <meta name="theme-color" content="#112764" />\n    <meta name="mobile-web-app-capable" content="yes" />\n    <meta name="apple-mobile-web-app-capable" content="yes" />\n    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />\n    <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/seyrbook/sw.js', { scope: '/seyrbook/' }));</script>\n'''
+          if 'manifest.webmanifest' not in s:
+              s = s.replace('</head>', additions + '</head>')
+          p.write_text(s, encoding='utf-8')
+          PY
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
