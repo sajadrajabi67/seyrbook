@@ -283,17 +283,30 @@ function App() {
     const previousLeaves = previousRecord ? store.leaves.filter((item) => item.monthId === previousRecord.id) : [];
     const currentStats = getStats(currentServices, currentLeaves);
     const previousStats = getStats(previousServices, previousLeaves);
-    // Compare equal elapsed calendar days: day 1..N of the current month against day 1..N of the previous month.
-    const withinElapsedDays = (value: string) => {
+    // دوره کارکرد از روز ۱۶ هر ماه تا روز ۱۵ ماه بعد است.
+    const startMonth = day >= 16 ? month : (month === 1 ? 12 : month - 1);
+    const startYear = day >= 16 ? year : (month === 1 ? year - 1 : year);
+    const currentPeriodStart = jalaliDayNumber(startYear, startMonth, 16);
+    const todayAbsolute = jalaliDayNumber(year, month, day);
+    const elapsedDays = Math.max(1, todayAbsolute - currentPeriodStart + 1);
+    const previousStartMonth = startMonth === 1 ? 12 : startMonth - 1;
+    const previousStartYear = startMonth === 1 ? startYear - 1 : startYear;
+    const previousPeriodStart = jalaliDayNumber(previousStartYear, previousStartMonth, 16);
+    const previousPeriodEnd = previousPeriodStart + elapsedDays - 1;
+    const inRange = (value: string, from: number, to: number) => {
       const parsed = parseJalaliDate(value);
-      return !!parsed && parsed.day <= day;
+      if (!parsed) return false;
+      const absolute = jalaliDayNumber(parsed.year, parsed.month, parsed.day);
+      return absolute >= from && absolute <= to;
     };
-    const comparableCurrentServices = currentServices.filter((item) => withinElapsedDays(item.startDate));
-    const comparablePreviousServices = previousServices.filter((item) => withinElapsedDays(item.startDate));
-    const comparableCurrentLeaves = currentLeaves.filter((item) => withinElapsedDays(item.date));
-    const comparablePreviousLeaves = previousLeaves.filter((item) => withinElapsedDays(item.date));
-    const comparisonCurrentStats = getStats(comparableCurrentServices, comparableCurrentLeaves);
-    const comparisonPreviousStats = getStats(comparablePreviousServices, comparablePreviousLeaves);
+    const comparisonCurrentStats = getStats(
+      store.services.filter((item) => inRange(item.startDate, currentPeriodStart, todayAbsolute)),
+      store.leaves.filter((item) => inRange(item.date, currentPeriodStart, todayAbsolute))
+    );
+    const comparisonPreviousStats = getStats(
+      store.services.filter((item) => inRange(item.startDate, previousPeriodStart, previousPeriodEnd)),
+      store.leaves.filter((item) => inRange(item.date, previousPeriodStart, previousPeriodEnd))
+    );
     const monthLength = jalaliMonthLength(workYear, workMonth);
     const elapsedDays = day <= 15 ? jalaliMonthLength(month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1) - 15 + day : day - 15;
     const remainingDays = Math.max(0, monthLength - elapsedDays);
@@ -428,7 +441,7 @@ function App() {
           <div aria-hidden="true" className="pointer-events-none absolute -inset-[2px] z-20 rounded-[22px] border-2 border-[#12296b]" />
           <div className="flex items-center justify-between gap-2">
             <p className="text-[13px] font-black text-[#12296b]">مقایسه ماه جاری با ماه قبل</p>
-            <span className="rounded-lg bg-[#fdf3d9] px-2 py-1 text-[10px] font-bold text-[#8a6410]">تا روز {toFa(homeCalendar.day)}</span>
+            <span className="rounded-lg bg-[#fdf3d9] px-2 py-1 text-[10px] font-bold text-[#8a6410]">روز {toFa(homeCalendar.elapsedDays)} دوره</span>
           </div>
           <div className="mt-1 grid grid-cols-[minmax(0,1fr)_68px_68px] items-center gap-1 border-b border-[#e7ebf3] pb-1 text-center text-[10px] font-bold">
             <span className="text-right text-[#7b87a4]">شاخص</span>
@@ -450,7 +463,7 @@ function App() {
           </div>
         </div>
       </div>
-      <div className="flex items-center justify-center gap-3 pt-1"><button type="button" aria-label="کارت قبلی" data-testid="home-card-prev" onClick={() => setHomeCardIndex((current) => Math.max(0, current - 1))} disabled={homeCardIndex === 0} className="grid h-8 w-8 place-items-center rounded-full border border-[#dbe3f1] bg-white text-[#12296b] shadow-sm transition hover:-translate-x-0.5 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button><div className="flex items-center gap-1 rounded-full border border-[#e1e7f2] bg-white p-1 shadow-[0_3px_10px_rgba(18,41,107,.06)]">{[0,1,2].map((index) => <button key={index} type="button" aria-label={'رفتن به کارت ' + toFa(index + 1)} onClick={() => setHomeCardIndex(index)} className={'h-2 rounded-full transition-all duration-300 ' + (homeCardIndex === index ? 'w-9 bg-[#d2a33b]' : 'w-2 bg-[#c5cfe6]')} />)}</div><button type="button" aria-label="کارت بعدی" data-testid="home-card-next" onClick={() => setHomeCardIndex((current) => Math.min(2, current + 1))} disabled={homeCardIndex === 1} className="grid h-8 w-8 place-items-center rounded-full border border-[#dbe3f1] bg-white text-[#12296b] shadow-sm transition hover:translate-x-0.5 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button></div>
+      <div className="flex items-center justify-center gap-3 pt-1"><button type="button" aria-label="کارت قبلی" data-testid="home-card-prev" onClick={() => setHomeCardIndex((current) => (current + 2) % 3)} className="grid h-8 w-8 place-items-center rounded-full border border-[#dbe3f1] bg-white text-[#12296b] shadow-sm transition hover:-translate-x-0.5 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button><div className="flex items-center gap-1 rounded-full border border-[#e1e7f2] bg-white p-1 shadow-[0_3px_10px_rgba(18,41,107,.06)]">{[0,1,2].map((index) => <button key={index} type="button" aria-label={'رفتن به کارت ' + toFa(index + 1)} onClick={() => setHomeCardIndex(index)} className={'h-2 rounded-full transition-all duration-300 ' + (homeCardIndex === index ? 'w-9 bg-[#d2a33b]' : 'w-2 bg-[#c5cfe6]')} />)}</div><button type="button" aria-label="کارت بعدی" data-testid="home-card-next" onClick={() => setHomeCardIndex((current) => (current + 1) % 3)} className="grid h-8 w-8 place-items-center rounded-full border border-[#dbe3f1] bg-white text-[#12296b] shadow-sm transition hover:translate-x-0.5 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button></div>
       <button type="button" data-testid="new-home" onClick={() => { setMonthAction('new'); setPage('months'); }} className="flex min-h-[88px] w-full items-center gap-3 rounded-[26px] bg-gradient-to-br from-[#1e3a8a] to-[#12296b] p-[18px] text-right text-white shadow-[0_10px_24px_rgba(18,41,107,.25)] transition active:scale-[.985]"><span className="grid h-[52px] w-[52px] shrink-0 place-items-center rounded-2xl bg-white/15"><Plus className="h-7 w-7" /></span><span><b className="block text-[17px] font-black">ثبت کارکرد جدید</b><small className="mt-1 block text-[13px] opacity-85">افزودن سرویس و کشیک</small></span></button>
       <div className="grid grid-cols-2 gap-3">
         <button type="button" data-testid="edit-home" onClick={() => { setMonthAction('list'); setPage('months'); }} className="flex min-h-[72px] items-center gap-3 rounded-[20px] border border-[#e3e9f4] bg-white p-3.5 text-right text-sm font-semibold text-[#12296b]"><span className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-[14px] bg-[#e9effa]"><ClipboardList className="h-[22px] w-[22px]" /></span><span>سرویس‌ها</span></button>
