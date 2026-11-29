@@ -23,7 +23,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout preview branch
+      - name: Checkout the same source used by the APK build
         uses: actions/checkout@v4
 
       - name: Configure GitHub Pages
@@ -32,16 +32,54 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
-      - name: Prepare complete app source
+      - name: Extract source archive and overlay the exact App.tsx
         run: |
+          set -euo pipefail
+          test -f "سیربوک.zip"
           mkdir -p /tmp/websrc
           unzip -q "سیربوک.zip" -d /tmp/websrc
-          cp source/src/App.tsx "/tmp/websrc/سیربوک/src/App.tsx"
+          PROJECT_DIR="$(dirname "$(find /tmp/websrc -name package.json -print -quit)")"
+          test -n "$PROJECT_DIR"
+          test -s source/src/App.tsx
+          cp source/src/App.tsx "$PROJECT_DIR/src/App.tsx"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Using the same archive and App.tsx overlay as Build Seyrbook Release APK."
 
-      - name: Install dependencies and build web preview
-        working-directory: /tmp/websrc/سیربوک
+      - name: Apply the same font and image assets as the APK build
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          set -euo pipefail
+          mkdir -p public/fonts public/images
+          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-Regular.ttf" -o public/fonts/Vazirmatn-Regular.ttf
+          test -s public/fonts/Vazirmatn-Regular.ttf
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/b9337e22-ef79-48b1-9cc1-9193c68273cc.png" -o public/images/seyrbook-logo.png
+          test -s public/images/seyrbook-logo.png
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/3ad579be-00f7-4e59-b9c3-dddf809e50ef.png" -o public/images/luggage.png
+          test -s public/images/luggage.png
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/37241dda-590d-48ca-8246-47adde4d17bb.png" -o public/images/creator-logo.png
+          test -s public/images/creator-logo.png
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/6edd2d1b-29bd-40a7-85e4-dd2366dc9c91.png" -o public/images/eitaa-icon.png
+          test -s public/images/eitaa-icon.png
+          cat >> src/index.css <<'CSS'
+
+          @font-face {
+            font-family: 'Vazirmatn';
+            src: url('/seyrbook/fonts/Vazirmatn-Regular.ttf') format('truetype');
+            font-style: normal;
+            font-weight: 100 900;
+            font-display: swap;
+          }
+          CSS
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/b9337e22-ef79-48b1-9cc1-9193c68273cc.png#/seyrbook/images/seyrbook-logo.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/3ad579be-00f7-4e59-b9c3-dddf809e50ef.png#/seyrbook/images/luggage.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/37241dda-590d-48ca-8246-47adde4d17bb.png#/seyrbook/images/creator-logo.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/6edd2d1b-29bd-40a7-85e4-dd2366dc9c91.png#/seyrbook/images/eitaa-icon.png#g' src/App.tsx
+          echo "Font and image preparation now mirrors the APK workflow, with GitHub Pages paths."
+
+      - name: Install dependencies and build the same web app
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           npm ci
           npm install --no-save --package-lock=false @capacitor/app @capacitor/core
@@ -50,7 +88,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: /tmp/websrc/سیربوک/dist
+          path: ${{ env.PROJECT_DIR }}/dist
 
   deploy:
     environment:
