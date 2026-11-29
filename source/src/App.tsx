@@ -352,31 +352,31 @@ function App() {
         <div className="shrink-0 rounded-[18px] bg-white px-3 py-2 text-right shadow-[0_4px_14px_rgba(18,41,107,.08)]"><p data-testid="home-greeting" className="text-sm font-bold">{savedName.trim() ? savedName.trim().split(/\s+/)[0] + ' جان، سلام' : 'جان، سلام'}</p><p className="mt-0.5 text-xs text-[#5b6788]">تلاشت پربرکت 🌱</p></div>
       </header>
       <div data-testid="home-card-stack" className="relative h-[174px] touch-pan-y select-none" onPointerDown={(event) => { homeTouchStart.current = event.clientX; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerUp={(event) => { if (homeTouchStart.current !== null) { const delta = event.clientX - homeTouchStart.current; if (Math.abs(delta) > 32) setHomeCardIndex((current) => Math.max(0, Math.min(1, current + (delta < 0 ? 1 : -1)))); } homeTouchStart.current = null; }} onPointerCancel={() => { homeTouchStart.current = null; }}>
-        <div data-testid="home-card-1" className="absolute inset-x-0 top-0 flex h-[170px] flex-col rounded-[22px] bg-white p-3 shadow-[0_6px_18px_rgba(18,41,107,.10)] transition-all duration-500" style={{ transform: homeCardIndex === 0 ? 'translateY(0) scale(1)' : 'translateX(-115%) rotate(-5deg)', opacity: homeCardIndex === 0 ? 1 : 0, zIndex: homeCardIndex === 0 ? 10 : 0, pointerEvents: homeCardIndex === 0 ? 'auto' : 'none' }}>
+        <div data-testid="home-card-1" className="absolute inset-x-0 top-0 flex h-[170px] flex-col rounded-[22px] border-2 border-[#12296b] bg-white p-3 shadow-[0_6px_18px_rgba(18,41,107,.10)] transition-all duration-500" style={{ transform: homeCardIndex === 0 ? 'translateY(0) scale(1)' : 'translateX(-115%) rotate(-5deg)', opacity: homeCardIndex === 0 ? 1 : 0, zIndex: homeCardIndex === 0 ? 10 : 0, pointerEvents: homeCardIndex === 0 ? 'auto' : 'none' }}>
           <div className="flex h-full items-center justify-between gap-2">
             <div className="flex min-w-0 flex-col items-start gap-3">
-              <p className="text-[13px] font-bold text-[#12296b]">امروز {todayLabel.weekday}</p>
+              <p className="text-[16px] font-bold text-[#12296b]">امروز {todayLabel.weekday}</p>
               <div className="inline-flex items-center gap-2 rounded-full bg-[#fdf3d9] px-3 py-2 text-[12px] font-semibold text-[#6b4e08]">
                 <span className="h-2 w-2 shrink-0 rounded-full bg-[#e0a92e]" />
                 <span>{toFa(homeCalendar.remainingDays)} روز تا پایان کارکرد</span>
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2 text-[#12296b]">
+            <div className="ml-6 flex shrink-0 items-center gap-2 text-[#12296b]">
               <CalendarDays className="h-[26px] w-[26px] text-[#b8861a] stroke-[1.6]" />
               <div className="flex flex-col items-center leading-none">
-                <span className="text-[38px] font-black">{todayLabel.day}</span>
-                <span className="mt-1 text-[16px] font-semibold">{todayLabel.month}</span>
+                <span className="text-[44px] font-black">{todayLabel.day}</span>
+                <span className="mt-1 text-[20px] font-semibold">{todayLabel.month}</span>
               </div>
             </div>
           </div>
         </div>
-        <div data-testid="home-card-2" className="absolute inset-x-0 top-0 flex h-[170px] flex-col rounded-[22px] bg-white p-3 shadow-[0_6px_18px_rgba(18,41,107,.10)] transition-all duration-500" style={{ transform: homeCardIndex === 1 ? 'translateY(0) scale(1)' : homeCardIndex === 0 ? 'translateY(8px) scale(.96)' : 'translateX(-115%) rotate(-5deg)', opacity: homeCardIndex === 1 ? 1 : homeCardIndex === 0 ? .92 : 0, zIndex: homeCardIndex === 1 ? 10 : homeCardIndex === 0 ? 9 : 0, pointerEvents: homeCardIndex === 1 ? 'auto' : 'none' }}>
+        <div data-testid="home-card-2" className="absolute inset-x-0 top-0 flex h-[170px] flex-col rounded-[22px] border-2 border-[#12296b] bg-white p-3 shadow-[0_6px_18px_rgba(18,41,107,.10)] transition-all duration-500" style={{ transform: homeCardIndex === 1 ? 'translateY(0) scale(1)' : homeCardIndex === 0 ? 'translateY(8px) scale(.96)' : 'translateX(-115%) rotate(-5deg)', opacity: homeCardIndex === 1 ? 1 : homeCardIndex === 0 ? .92 : 0, zIndex: homeCardIndex === 1 ? 10 : homeCardIndex === 0 ? 9 : 0, pointerEvents: homeCardIndex === 1 ? 'auto' : 'none' }}>
            <div className="flex items-center justify-between gap-2"><p className="text-[13px] font-black">سرویس‌های مسافری</p><div className="rounded-lg bg-[#edf2fa] px-3 py-1.5 text-center"><span className="block text-[10px] text-[#7b87a4]">ماه جاری</span><b className="mt-0.5 block text-base font-black">{toFa(currentPassengerCount)}</b></div></div>
            <svg viewBox="0 0 354 112" width="100%" role="img" aria-label="قطار مسافری روی ریل و تابلو تعداد سرویس" className="-mx-3 mt-0.5 block w-[calc(100%+24px)] flex-1">
-            <line x1="0" y1="88" x2="354" y2="88" stroke="#8292b2" strokeWidth="2.5"/><line x1="0" y1="96" x2="354" y2="96" stroke="#cbd4e5" strokeWidth="5"/>{Array.from({length:18},(_,i)=><line key={i} x1={i*21+3} y1="91" x2={i*21+3} y2="101" stroke="#9aa8c2" strokeWidth="2"/>)}<circle cx="310" cy="88" r="4" fill="#d2a33b"/>
-             <line x1={trainBoardX} y1="36" x2={trainBoardX} y2="78" stroke="#64748b" strokeWidth="4"/><path d={`M${trainBoardX-36} 4 h72 q5 0 5 5 v29 q0 5 -5 5 h-72 q-5 0 -5 -5 v-29 q0 -5 5 -5`} fill="#12296b" stroke="#d6a83e" strokeWidth="2.5"/><circle cx={trainBoardX-29} cy="13" r="2.5" fill="#f3c75e"/><circle cx={trainBoardX+29} cy="13" r="2.5" fill="#f3c75e"/><text x={trainBoardX} y="29" textAnchor="middle" fontSize="19" fontWeight="900" fill="#f3c75e">{toFa(previousPassengerCount)}</text><path d={`M${trainBoardX-6} 78 h12 l-6 6 z`} fill="#64748b"/>
+            <line x1="0" y1="88" x2="354" y2="88" stroke="#8292b2" strokeWidth="2.5"/><line x1="0" y1="96" x2="354" y2="96" stroke="#cbd4e5" strokeWidth="5"/>{Array.from({length:18},(_,i)=><line key={i} x1={i*21+3} y1="91" x2={i*21+3} y2="101" stroke="#9aa8c2" strokeWidth="2"/>)}
+             <line x1={trainBoardX} y1="36" x2={trainBoardX} y2="78" stroke="#64748b" strokeWidth="4"/><path d={`M${trainBoardX-36} 2 h72 q5 0 5 5 v39 q0 5 -5 5 h-72 q-5 0 -5 -5 v-39 q0 -5 5 -5`} fill="#12296b" stroke="#d6a83e" strokeWidth="2.5"/><circle cx={trainBoardX-29} cy="11" r="2.5" fill="#f3c75e"/><circle cx={trainBoardX+29} cy="11" r="2.5" fill="#f3c75e"/><text x={trainBoardX} y="24" textAnchor="middle" fontSize="8" fontWeight="700" fill="#ffffff">ماه قبل</text><text x={trainBoardX} y="40" textAnchor="middle" fontSize="17" fontWeight="900" fill="#f3c75e">{toFa(previousPassengerCount)}</text><path d={`M${trainBoardX-6} 78 h12 l-6 6 z`} fill="#64748b"/>
              <g data-testid="animated-chart-train" style={{ transform: `translateX(${trainFrontX}px)`, transition: 'transform 1.35s cubic-bezier(.22,.75,.25,1)', transformOrigin: '0 0' }}>
-              <g transform="translate(0 45) scale(.18)" strokeLinejoin="round">
+              <g transform="translate(0 52) scale(.18)" strokeLinejoin="round">
                 <defs>
                   <linearGradient id="seerTrainYellow" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#fff09a"/><stop offset="45%" stopColor="#ffd02c"/><stop offset="100%" stopColor="#e6a000"/></linearGradient>
                   <linearGradient id="seerTrainGlass" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#315d78"/><stop offset="100%" stopColor="#102c42"/></linearGradient>
