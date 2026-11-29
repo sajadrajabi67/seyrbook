@@ -527,7 +527,7 @@ function PassengerWagonIcon() {
 function ServiceCard({ service, edit, remove }: { service: Service; edit: () => void; remove: () => void }) {
   const incomplete = isIncomplete(service);
   const tile = (label: string, value: string, icon: React.ReactNode, key: string) => <div key={key} className="min-w-0 rounded-xl bg-slate-50 p-3"><p className="flex items-center gap-1.5 text-xs text-slate-500"><span className="shrink-0 text-blue-700">{icon}</span><span className="truncate">{label}</span></p><p className="mt-1 break-words font-bold">{value || '—'}</p></div>;
-  const routeInfo = (value: string, icon: React.ReactNode, key: string) => value ? <div key={key} data-testid={key} className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg bg-slate-50 px-2.5 py-2 text-center text-sm"><span className="flex shrink-0 justify-center text-blue-700">{icon}</span><span className="min-w-0 break-words text-center font-bold text-slate-800">{value}</span></div> : null;
+  const routeInfo = (value: string, icon: React.ReactNode, key: string) => value ? <div key={key} data-testid={key} className="flex min-w-0 w-full flex-col items-center justify-center gap-1 rounded-lg bg-slate-50 px-1.5 py-2 text-center text-sm"><span className="flex shrink-0 justify-center text-blue-700">{icon}</span><span className="min-w-0 break-words text-center font-bold text-slate-800">{value}</span></div> : null;
   const belowRestTile = service.kind === 'duty' || service.belowRest ? <div className="min-w-0 rounded-xl bg-blue-50 p-3"><p className="flex items-center gap-1.5 text-xs text-blue-700"><Clock3 className="h-4 w-4 shrink-0" /> زیر استراحت</p><p data-testid={`below-rest-${service.id}`} className="mt-1 font-black text-blue-950">{service.kind === 'duty' ? '۰۰:۰۰' : service.belowRest}</p></div> : null;
   return <div className="service-card relative z-0 rounded-3xl border border-blue-100 bg-white p-4 shadow-sm focus-within:z-20 sm:p-5">
     <div className="mb-4 flex items-center justify-between gap-3">
@@ -560,13 +560,13 @@ function ServiceCard({ service, edit, remove }: { service: Service; edit: () => 
       <div className="grid grid-cols-1 gap-3 text-sm">
         {tile('همکار', service.colleague, <UserRound className="h-4 w-4" />, 'colleague')}
       </div>
-      <div data-testid="outbound-route-info" className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+      <div data-testid="outbound-route-info" className={`mt-3 grid ${service.startDiesel ? 'grid-cols-4' : 'grid-cols-3'} gap-2 text-sm`}>
         {routeInfo(service.startDate, <CalendarDays className="h-4 w-4" />, 'start-date')}
         {routeInfo(service.startTime, <Clock3 className="h-4 w-4" />, 'start-time')}
         {routeInfo(trainDisplay(service, 'start'), <PassengerWagonIcon />, 'start-train')}
         {routeInfo(service.startDiesel, <TrainFront className="h-4 w-4" />, 'start-diesel')}
       </div>
-      <div data-testid="return-route-info" className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+      <div data-testid="return-route-info" className={`mt-2 grid ${service.endDiesel ? 'grid-cols-4' : 'grid-cols-3'} gap-2 text-sm`}>
         {routeInfo(service.endDate, <CalendarDays className="h-4 w-4" />, 'end-date')}
         {routeInfo(service.endTime, <Clock3 className="h-4 w-4" />, 'end-time')}
         {routeInfo(trainDisplay(service, 'end'), <PassengerWagonIcon />, 'end-train')}
