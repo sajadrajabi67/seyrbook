@@ -550,6 +550,7 @@ function PayeshPage({ store, back }: { store: Store; back: () => void }) {
   const activeMonth = orderedMonths.find((month) => month.id === selectedMonthId) || orderedMonths[orderedMonths.length - 1];
   const services = store.services.filter((item) => item.monthId === activeMonth?.id).sort(compareServices);
   const leaves = store.leaves.filter((item) => item.monthId === activeMonth?.id);
+  const dayNumber = (date: string) => { const p = parseJalaliDate(date); return p ? jalaliDayNumber(p.year, p.month, p.day) : null; };
   const stats = getStats(services, leaves);
   const monthIndex = orderedMonths.findIndex((month) => month.id === activeMonth?.id);
   const previousMonth = monthIndex > 0 ? orderedMonths[monthIndex - 1] : null;
@@ -573,7 +574,6 @@ function PayeshPage({ store, back }: { store: Store; back: () => void }) {
       ? getStats(store.services.filter((service) => { if (service.monthId !== previousMonth.id) return false; const day = dayNumber(service.startDate); return day !== null && day >= previousPeriodStart && day < previousPeriodStart + elapsedPeriodDays; }), store.leaves.filter((leave) => { if (leave.monthId !== previousMonth.id) return false; const day = dayNumber(leave.date); return day !== null && day >= previousPeriodStart && day < previousPeriodStart + elapsedPeriodDays; }))
       : getStats(store.services.filter((service) => service.monthId === previousMonth.id), store.leaves.filter((leave) => leave.monthId === previousMonth.id))
     : null;
-  const dayNumber = (date: string) => { const p = parseJalaliDate(date); return p ? jalaliDayNumber(p.year, p.month, p.day) : null; };
   const dateFromDayNumber = (value: number) => {
     let low = 1200, high = 1600;
     while (low < high) { const mid = Math.floor((low + high + 1) / 2); if (jalaliDayNumber(mid, 1, 1) <= value) low = mid; else high = mid - 1; }
