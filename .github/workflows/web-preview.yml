@@ -136,6 +136,10 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: npm run build -- --base=/seyrbook/
 
+      - name: Verify generated web files
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: test -s dist/index.html
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
