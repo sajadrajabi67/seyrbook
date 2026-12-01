@@ -525,6 +525,28 @@ function PayeshPage({ store, back }: { store: Store; back: () => void }) {
   const services = store.services.filter((item) => item.monthId === activeMonth?.id).sort(compareServices);
   const leaves = store.leaves.filter((item) => item.monthId === activeMonth?.id);
   const stats = getStats(services, leaves);
+  const monthIndex = orderedMonths.findIndex((month) => month.id === activeMonth?.id);
+  const previousMonth = monthIndex > 0 ? orderedMonths[monthIndex - 1] : null;
+  const todayParts = new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date());
+  const todayNumber = (type: Intl.DateTimeFormatPartTypes) => Number(todayParts.find((part) => part.type === type)?.value || 0);
+  const todayYear = todayNumber('year'), todayMonth = todayNumber('month'), todayDay = todayNumber('day');
+  const currentPeriodMonth = todayDay >= 16 ? todayMonth : (todayMonth === 1 ? 12 : todayMonth - 1);
+  const currentPeriodYear = todayDay >= 16 ? todayYear : (todayMonth === 1 ? todayYear - 1 : todayYear);
+  const currentPeriodStart = jalaliDayNumber(currentPeriodYear, currentPeriodMonth, 16);
+  const todayAbsolute = jalaliDayNumber(todayYear, todayMonth, todayDay);
+  const elapsedPeriodDays = Math.max(1, todayAbsolute - currentPeriodStart + 1);
+  const previousPeriodMonth = currentPeriodMonth === 1 ? 12 : currentPeriodMonth - 1;
+  const previousPeriodYear = currentPeriodMonth === 1 ? currentPeriodYear - 1 : currentPeriodYear;
+  const previousPeriodStart = jalaliDayNumber(previousPeriodYear, previousPeriodMonth, 16);
+  const selectedIsCurrent = monthIndex === orderedMonths.length - 1;
+  const compareCurrentStats = selectedIsCurrent
+    ? getStats(services.filter((service) => { const day = dayNumber(service.startDate); return day !== null && day >= currentPeriodStart && day <= todayAbsolute; }), leaves.filter((leave) => { const day = dayNumber(leave.date); return day !== null && day >= currentPeriodStart && day <= todayAbsolute; }))
+    : stats;
+  const comparePreviousStats = previousMonth
+    ? selectedIsCurrent
+      ? getStats(store.services.filter((service) => { if (service.monthId !== previousMonth.id) return false; const day = dayNumber(service.startDate); return day !== null && day >= previousPeriodStart && day < previousPeriodStart + elapsedPeriodDays; }), store.leaves.filter((leave) => { if (leave.monthId !== previousMonth.id) return false; const day = dayNumber(leave.date); return day !== null && day >= previousPeriodStart && day < previousPeriodStart + elapsedPeriodDays; }))
+      : getStats(store.services.filter((service) => service.monthId === previousMonth.id), store.leaves.filter((leave) => leave.monthId === previousMonth.id))
+    : null;
   const dayNumber = (date: string) => { const p = parseJalaliDate(date); return p ? jalaliDayNumber(p.year, p.month, p.day) : null; };
   const dateFromDayNumber = (value: number) => {
     let low = 1200, high = 1600;
@@ -556,7 +578,7 @@ function PayeshPage({ store, back }: { store: Store; back: () => void }) {
     const interval = durationOf(service); if (!interval) return null;
     const first = Math.floor(interval.start / 1440), last = Math.floor(Math.max(interval.start, interval.end - 1) / 1440);
     let minutes = 0;
-    for (let day = first; day <= last; day += 1) minutes += overlap(interval.start, interval.end, day * 1440 + 22 * 60, day * 1440 + 30 * 60) + overlap(interval.start, interval.end, day * 1440, day * 1440 + 6 * 60);
+    for (let day = first - 1; day <= last; day += 1) minutes += overlap(interval.start, interval.end, day * 1440 + 22 * 60, day * 1440 + 30 * 60);
     return minutes > 0 ? { service, minutes, interval } : null;
   }).filter((item): item is { service: Service; minutes: number; interval: { start: number; end: number; duration: number } } => !!item).sort((a, b) => b.minutes - a.minutes), [services]);
   const dayRows = useMemo(() => serviceDayRows.filter((row) => weekday(row.day) === 'پنجشنبه' || weekday(row.day) === 'جمعه').sort((a, b) => a.day - b.day || a.service.number - b.service.number), [serviceDayRows]);
@@ -607,6 +629,7 @@ function PayeshPage({ store, back }: { store: Store; back: () => void }) {
           ['مسافری',toFa(stats.passengerCount)],['کشیک',toFa(stats.dutyCount)],['مرخصی',toFa(stats.leaveCount)],['غذا',toFa(stats.foodCount)],['مجموع کار',stats.work],['زیر استراحت',stats.rest]
         ].map(([label,value])=><Card key={label} className="p-3"><p className="text-xs font-bold text-slate-500">{label}</p><p className="mt-2 text-lg font-black text-[#112764]">{value}</p></Card>)}
       </div>
+      <Card className="p-4">{sectionTitle('مقایسه با ماه قبل', selectedIsCurrent ? `مقایسه تا روز مشابه دوره؛ روز ${toFa(elapsedPeriodDays)}` : 'مقایسه با دوره کامل قبلی.')} {comparePreviousStats ? <div className="space-y-3"><div className="grid grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-2 border-b border-slate-100 pb-2 text-center text-xs font-bold"><span className="text-right text-slate-500">شاخص</span><span className="text-[#112764]">این ماه</span><span className="text-[#c18e20]">ماه قبل</span></div>{[['مسافری',compareCurrentStats.passengerCount,comparePreviousStats.passengerCount],['کشیک',compareCurrentStats.dutyCount,comparePreviousStats.dutyCount],['مرخصی',compareCurrentStats.leaveCount,comparePreviousStats.leaveCount],['ساعت کار',compareCurrentStats.work,comparePreviousStats.work],['زیر استراحت',compareCurrentStats.rest,comparePreviousStats.rest]].map(([label,current,previous])=><div key={String(label)} className="grid grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-2 text-center text-sm"><span className="text-right text-slate-600">{label}</span><b className="text-[#112764]">{typeof current==='number'?toFa(current):current}</b><b className="text-[#c18e20]">{typeof previous==='number'?toFa(previous):previous}</b></div>)}</div> : <p className="text-sm text-slate-400">برای مقایسه، ماه کارکرد قبلی ثبت نشده است.</p>}</Card>
       <Card className="p-4">{sectionTitle('خواب شبانه','بازه خواب: ۲۲:۰۰ تا ۰۶:۰۰؛ هم‌پوشانی واقعی هر سرویس محاسبه شده است.')}<p className="mb-3 text-2xl font-black text-[#112764]">{fmt(nightRows.reduce((sum,row)=>sum+row.minutes,0))}</p>{nightRows.length ? nightRows.map((row)=><div key={row.service.id} className="mb-2 rounded-xl bg-slate-50 p-3"><b className="text-sm">سرویس {toFa(row.service.number)} · {row.service.kind==='duty'?'کشیک':'مسافری'}</b><p className="mt-1 text-xs text-slate-500">شروع: {row.service.startDate} ساعت {row.service.startTime} · پایان: {row.service.endDate} ساعت {row.service.endTime}</p><p className="mt-1 text-xs font-bold text-[#112764]">حضور در بازه خواب: {fmt(row.minutes)}</p></div>):<p className="text-sm text-slate-400">هم‌پوشانی با بازه خواب ثبت نشده است.</p>}</Card>
       <Card className="p-4">{sectionTitle('پنجشنبه و جمعه','هر سرویس در هر تاریخ جداگانه محاسبه می‌شود؛ بدون حداقل ساعت حضور.')} {weekdayGroups.length ? weekdayGroups.map(([key,rows])=><div key={key} className="mb-3"><h3 className="mb-2 text-sm font-black text-[#112764]">{rows[0].date} · {weekday(rows[0].day)}</h3><div className="space-y-2">{rows.map((row)=>serviceLine(row))}</div></div>):<p className="text-sm text-slate-400">سرویسی در پنجشنبه یا جمعه ثبت نشده است.</p>}</Card>
       <Card className="p-4">{sectionTitle('مناسبت‌ها','فهرست مناسبت‌های داخلی برنامه؛ حضور هر سرویس در تاریخ مناسبت جداگانه نمایش داده می‌شود.')} {eventGroups.length ? eventGroups.map(([name,rows])=><div key={name} className="mb-3"><h3 className="mb-2 text-sm font-black text-[#112764]">{name}</h3><div className="space-y-2">{rows.map((row)=>serviceLine(row))}</div></div>):<p className="text-sm text-slate-400">در تاریخ‌های مناسبتی این سال، سرویسی ثبت نشده است.</p>}</Card>
