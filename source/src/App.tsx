@@ -603,10 +603,14 @@ function PayeshPage({ store, back }: { store: Store; back: () => void }) {
   const nightRows = useMemo(() => services.map((service) => {
     const interval = durationOf(service); if (!interval) return null;
     const first = Math.floor(interval.start / 1440), last = Math.floor(Math.max(interval.start, interval.end - 1) / 1440);
-    let minutes = 0;
-    for (let day = first - 1; day <= last; day += 1) minutes += overlap(interval.start, interval.end, day * 1440 + 22 * 60, day * 1440 + 30 * 60);
-    return minutes > 0 ? { service, minutes, interval } : null;
-  }).filter((item): item is { service: Service; minutes: number; interval: { start: number; end: number; duration: number } } => !!item).sort((a, b) => b.minutes - a.minutes), [services]);
+    const details: Array<{ date: string; minutes: number }> = [];
+    for (let day = first - 1; day <= last; day += 1) {
+      const minutes = overlap(interval.start, interval.end, day * 1440 + 22 * 60, day * 1440 + 30 * 60);
+      if (minutes > 0) details.push({ date: dateFromDayNumber(day), minutes });
+    }
+    const minutes = details.reduce((sum, item) => sum + item.minutes, 0);
+    return minutes > 0 ? { service, minutes, interval, details } : null;
+  }).filter((item): item is { service: Service; minutes: number; interval: { start: number; end: number; duration: number }; details: Array<{ date: string; minutes: number }> } => !!item).sort((a, b) => b.minutes - a.minutes), [services]);
   const dayRows = useMemo(() => serviceDayRows.filter((row) => weekday(row.day) === 'پنجشنبه' || weekday(row.day) === 'جمعه').sort((a, b) => a.day - b.day || a.service.number - b.service.number), [serviceDayRows]);
   const events: Record<number, Array<{ date: string; name: string }>> = {
     1405: [
@@ -617,8 +621,7 @@ function PayeshPage({ store, back }: { store: Store; back: () => void }) {
     ]
   };
   const eventRows = useMemo(() => {
-    const selectedYear = activeMonth ? Number((services.find((s) => parseJalaliDate(s.startDate))?.startDate || leaves[0]?.date || '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).split('/')[0]) : 0;
-    const years = selectedYear ? [selectedYear] : [1405, 1406];
+    const years = [1405, 1406];
     return years.flatMap((year) => (events[year] || []).flatMap((event) => {
       const day = dayNumber(event.date); if (day === null) return [];
       const matched = serviceDayRows.filter((row) => row.day === day);
@@ -626,12 +629,17 @@ function PayeshPage({ store, back }: { store: Store; back: () => void }) {
     })).sort((a, b) => a.day - b.day || a.service.number - b.service.number);
   }, [activeMonth, services, leaves, serviceDayRows]);
   const longest = useMemo(() => services.map((service) => ({ service, interval: durationOf(service) })).filter((item): item is {service: Service; interval: {start:number;end:number;duration:number}} => !!item.interval).sort((a,b) => b.interval.duration-a.interval.duration).slice(0,5), [services]);
-  const gaps = useMemo(() => services.map((service, index) => {
-    if (!index) return null;
-    const previous = services[index - 1], previousInterval = durationOf(previous), currentInterval = durationOf(service);
-    if (!previousInterval || !currentInterval || currentInterval.start < previousInterval.end) return null;
-    return { previous, service, minutes: currentInterval.start - previousInterval.end };
-  }).filter((item): item is {previous:Service;service:Service;minutes:number} => !!item), [services]);
+  const gaps = useMemo(() => {
+    const all = [...store.services].sort(compareServices);
+    return services.map((service) => {
+      const currentInterval = durationOf(service);
+      const position = all.findIndex((item) => item.id === service.id);
+      const previous = position > 0 ? all[position - 1] : null;
+      const previousInterval = previous ? durationOf(previous) : null;
+      if (!previous || !previousInterval || !currentInterval || currentInterval.start < previousInterval.end) return null;
+      return { previous, service, minutes: currentInterval.start - previousInterval.end };
+    }).filter((item): item is {previous: Service;service: Service;minutes: number} => !!item);
+  }, [services, store.services]);
   const fmt = (minutes: number) => `${toFa(Math.floor(minutes / 60))} ساعت و ${toFa(minutes % 60)} دقیقه`;
   const trainLabel = (service: Service, direction: 'start'|'end') => service.kind === 'duty' ? (service.dutyType || 'کشیک') : trainDisplay(service, direction);
   const eventGroups = useMemo(() => {
@@ -656,7 +664,7 @@ function PayeshPage({ store, back }: { store: Store; back: () => void }) {
         ].map(([label,value])=><Card key={label} className="p-3"><p className="text-xs font-bold text-slate-500">{label}</p><p className="mt-2 text-lg font-black text-[#112764]">{value}</p></Card>)}
       </div>
       <Card className="p-4">{sectionTitle('مقایسه با ماه قبل', selectedIsCurrent ? `مقایسه تا روز مشابه دوره؛ روز ${toFa(elapsedPeriodDays)}` : 'مقایسه با دوره کامل قبلی.')} {comparePreviousStats ? <div className="space-y-3"><div className="grid grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-2 border-b border-slate-100 pb-2 text-center text-xs font-bold"><span className="text-right text-slate-500">شاخص</span><span className="text-[#112764]">این ماه</span><span className="text-[#c18e20]">ماه قبل</span></div>{[['مسافری',compareCurrentStats.passengerCount,comparePreviousStats.passengerCount],['کشیک',compareCurrentStats.dutyCount,comparePreviousStats.dutyCount],['مرخصی',compareCurrentStats.leaveCount,comparePreviousStats.leaveCount],['ساعت کار',compareCurrentStats.work,comparePreviousStats.work],['زیر استراحت',compareCurrentStats.rest,comparePreviousStats.rest]].map(([label,current,previous])=><div key={String(label)} className="grid grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-2 text-center text-sm"><span className="text-right text-slate-600">{label}</span><b className="text-[#112764]">{typeof current==='number'?toFa(current):current}</b><b className="text-[#c18e20]">{typeof previous==='number'?toFa(previous):previous}</b></div>)}</div> : <p className="text-sm text-slate-400">برای مقایسه، ماه کارکرد قبلی ثبت نشده است.</p>}</Card>
-      <Card className="p-4">{sectionTitle('خواب شبانه','بازه خواب: ۲۲:۰۰ تا ۰۶:۰۰؛ هم‌پوشانی واقعی هر سرویس محاسبه شده است.')}<p className="mb-3 text-2xl font-black text-[#112764]">{fmt(nightRows.reduce((sum,row)=>sum+row.minutes,0))}</p>{nightRows.length ? nightRows.map((row)=><div key={row.service.id} className="mb-2 rounded-xl bg-slate-50 p-3"><b className="text-sm">سرویس {toFa(row.service.number)} · {row.service.kind==='duty'?'کشیک':'مسافری'}</b><p className="mt-1 text-xs text-slate-500">شروع: {row.service.startDate} ساعت {row.service.startTime} · پایان: {row.service.endDate} ساعت {row.service.endTime}</p><p className="mt-1 text-xs font-bold text-[#112764]">حضور در بازه خواب: {fmt(row.minutes)}</p></div>):<p className="text-sm text-slate-400">هم‌پوشانی با بازه خواب ثبت نشده است.</p>}</Card>
+      <Card className="p-4">{sectionTitle('خواب شبانه','بازه خواب: ۲۲:۰۰ تا ۰۶:۰۰؛ هم‌پوشانی واقعی هر سرویس محاسبه شده است.')}<p className="mb-3 text-2xl font-black text-[#112764]">{fmt(nightRows.reduce((sum,row)=>sum+row.minutes,0))}</p>{nightRows.length ? nightRows.map((row)=><div key={row.service.id} className="mb-2 rounded-xl bg-slate-50 p-3"><b className="text-sm">سرویس {toFa(row.service.number)} · {row.service.kind==='duty'?'کشیک':'مسافری'}</b><p className="mt-1 text-xs text-slate-500">شروع: {row.service.startDate} ساعت {row.service.startTime} · پایان: {row.service.endDate} ساعت {row.service.endTime}</p><p className="mt-1 text-xs font-bold text-[#112764]">حضور در بازه خواب: {fmt(row.minutes)}</p><p className="mt-1 text-[11px] text-slate-500">شب‌های درگیر: {row.details.map((item)=>`${item.date} (${fmt(item.minutes)})`).join('، ')}</p></div>):<p className="text-sm text-slate-400">هم‌پوشانی با بازه خواب ثبت نشده است.</p>}</Card>
       <Card className="p-4">{sectionTitle('پنجشنبه و جمعه','هر سرویس در هر تاریخ جداگانه محاسبه می‌شود؛ بدون حداقل ساعت حضور.')} {weekdayGroups.length ? weekdayGroups.map(([key,rows])=><div key={key} className="mb-3"><h3 className="mb-2 text-sm font-black text-[#112764]">{rows[0].date} · {weekday(rows[0].day)}</h3><div className="space-y-2">{rows.map((row)=>serviceLine(row))}</div></div>):<p className="text-sm text-slate-400">سرویسی در پنجشنبه یا جمعه ثبت نشده است.</p>}</Card>
       <Card className="p-4">{sectionTitle('مناسبت‌ها','فهرست مناسبت‌های داخلی برنامه؛ حضور هر سرویس در تاریخ مناسبت جداگانه نمایش داده می‌شود.')} {eventGroups.length ? eventGroups.map(([name,rows])=><div key={name} className="mb-3"><h3 className="mb-2 text-sm font-black text-[#112764]">{name}</h3><div className="space-y-2">{rows.map((row)=>serviceLine(row))}</div></div>):<p className="text-sm text-slate-400">در تاریخ‌های مناسبتی این سال، سرویسی ثبت نشده است.</p>}</Card>
       <Card className="p-4">{sectionTitle('طولانی‌ترین سرویس‌ها','پنج سرویس با بیشترین مدت واقعی از شروع تا پایان.')} {longest.length ? longest.map(({service,interval},index)=><div key={service.id} className="mb-2 flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"><div className="min-w-0"><b className="text-sm text-[#112764]">{toFa(index+1)}. سرویس {toFa(service.number)}</b><p className="mt-1 text-xs text-slate-500">{service.startDate} {service.startTime} تا {service.endDate} {service.endTime}</p><p className="text-xs text-slate-500">قطار رفت {trainLabel(service,'start')} · برگشت {trainLabel(service,'end')}</p></div><b className="shrink-0 text-sm text-[#112764]">{fmt(interval.duration)}</b></div>):<p className="text-sm text-slate-400">اطلاعات زمانی کامل برای رتبه‌بندی وجود ندارد.</p>}</Card>
