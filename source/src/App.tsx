@@ -387,7 +387,33 @@ function App() {
   const buildPdf = async (): Promise<File[]> => { const { jsPDF } = await import('jspdf'); const images = await buildImages(); if (!images.length) throw new Error('تصویر گزارش ساخته نشد.'); const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }); for (let index = 0; index < images.length; index += 1) { if (index) pdf.addPage('a4', 'landscape'); const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(images[index]); }); pdf.addImage(dataUrl, 'JPEG', 0, 0, A4_LANDSCAPE_WIDTH_MM, A4_LANDSCAPE_HEIGHT_MM, undefined, 'FAST'); } return [new File([pdf.output('arraybuffer')], outputFileName('pdf'), { type: 'application/pdf' })]; };
   const chooseDate = (value: string) => { setServiceField(dateTarget, value); setModal(null); focusNextServiceField(dateTarget === 'startDate' ? (form.kind === 'duty' ? 'duty-start-date' : 'start-date') : (form.kind === 'duty' ? 'duty-end-date' : 'end-date')); }; const chooseReportDate = (value: string) => { setReportInfo((current) => ({ ...current, [reportDateTarget]: value })); setModal(null); };
   const outputOptions: Array<{ kind: OutputKind; label: string; icon: React.ReactNode; testId: string }> = [{ kind: 'excel', label: 'فایل اکسل', icon: <FileSpreadsheet className="h-5 w-5" />, testId: 'excel' }, { kind: 'pdf', label: 'فایل پی‌دی‌اف', icon: <FileText className="h-5 w-5" />, testId: 'pdf' }, { kind: 'jpg', label: 'تصویر گزارش', icon: <FileImage className="h-5 w-5" />, testId: 'jpg' }];
-  return <main dir="rtl" className="min-h-screen overflow-x-hidden bg-[#f3f7fc] text-slate-800"><div className="mx-auto w-full max-w-3xl px-4 pb-28 pt-5 sm:px-6 lg:px-8">
+  return <main dir="rtl" className="responsive-app min-h-screen overflow-x-hidden bg-[#f3f7fc] text-slate-800"><style>{`
+.responsive-app { width: 100%; min-width: 0; }
+.responsive-app > div { min-width: 0; }
+.responsive-app .grid, .responsive-app .flex { min-width: 0; }
+.responsive-app .grid > *, .responsive-app .flex > * { min-width: 0; }
+.responsive-app p, .responsive-app h1, .responsive-app h2, .responsive-app h3, .responsive-app label, .responsive-app button { overflow-wrap: anywhere; }
+.responsive-app input, .responsive-app select, .responsive-app textarea { min-width: 0; max-width: 100%; }
+.responsive-app .text-xs { font-size: clamp(0.68rem, calc(0.64rem + 0.18vw), 0.75rem); }
+.responsive-app .text-sm { font-size: clamp(0.78rem, calc(0.72rem + 0.24vw), 0.875rem); }
+.responsive-app .text-base { font-size: clamp(0.9rem, calc(0.84rem + 0.28vw), 1rem); }
+.responsive-app .text-lg { font-size: clamp(1rem, calc(0.94rem + 0.3vw), 1.125rem); }
+.responsive-app .text-xl { font-size: clamp(1.12rem, calc(1.02rem + 0.4vw), 1.25rem); }
+.responsive-app .text-3xl { font-size: clamp(1.55rem, calc(1.35rem + 1vw), 1.875rem); }
+.responsive-app [class~="text-[10px]"] { font-size: clamp(0.58rem, calc(0.55rem + 0.12vw), 0.625rem); }
+.responsive-app [class~="text-[11px]"] { font-size: clamp(0.64rem, calc(0.61rem + 0.12vw), 0.6875rem); }
+.responsive-app [class~="text-[12px]"] { font-size: clamp(0.7rem, calc(0.66rem + 0.16vw), 0.75rem); }
+.responsive-app [class~="text-[13px]"] { font-size: clamp(0.76rem, calc(0.72rem + 0.16vw), 0.8125rem); }
+.responsive-app [class~="text-[16px]"] { font-size: clamp(0.9rem, calc(0.84rem + 0.28vw), 1rem); }
+.responsive-app [class~="text-[17px]"] { font-size: clamp(0.96rem, calc(0.9rem + 0.28vw), 1.0625rem); }
+.responsive-app [class~="text-[20px]"] { font-size: clamp(1.08rem, calc(1rem + 0.42vw), 1.25rem); }
+.responsive-app [class~="text-[29px]"] { font-size: clamp(1.45rem, calc(1.2rem + 1.4vw), 1.8125rem); }
+.responsive-app [class~="text-[44px]"] { font-size: clamp(2rem, calc(1.5rem + 4vw), 2.75rem); }
+@media (max-width: 360px) {
+  .responsive-app > div { padding-left: 0.75rem; padding-right: 0.75rem; }
+  .responsive-app .home-shell { padding-left: 0; padding-right: 0; }
+}
+`}</style><div className="mx-auto w-full max-w-3xl px-4 pb-28 pt-5 sm:px-6 lg:px-8">
     {page === 'home' && <section className="home-shell mx-auto w-full max-w-[390px] space-y-3 px-1 pb-5 text-[#12296b]">
       <header className="flex items-center justify-between gap-3 px-1 pt-1">
         <div className="flex min-w-0 items-center gap-2"><svg aria-hidden="true" viewBox="0 0 100 60" className="h-12 w-12 shrink-0 rounded-xl bg-[#12296b] p-1.5"><path d="M5 13 H66 Q76 13 81 23 L93 42 Q96 49 87 49 H77 Q70 49 69 42 H84 M5 49 H86" fill="none" stroke="#ffffff" strokeWidth="5.5" strokeLinecap="square" strokeLinejoin="round"/><path d="M76 42 H87" fill="none" stroke="#ffffff" strokeWidth="5.5" strokeLinecap="round"/></svg><div className="min-w-0 text-right"><h1 data-testid="home-title" className="text-[29px] font-[950] leading-tight tracking-tight text-[#12296b]">سیربوک</h1><p className="text-[11px] leading-tight text-[#5b6788]">دفتر همراه سیر لکوموتیوران</p></div></div>
