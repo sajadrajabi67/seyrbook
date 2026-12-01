@@ -1,0 +1,35 @@
+name: Publish Seyrbook Monitoring Prototype
+on:
+  push:
+    branches:
+      - prototype/service-monitoring
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout prototype branch
+        uses: actions/checkout@v4
+      - name: Prepare prototype site
+        run: |
+          mkdir -p site
+          cp prototype/index.html site/index.html
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload prototype
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Publish prototype only
+        id: deployment
+        uses: actions/deploy-pages@v4
