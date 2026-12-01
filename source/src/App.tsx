@@ -549,7 +549,9 @@ function PayeshPage({ store, back }: { store: Store; back: () => void }) {
   const [selectedMonthId, setSelectedMonthId] = useState(orderedMonths[orderedMonths.length - 1]?.id || '');
   const [expandedSections, setExpandedSections] = useState({ sleep: false, weekdays: false, longest: false, gaps: false });
   const activeMonth = orderedMonths.find((month) => month.id === selectedMonthId) || orderedMonths[orderedMonths.length - 1];
-  const services = store.services.filter((item) => item.monthId === activeMonth?.id).sort(compareServices);
+  // زیر استراحت در خود صفحه پایش دوباره از زمان‌های واقعی همه ماه‌ها محاسبه می‌شود.
+  const recalculatedAllServices = orderAndRecalculate(store.services);
+  const services = recalculatedAllServices.filter((item) => item.monthId === activeMonth?.id).sort(compareServices);
   const leaves = store.leaves.filter((item) => item.monthId === activeMonth?.id);
   const dayNumber = (date: string) => { const p = parseJalaliDate(date); return p ? jalaliDayNumber(p.year, p.month, p.day) : null; };
   const stats = getStats(services, leaves);
@@ -638,7 +640,7 @@ function PayeshPage({ store, back }: { store: Store; back: () => void }) {
   }, [activeMonth, services, leaves, serviceDayRows]);
   const longest = useMemo(() => services.map((service) => ({ service, interval: durationOf(service) })).filter((item): item is {service: Service; interval: {start:number;end:number;duration:number}} => !!item.interval).sort((a,b) => b.interval.duration-a.interval.duration).slice(0,5).sort((a,b) => a.service.number-b.service.number), [services]);
   const gaps = useMemo(() => {
-    const all = [...store.services].sort(compareServices);
+    const all = orderAndRecalculate(store.services).sort(compareServices);
     return services.map((service) => {
       const currentInterval = durationOf(service);
       const position = all.findIndex((item) => item.id === service.id);
@@ -667,7 +669,7 @@ function PayeshPage({ store, back }: { store: Store; back: () => void }) {
   }, [dayRows]);
   const sectionTitle = (title: string, subtitle?: string) => <div className="mb-3"><h2 className="text-base font-black text-[#112764]">{title}</h2>{subtitle && <p className="mt-1 text-xs leading-6 text-slate-500">{subtitle}</p>}</div>;
   const accordionHeading = (title: string, subtitle: string, section: keyof typeof expandedSections) => <button type="button" aria-expanded={expandedSections[section]} onClick={() => setExpandedSections((current) => ({ ...current, [section]: !current[section] }))} className="flex w-full items-center justify-between gap-3 rounded-xl text-right"><span className="min-w-0 flex-1">{sectionTitle(title, subtitle)}</span><span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 transition ${expandedSections[section] ? 'rotate-180 border-[#112764] bg-blue-50 text-[#112764]' : 'border-blue-200 bg-white text-[#112764] shadow-sm'}`}><ChevronDown className="h-5 w-5" /></span></button>;
-  const serviceLine = (row: {service: Service; date?: string; minutes?: number; event?: string}) => <div key={row.service.id + (row.date || '')} className="rounded-xl bg-slate-50 p-3"><div className="flex items-center justify-between gap-2"><b className="text-sm text-[#112764]">سرویس شماره {toFa(row.service.number)}</b><span className="text-xs font-bold text-slate-500">{row.service.kind === 'duty' ? 'کشیک' : 'مسافری'}</span></div><p className="mt-2 text-xs leading-6 text-slate-600">شروع: {row.service.startDate} ساعت {row.service.startTime} · پایان: {row.service.endDate} ساعت {row.service.endTime}</p><p className="mt-1 text-xs leading-6 text-slate-600">قطار رفت: {trainLabel(row.service,'start')} · قطار برگشت: {trainLabel(row.service,'end')}</p>{row.minutes !== undefined && <p className="mt-2 text-xs font-black text-[#112764]">مدت حضور در این تاریخ: {fmt(row.minutes)}</p>}</div>;
+  const serviceLine = (row: {service: Service; date?: string; minutes?: number; event?: string}) => <div key={row.service.id + (row.date || '')} className="rounded-xl bg-slate-50 p-3"><div className="flex items-center justify-between gap-2"><b className="text-sm text-[#112764]">سرویس شماره {toFa(row.service.number)}</b><span className="text-xs font-bold text-slate-500">{row.service.kind === 'duty' ? 'کشیک' : 'مسافری'}</span></div>{row.date && <p className="mt-2 text-xs font-black text-[#112764]">تاریخ واقعی حضور: {row.date}</p>}<p className="mt-2 text-xs leading-6 text-slate-600">شروع: {row.service.startDate} ساعت {row.service.startTime} · پایان: {row.service.endDate} ساعت {row.service.endTime}</p><p className="mt-1 text-xs leading-6 text-slate-600">قطار رفت: {trainLabel(row.service,'start')} · قطار برگشت: {trainLabel(row.service,'end')}</p>{row.minutes !== undefined && <p className="mt-2 text-xs font-black text-[#112764]">مدت حضور در این تاریخ: {fmt(row.minutes)}</p>}</div>;
   return <section data-testid="payesh-page" className="space-y-4">
     <Header title="پایش" back={back} />
     <Card className="p-3"><label className="mb-2 block text-xs font-bold text-slate-500">انتخاب ماه کارکرد</label><select data-testid="payesh-month-select" value={activeMonth?.id || ''} onChange={(e)=>setSelectedMonthId(e.target.value)} className="input w-full">{orderedMonths.map((month)=><option key={month.id} value={month.id}>{month.name}</option>)}</select></Card>
