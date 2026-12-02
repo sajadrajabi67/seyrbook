@@ -378,7 +378,7 @@ jobs:
                               super.onPageFinished(view, url);
                               String script = "(function(){"
                                   + "if(document.getElementById('seyrbook-wrs-extract'))return;"
-                                  + "if(!location.hostname.endsWith('wrs.rai.ir'))return;"
+                                  + "if(location.hostname!=='wrs.rai.ir'||location.pathname.toLowerCase().indexOf('kilometrajreport.aspx')<0)return;"
                                   + "var b=document.createElement('button');b.id='seyrbook-wrs-extract';"
                                   + "b.textContent='دریافت گزارش در سیربوک';"
                                   + "b.style.cssText='position:fixed;z-index:2147483647;top:10px;left:10px;background:#112764;color:white;border:0;border-radius:12px;padding:13px 16px;font: bold 15px sans-serif;box-shadow:0 2px 12px #555;';"
