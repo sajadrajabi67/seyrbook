@@ -283,6 +283,131 @@ jobs:
           }
           JAVA
 
+          cat > "$PACKAGE_DIR/WrsConnectorPlugin.java" <<JAVA
+          package $PACKAGE;
+
+          import android.annotation.SuppressLint;
+          import android.app.Dialog;
+          import android.graphics.Color;
+          import android.net.Uri;
+          import android.view.Gravity;
+          import android.view.ViewGroup;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.SslErrorHandler;
+          import android.net.http.SslError;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.Button;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          @CapacitorPlugin(name = "WrsConnector")
+          public class WrsConnectorPlugin extends Plugin {
+              private Dialog activeDialog;
+
+              @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+              @PluginMethod
+              public void openReport(PluginCall call) {
+                  getActivity().runOnUiThread(() -> {
+                      if (activeDialog != null && activeDialog.isShowing()) {
+                          call.reject("پنجره اتصال WRS از قبل باز است.");
+                          return;
+                      }
+                      Dialog dialog = new Dialog(getActivity());
+                      activeDialog = dialog;
+                      LinearLayout root = new LinearLayout(getActivity());
+                      root.setOrientation(LinearLayout.VERTICAL);
+                      root.setBackgroundColor(Color.WHITE);
+                      LinearLayout header = new LinearLayout(getActivity());
+                      header.setGravity(Gravity.CENTER_VERTICAL);
+                      header.setPadding(16, 8, 12, 8);
+                      header.setBackgroundColor(Color.rgb(17, 39, 100));
+                      TextView heading = new TextView(getActivity());
+                      heading.setText("سامانه WRS — ورود و دریافت گزارش");
+                      heading.setTextColor(Color.WHITE);
+                      heading.setTextSize(15);
+                      heading.setGravity(Gravity.CENTER_VERTICAL);
+                      header.addView(heading, new LinearLayout.LayoutParams(0, 52, 1));
+                      Button close = new Button(getActivity());
+                      close.setText("بستن");
+                      header.addView(close, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 48));
+                      root.addView(header);
+                      WebView web = new WebView(getActivity());
+                      web.getSettings().setJavaScriptEnabled(true);
+                      web.getSettings().setDomStorageEnabled(true);
+                      web.getSettings().setDatabaseEnabled(true);
+                      android.webkit.CookieManager.getInstance().setAcceptCookie(true);
+                      android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+                      web.setWebChromeClient(new WebChromeClient());
+                      web.addJavascriptInterface(new Object() {
+                          @JavascriptInterface
+                          public void sendReport(String json, String pageUrl, String pageTitle) {
+                              getActivity().runOnUiThread(() -> {
+                                  try {
+                                      JSObject result = new JSObject();
+                                      result.put("reportJson", json);
+                                      result.put("pageUrl", pageUrl);
+                                      result.put("title", pageTitle);
+                                      call.resolve(result);
+                                      dialog.dismiss();
+                                  } catch (Exception error) {
+                                      call.reject("خواندن گزارش WRS ناموفق بود: " + error.getMessage());
+                                  }
+                              });
+                          }
+                      }, "WrsBridge");
+                      web.setWebViewClient(new WebViewClient() {
+                          @Override
+                          public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                              Uri uri = request.getUrl();
+                              return !"https".equalsIgnoreCase(uri.getScheme()) || !"wrs.rai.ir".equalsIgnoreCase(uri.getHost());
+                          }
+                          @Override
+                          public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                              handler.cancel();
+                          }
+                          @Override
+                          public void onPageFinished(WebView view, String url) {
+                              super.onPageFinished(view, url);
+                              String script = "(function(){"
+                                  + "if(document.getElementById('seyrbook-wrs-extract'))return;"
+                                  + "if(!location.hostname.endsWith('wrs.rai.ir'))return;"
+                                  + "var b=document.createElement('button');b.id='seyrbook-wrs-extract';"
+                                  + "b.textContent='دریافت گزارش در سیربوک';"
+                                  + "b.style.cssText='position:fixed;z-index:2147483647;top:10px;left:10px;background:#112764;color:white;border:0;border-radius:12px;padding:13px 16px;font: bold 15px sans-serif;box-shadow:0 2px 12px #555;';"
+                                  + "b.onclick=function(){try{var tables=Array.from(document.querySelectorAll('table')).map(function(t){return Array.from(t.querySelectorAll('tr')).map(function(tr){return Array.from(tr.querySelectorAll('th,td')).map(function(td){return (td.innerText||td.textContent||'').trim();});}).filter(function(r){return r.length;});}).filter(function(t){return t.length;});"
+                                  + "var payload={rows:tables.flat(),tables:tables,text:(document.body&&document.body.innerText)||''};"
+                                  + "window.WrsBridge.sendReport(JSON.stringify(payload),location.href,document.title);"
+                                  + "}catch(e){alert('استخراج گزارش انجام نشد: '+e.message);}};"
+                                  + "document.body.appendChild(b);"
+                                  + "})();";
+                              view.evaluateJavascript(script, null);
+                          }
+                      });
+                      root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+                      close.setOnClickListener(v -> {
+                          if (call.getState() == PluginCall.CALLBACK_ID) call.reject("اتصال WRS توسط کاربر بسته شد.");
+                          dialog.dismiss();
+                      });
+                      dialog.setContentView(root);
+                      dialog.setOnCancelListener(d -> call.reject("اتصال WRS بسته شد."));
+                      dialog.setOnDismissListener(d -> { web.stopLoading(); web.destroy(); activeDialog = null; });
+                      dialog.getWindow();
+                      dialog.show();
+                      dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                      web.loadUrl("https://wrs.rai.ir/");
+                  });
+              }
+          }
+          JAVA
+
           # Add a native Android home-screen widget backed by the app's local service data.
           mkdir -p "$PWD/android/app/src/main/res/layout" "$PWD/android/app/src/main/res/xml" "$PWD/android/app/src/main/res/drawable" "$PWD/android/app/src/main/res/values" "$PWD/android/app/src/main/res/font"
           curl -L --fail --retry 3 "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-Regular.ttf" -o "$PWD/android/app/src/main/res/font/vazirmatn_regular.ttf"
@@ -576,6 +701,7 @@ jobs:
                   registerPlugin(NativeDownloadsPlugin.class);
                   registerPlugin(NativeSpeechRecognitionPlugin.class);
                   registerPlugin(NativeWidgetPlugin.class);
+                  registerPlugin(WrsConnectorPlugin.class);
                   super.onCreate(savedInstanceState);
 
                   // Resize the Android WebView when the software keyboard opens.
