@@ -343,6 +343,13 @@ jobs:
                       WebView web = new WebView(getActivity());
                       web.getSettings().setJavaScriptEnabled(true);
                       web.getSettings().setDomStorageEnabled(true);
+                      // Fit wide/desktop WRS pages into the phone viewport while keeping pinch zoom available.
+                      web.getSettings().setUseWideViewPort(true);
+                      web.getSettings().setLoadWithOverviewMode(true);
+                      web.getSettings().setSupportZoom(true);
+                      web.getSettings().setBuiltInZoomControls(true);
+                      web.getSettings().setDisplayZoomControls(false);
+                      web.getSettings().setTextZoom(100);
                       web.getSettings().setDatabaseEnabled(true);
                       android.webkit.CookieManager.getInstance().setAcceptCookie(true);
                       android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
