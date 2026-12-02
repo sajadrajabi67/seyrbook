@@ -1,6 +1,13 @@
 name: Build Isolated Seyrbook WRS Test APK
-# Manual-only workflow. Never runs on push and never uses production signing secrets.
+# Isolated test branch only. Never runs on main or production branches.
 on:
+  push:
+    branches:
+      - experiment/wrs-connector
+    paths:
+      - '.github/workflows/build-wrs-test.yml'
+      - 'source/src/**'
+      - 'سیربوک.zip'
   workflow_dispatch:
 
 jobs:
