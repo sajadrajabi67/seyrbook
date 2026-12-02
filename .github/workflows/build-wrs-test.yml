@@ -317,6 +317,12 @@ jobs:
               @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
               @PluginMethod
               public void openReport(PluginCall call) {
+                  final String wrsUsername = call.getString("username", "");
+                  final String wrsPassword = call.getString("password", "");
+                  if (wrsUsername.trim().isEmpty() || wrsPassword.isEmpty()) {
+                      call.reject("کد پرسنلی و رمز عبور را وارد کنید.");
+                      return;
+                  }
                   getActivity().runOnUiThread(() -> {
                       if (activeDialog != null && activeDialog.isShowing()) {
                           call.reject("پنجره اتصال WRS از قبل باز است.");
@@ -385,6 +391,32 @@ jobs:
                           @Override
                           public void onPageFinished(WebView view, String url) {
                               super.onPageFinished(view, url);
+                              // Automatically fill the official WRS login form, then navigate the
+                              // two known report menus. Credentials are transient and never persisted.
+                              if ("https".equalsIgnoreCase(Uri.parse(url).getScheme())
+                                      && "wrs.rai.ir".equalsIgnoreCase(Uri.parse(url).getHost())) {
+                                  String automation = "(function(){try{"
+                                      + "if(location.hostname!=='wrs.rai.ir')return;"
+                                      + "var pass=document.querySelector('input[type=password]');"
+                                      + "if(pass&&!sessionStorage.getItem('seyrbook-wrs-login-sent')){"
+                                      + "var visible=function(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);};"
+                                      + "var inputs=Array.from(document.querySelectorAll('input')).filter(visible);"
+                                      + "var user=inputs.find(function(e){var s=((e.name||'')+' '+(e.id||'')+' '+(e.placeholder||'')+' '+(e.getAttribute('aria-label')||'')).toLowerCase();return e!==pass&&(/user|login|person|code|کاربر|پرسنلی|کد/.test(s)||['text','number','email'].includes((e.type||'').toLowerCase()));});"
+                                      + "if(user){user.focus();user.value=" + org.json.JSONObject.quote(wrsUsername) + ";user.dispatchEvent(new Event('input',{bubbles:true}));user.dispatchEvent(new Event('change',{bubbles:true}));}"
+                                      + "pass.focus();pass.value=" + org.json.JSONObject.quote(wrsPassword) + ";pass.dispatchEvent(new Event('input',{bubbles:true}));pass.dispatchEvent(new Event('change',{bubbles:true}));"
+                                      + "sessionStorage.setItem('seyrbook-wrs-login-sent','1');"
+                                      + "var form=pass.form;var submit=form&&form.querySelector('button[type=submit],input[type=submit],button:not([type]),input[type=button]');"
+                                      + "if(submit)submit.click();else if(form)form.requestSubmit?form.requestSubmit():form.submit();return;}"
+                                      + "if(location.pathname.toLowerCase().indexOf('kilometrajreport.aspx')>=0)return;"
+                                      + "var clean=function(s){return (s||'').replace(/\\s+/g,' ').trim();};"
+                                      + "var clickText=function(needle){var els=Array.from(document.querySelectorAll('a,button,[role=menuitem],li,span,div')).filter(function(e){return visible(e)&&clean(e.innerText||e.textContent).indexOf(needle)>=0&&clean(e.innerText||e.textContent).length<100;});"
+                                      + "els.sort(function(a,b){return clean(a.innerText||a.textContent).length-clean(b.innerText||b.textContent).length;});if(els.length){els[0].click();return true;}return false;};"
+                                      + "var step=sessionStorage.getItem('seyrbook-wrs-menu-step')||'0';"
+                                      + "if(step==='0'&&clickText('مأمورین موظف')){sessionStorage.setItem('seyrbook-wrs-menu-step','1');return;}"
+                                      + "if(step==='1'&&clickText('گزارش سیرهای انجام‌شده')){sessionStorage.setItem('seyrbook-wrs-menu-step','2');return;}"
+                                      + "}catch(e){}})();";
+                                  view.evaluateJavascript(automation, null);
+                              }
                               String script = "(function(){"
                                   + "if(document.getElementById('seyrbook-wrs-extract'))return;"
                                   + "if(location.hostname!=='wrs.rai.ir'||location.pathname.toLowerCase().indexOf('kilometrajreport.aspx')<0)return;"
