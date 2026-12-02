@@ -393,13 +393,12 @@ jobs:
                       });
                       root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
                       close.setOnClickListener(v -> {
-                          if (call.getState() == PluginCall.CALLBACK_ID) call.reject("اتصال WRS توسط کاربر بسته شد.");
+                          call.reject("اتصال WRS توسط کاربر بسته شد.");
                           dialog.dismiss();
                       });
                       dialog.setContentView(root);
                       dialog.setOnCancelListener(d -> call.reject("اتصال WRS بسته شد."));
                       dialog.setOnDismissListener(d -> { web.stopLoading(); web.destroy(); activeDialog = null; });
-                      dialog.getWindow();
                       dialog.show();
                       dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
                       web.loadUrl("https://wrs.rai.ir/");
