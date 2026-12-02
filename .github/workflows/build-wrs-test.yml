@@ -412,7 +412,7 @@ jobs:
                                       + "var clickText=function(needle){var els=Array.from(document.querySelectorAll('a,button,[role=menuitem],li,span,div')).filter(function(e){return visible(e)&&clean(e.innerText||e.textContent).indexOf(needle)>=0&&clean(e.innerText||e.textContent).length<100;});"
                                       + "els.sort(function(a,b){return clean(a.innerText||a.textContent).length-clean(b.innerText||b.textContent).length;});if(els.length){els[0].click();return true;}return false;};"
                                       + "var step=sessionStorage.getItem('seyrbook-wrs-menu-step')||'0';"
-                                      + "var attempts=0;var navTimer=setInterval(function(){try{attempts++;if(location.pathname.toLowerCase().indexOf('kilometrajreport.aspx')>=0||step==='2'){clearInterval(navTimer);return;}"
+                                      + "var attempts=0;var navTimer=setInterval(function(){try{attempts++;if(location.pathname.toLowerCase().indexOf('kilometrajreport.aspx')>=0||step==='3'){clearInterval(navTimer);return;}"
                                       + "if(step==='0'&&(clickText('همبهرگیری')||clickText('همبهگیری'))){step='1';sessionStorage.setItem('seyrbook-wrs-menu-step','1');}"
                                       + "else if(step==='1'&&clickText('مأمورین موظف')){step='2';sessionStorage.setItem('seyrbook-wrs-menu-step','2');}"
                                       + "else if(step==='2'&&clickText('گزارش سیرهای انجام‌شده')){step='3';sessionStorage.setItem('seyrbook-wrs-menu-step','3');clearInterval(navTimer);}"
