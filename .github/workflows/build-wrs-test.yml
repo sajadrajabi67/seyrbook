@@ -477,14 +477,32 @@ jobs:
                             getActivity().runOnUiThread(() -> {
                                 if (!reportPageReady || wrsWeb == null) { call.reject("ابتدا صفحه گزارش را باز کنید."); return; }
                                 extractCall = call;
-                                String script = "(function(){try{var clean=function(s){return(s||'').replace(/\\s+/g,' ').trim();};"
-                          + "var clicked=false,tries=0;var timer=setInterval(function(){tries++;"
-                          + "if(!clicked){var els=Array.from(document.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button]'));"
+                                String script = "(function(){try{"
+                          + "var clean=function(s){return(s||'').replace(/\\s+/g,' ').trim();};"
+                          + "var visible=function(e){var r=e.getBoundingClientRect();var s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none';};"
+                          + "var clicked=false,tries=0,lastSignature='',stable=0;"
+                          + "var timer=setInterval(function(){tries++;"
+                          + "if(!clicked){var els=Array.from(document.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button]')).filter(visible);"
                           + "var target=els.find(function(e){var t=clean(e.innerText||e.textContent||e.value||e.getAttribute('aria-label'));return /اطلاعات.*سیر.*(بک|بار|وارد)|سیر.*بک.*وارد/.test(t)||t.indexOf('اطلاعات سیر')>=0;});"
                           + "if(target){clicked=true;target.click();}}"
-                          + "var tables=Array.from(document.querySelectorAll('table')).map(function(t){return Array.from(t.querySelectorAll('tr')).map(function(tr){return Array.from(tr.querySelectorAll('th,td')).map(function(td){return clean(td.innerText||td.textContent);});}).filter(function(r){return r.length;});}).filter(function(t){return t.length>0&&t.some(function(r){return r.some(function(c){return c.length>0;});});});"
-                          + "if(tables.length){clearInterval(timer);var payload={rows:tables.reduce(function(a,t){return a.concat(t);},[]),tables:tables,text:(document.body&&document.body.innerText)||''};window.WrsBridge.reportExtracted(JSON.stringify(payload),location.href,document.title);return;}"
-                          + "if(tries>=50){clearInterval(timer);window.WrsBridge.reportError('پس از اجرای گزارش، جدول قابل دریافت نبود.');}},500);"
+                          + "var candidates=Array.from(document.querySelectorAll('table')).filter(visible).map(function(t){"
+                          + "var rows=Array.from(t.querySelectorAll('tr')).map(function(tr){return Array.from(tr.querySelectorAll('th,td')).map(function(td){return clean(td.innerText||td.textContent);});}).filter(function(r){return r.some(Boolean);});"
+                          + "var cols=rows.reduce(function(m,r){return Math.max(m,r.length);},0);"
+                          + "var txt=clean(t.innerText||t.textContent);"
+                          + "var keywords=(/کیلومتر|قطار|تاریخ|سیر|مبدا|مبدأ|مقصد|شماره/i.test(txt)?1:0);"
+                          + "return {rows:rows,cols:cols,txt:txt,score:(rows.length*10)+(cols*4)+(keywords*25)};"
+                          + "}).filter(function(x){return x.rows.length>=2&&x.cols>=3&&x.txt.length>10;});"
+                          + "if(candidates.length){candidates.sort(function(a,b){return b.score-a.score;});"
+                          + "var best=candidates[0],ties=candidates.filter(function(x){return x.score===best.score;});"
+                          + "var signature=best.rows.length+'x'+best.cols+'|'+best.txt.slice(0,500);"
+                          + "if(signature===lastSignature)stable++;else{lastSignature=signature;stable=0;}"
+                          + "if(stable>=2){clearInterval(timer);"
+                          + "if(ties.length>1){window.WrsBridge.reportError('چند جدول مشابه در صفحه پیدا شد؛ برای جلوگیری از دریافت جدول اشتباه، گزارش به‌صورت مبهم تشخیص داده شد. تعداد جدول‌های مشابه: '+ties.length);return;}"
+                          + "var payload={rows:best.rows,tables:[best.rows],text:(document.body&&document.body.innerText)||'',tableCount:candidates.length,selectedTableScore:best.score};"
+                          + "window.WrsBridge.reportExtracted(JSON.stringify(payload),location.href,document.title);return;}}"
+                          + "if(tries>=60){clearInterval(timer);"
+                          + "if(candidates.length===0)window.WrsBridge.reportError('پس از اجرای گزارش، جدول داده‌ای قابل دریافت پیدا نشد. صفحه گزارش باز است، اما جدول هنوز بارگذاری نشده یا ساختار آن قابل تشخیص نیست.');"
+                          + "else window.WrsBridge.reportError('جدول گزارش پایدار نشد یا چند جدول هم‌امتیاز وجود داشت؛ برای جلوگیری از انتخاب اشتباه، دریافت متوقف شد.');}},500);"
                           + "}catch(e){window.WrsBridge.reportError('استخراج گزارش انجام نشد: '+e.message);}})();";
                       wrsWeb.evaluateJavascript(script, null);
                                 handler.postDelayed(() -> { if (extractCall == call) { extractCall.reject("جدول گزارش در زمان مجاز دریافت نشد."); extractCall = null; } }, 30000);
