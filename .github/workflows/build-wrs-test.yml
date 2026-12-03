@@ -1007,3 +1007,5 @@ jobs:
 # Rebuild requested after adding the WRS screen and native WebView connector.
 
 # Rebuild trigger: retry after qualifying the Android View visibility constants.
+
+# Rebuild trigger: monitor the authenticated landing page body for logout text.
