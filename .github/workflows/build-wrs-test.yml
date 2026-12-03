@@ -886,8 +886,12 @@ jobs:
           }
           GRADLE
 
-      - name: Build unsigned-by-production debug APK
+      - name: Build isolated WRS test APK with stable signing
         working-directory: ${{ env.PROJECT_DIR }}/android
+        env:
+          ORG_GRADLE_PROJECT_SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           chmod +x gradlew
