@@ -477,7 +477,7 @@ jobs:
                             getActivity().runOnUiThread(() -> {
                                 if (!reportPageReady || wrsWeb == null) { call.reject("ابتدا صفحه گزارش را باز کنید."); return; }
                                 extractCall = call;
-                                String script = "(function(){try{var clean=function(s){return(s||'').replace(/\\\\s+/g,' ').trim();};"
+                                String script = "(function(){try{var clean=function(s){return(s||'').replace(/\\s+/g,' ').trim();};"
                           + "var clicked=false,tries=0;var timer=setInterval(function(){tries++;"
                           + "if(!clicked){var els=Array.from(document.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button]'));"
                           + "var target=els.find(function(e){var t=clean(e.innerText||e.textContent||e.value||e.getAttribute('aria-label'));return /اطلاعات.*سیر.*(بک|بار|وارد)|سیر.*بک.*وارد/.test(t)||t.indexOf('اطلاعات سیر')>=0;});"
