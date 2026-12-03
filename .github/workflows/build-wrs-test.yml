@@ -475,7 +475,7 @@ jobs:
                   if (value == null) return "(پیام خالی)";
                   String safe = value.replaceAll(
                       "(?i)(password|passwd|token|authorization|cookie|fedauth)\\s*[:=]\\s*[^\\s,;]+",
-                      "$1=[حذف شد]"
+                      "مقدار=[حذف شد]"
                   );
                   if (safe.length() > 1000) safe = safe.substring(0, 1000) + "…";
                   return safe;
