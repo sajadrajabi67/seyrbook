@@ -820,3 +820,5 @@ export default App;
 // WRS two-WebView login-to-kilometraj flow rebuild marker.
 
 // WRS third-button extraction validation build trigger; first and second actions remain unchanged.
+
+// Trigger isolated WRS build after package-id safety correction.
