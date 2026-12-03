@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - experiment/wrs-connector
+      - experiment/wrs-third-button-fix
     paths:
       - '.github/workflows/build-wrs-test.yml'
       - 'source/src/**'
