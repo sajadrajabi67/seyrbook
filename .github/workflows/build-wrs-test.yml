@@ -344,7 +344,7 @@ jobs:
                               dialog.dismiss();
                           }
                       };
-                      timeoutHandler.postDelayed(timeoutTask, 90000);
+                      timeoutHandler.postDelayed(timeoutTask, 20000);
                       LinearLayout root = new LinearLayout(getActivity());
                       root.setOrientation(LinearLayout.VERTICAL);
                       root.setBackgroundColor(Color.WHITE);
