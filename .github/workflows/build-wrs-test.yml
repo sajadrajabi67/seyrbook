@@ -370,8 +370,8 @@ jobs:
                           public void openReportPage() {
                               getActivity().runOnUiThread(() -> {
                                   if (reportWebHolder[0] != null) {
-                                      reportWebHolder[0].setVisibility(View.VISIBLE);
-                                      web.setVisibility(View.GONE);
+                                      reportWebHolder[0].setVisibility(android.view.View.VISIBLE);
+                                      web.setVisibility(android.view.View.GONE);
                                       return;
                                   }
                                   // Keep the authenticated login WebView alive underneath.
@@ -445,7 +445,7 @@ jobs:
                                       }
                                   });
                                   root.addView(reportWeb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-                                  web.setVisibility(View.GONE);
+                                  web.setVisibility(android.view.View.GONE);
                                   reportWeb.loadUrl("https://wrs.rai.ir/Pages/kilometrajReport.aspx");
                               });
                           }
