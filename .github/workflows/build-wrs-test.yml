@@ -126,6 +126,8 @@ jobs:
           import android.content.ContentValues;
           import android.content.Intent;
           import android.net.Uri;
+          import android.os.Handler;
+          import android.os.Looper;
           import android.os.Build;
           import android.os.Environment;
           import android.provider.MediaStore;
@@ -335,6 +337,14 @@ jobs:
                       }
                       Dialog dialog = new Dialog(getActivity());
                       activeDialog = dialog;
+                      Handler timeoutHandler = new Handler(Looper.getMainLooper());
+                      Runnable timeoutTask = () -> {
+                          if (activeDialog == dialog && dialog.isShowing()) {
+                              call.reject("اتصال به سامانه WRS بیش از ۹۰ ثانیه طول کشید. ورود یا پاسخ سامانه کامل نشد؛ دوباره تلاش کنید.");
+                              dialog.dismiss();
+                          }
+                      };
+                      timeoutHandler.postDelayed(timeoutTask, 90000);
                       LinearLayout root = new LinearLayout(getActivity());
                       root.setOrientation(LinearLayout.VERTICAL);
                       root.setBackgroundColor(Color.WHITE);
@@ -559,7 +569,7 @@ jobs:
                       });
                       dialog.setContentView(root);
                       dialog.setOnCancelListener(d -> call.reject("اتصال WRS بسته شد."));
-                      dialog.setOnDismissListener(d -> { web.stopLoading(); web.destroy(); if (reportWebHolder[0] != null) { reportWebHolder[0].stopLoading(); reportWebHolder[0].destroy(); reportWebHolder[0] = null; } activeDialog = null; });
+                      dialog.setOnDismissListener(d -> { timeoutHandler.removeCallbacks(timeoutTask); web.stopLoading(); web.destroy(); if (reportWebHolder[0] != null) { reportWebHolder[0].stopLoading(); reportWebHolder[0].destroy(); reportWebHolder[0] = null; } activeDialog = null; });
                       dialog.show();
                       dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
                       // Keep the hidden WRS WebView running without dimming the app or intercepting touches.
