@@ -412,19 +412,18 @@ jobs:
                                       + "var form=pass.form;var submit=form&&form.querySelector('button[type=submit],input[type=submit],button:not([type]),input[type=button]');"
                                       + "if(submit)submit.click();else if(form)form.requestSubmit?form.requestSubmit():form.submit();return;}"
                                       + "var body=clean(document.body&&document.body.innerText);"
-                                      + "var authenticated=!document.querySelector('input[type=password]')&&(/خروج|همبهرگیری|مأمورین موظف|سامانه/.test(body));"
+                                      + "var authenticated=!document.querySelector('input[type=password]')&&(/خروج|همبهرگیری|مأمورین موظف/.test(body));"
                                       + "if(authenticated&&!sessionStorage.getItem('seyrbook-wrs-auth-ok')){sessionStorage.setItem('seyrbook-wrs-auth-ok','1');location.href='https://wrs.rai.ir/Pages/kilometrajReport.aspx';return;}"
                                       + "return;}"
                                       + "var candidates=Array.from(document.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button]')).filter(visible);"
                                       + "var target=candidates.find(function(e){var t=clean(e.innerText||e.textContent||e.value||e.getAttribute('aria-label'));return /اطلاعات.*سیر.*(بک|بار|وارد)|سیر.*بک.*وارد/.test(t)||t.indexOf('اطلاعات سیر')>=0;});"
                                       + "if(target&&!sessionStorage.getItem('seyrbook-wrs-report-button-clicked')){sessionStorage.setItem('seyrbook-wrs-report-button-clicked','1');target.click();}"
-                                      + "var extract=function(){var tables=Array.from(document.querySelectorAll('table')).map(function(t){return Array.from(t.querySelectorAll('tr')).map(function(tr){return Array.from(tr.querySelectorAll('th,td')).map(function(td){return clean(td.innerText||td.textContent);});}).filter(function(r){return r.length;});}).filter(function(t){return t.length>=2&&t.some(function(r){return r.some(function(c){return c.length>0;});});});"
+                                      + "var extract=function(){if(!sessionStorage.getItem('seyrbook-wrs-report-button-clicked'))return false;var tables=Array.from(document.querySelectorAll('table')).map(function(t){return Array.from(t.querySelectorAll('tr')).map(function(tr){return Array.from(tr.querySelectorAll('th,td')).map(function(td){return clean(td.innerText||td.textContent);});}).filter(function(r){return r.length;});}).filter(function(t){return t.length>=2&&t.some(function(r){return r.some(function(c){return c.length>0;});});});"
                                       + "if(!tables.length)return false;var dataTables=tables.filter(function(t){return t.slice(1).some(function(r){return r.some(function(c){return c.length>0;});});});if(!dataTables.length)return false;"
                                       + "window.WrsBridge.sendReport(JSON.stringify({rows:dataTables.flat(),tables:dataTables,text:(document.body&&document.body.innerText)||''}),location.href,document.title);return true;};"
                                       + "if(!extract()){var tries=0;var timer=setInterval(function(){tries++;if(extract()||tries>45)clearInterval(timer);},800);}"
                                       + "}catch(e){}})();";
                                   view.evaluateJavascript(automation, null);
-                              }
                               }
                               String script = "(function(){"
                                   + "if(document.getElementById('seyrbook-wrs-extract'))return;"
