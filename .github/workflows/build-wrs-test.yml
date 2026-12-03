@@ -410,7 +410,7 @@ jobs:
                                       + "pass.focus();pass.value=" + org.json.JSONObject.quote(wrsPassword) + ";pass.dispatchEvent(new Event('input',{bubbles:true}));pass.dispatchEvent(new Event('change',{bubbles:true}));"
                                       + "sessionStorage.setItem('seyrbook-wrs-login-sent','1');"
                                       + "var form=pass.form;var submit=form&&form.querySelector('button[type=submit],input[type=submit],button:not([type]),input[type=button]');"
-                                      + "if(submit)submit.click();else if(form)form.requestSubmit?form.requestSubmit():form.submit();return;}"
+                                      + "if(submit)submit.click();else if(form)form.requestSubmit?form.requestSubmit():form.submit();}"
                                       + "if(sessionStorage.getItem('seyrbook-wrs-login-sent')&&!sessionStorage.getItem('seyrbook-wrs-auth-ok')){"
                                       + "if(!window.__seyrbookWrsAuthMonitor){window.__seyrbookWrsAuthMonitor=true;var started=Date.now();var monitor=setInterval(function(){try{"
                                       + "var code=" + org.json.JSONObject.quote(wrsUsername) + ";"
