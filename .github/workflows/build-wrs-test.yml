@@ -295,6 +295,8 @@ jobs:
           import android.annotation.SuppressLint;
           import android.app.Dialog;
           import android.graphics.Color;
+          import android.os.Handler;
+          import android.os.Looper;
           import android.net.Uri;
           import android.view.Gravity;
           import android.view.View;
@@ -340,7 +342,7 @@ jobs:
                       Handler timeoutHandler = new Handler(Looper.getMainLooper());
                       Runnable timeoutTask = () -> {
                           if (activeDialog == dialog && dialog.isShowing()) {
-                              call.reject("اتصال به سامانه WRS بیش از ۹۰ ثانیه طول کشید. ورود یا پاسخ سامانه کامل نشد؛ دوباره تلاش کنید.");
+                              call.reject("اتصال به سامانه WRS در ۲۰ ثانیه کامل نشد؛ دوباره تلاش کنید.");
                               dialog.dismiss();
                           }
                       };
