@@ -1,4 +1,4 @@
-name: Build Isolated Seyrbook WRS Test APK
+name: Build Seyrbook WRS Update APK
 # Isolated test branch only. Never runs on main or production branches.
 # Rebuild trigger: verify the latest read-only WRS connector revision.
 # Rebuild trigger: include the mobile-fit WebView settings.
@@ -992,13 +992,13 @@ jobs:
           test -n "$SIGNING_KEY_PASSWORD"
           printf '%s' "$SIGNING_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > app/wrs-test-signing-keystore.p12
           keytool -list -keystore app/wrs-test-signing-keystore.p12 -storetype PKCS12 -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" >/dev/null
-          version_code="$((200000 + GITHUB_RUN_NUMBER))"
-          version_name="0.2.$GITHUB_RUN_NUMBER"
+          version_code="100028"
+          version_name="1.0.10"
           cat >> app/build.gradle <<GRADLE
 
           android {
               defaultConfig {
-                  applicationId "com.appbuilder.aab16a2ba.wrstest"
+                  applicationId "com.appbuilder.aab16a2ba"
                   versionCode $version_code
                   versionName "$version_name"
               }
@@ -1018,7 +1018,7 @@ jobs:
           }
           GRADLE
 
-      - name: Build isolated WRS test APK with stable signing
+      - name: Build Seyrbook update APK with the existing production package and signing key
         working-directory: ${{ env.PROJECT_DIR }}/android
         env:
           ORG_GRADLE_PROJECT_SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
@@ -1031,15 +1031,15 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging app/build/outputs/apk/debug/app-debug.apk)"
-          EXPECTED_VERSION_CODE="$((200000 + GITHUB_RUN_NUMBER))"
-          EXPECTED_VERSION_NAME="0.2.$GITHUB_RUN_NUMBER"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba.wrstest' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
-          echo "Isolated WRS test package verified."
+          EXPECTED_VERSION_CODE="100028"
+          EXPECTED_VERSION_NAME="1.0.10"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
+          echo "Production Seyrbook package and update version verified."
 
-      - name: Upload isolated WRS test APK
+      - name: Upload Seyrbook WRS update APK
         uses: actions/upload-artifact@v4
         with:
-          name: seyrbook-wrs-test-debug-apk
+          name: seyrbook-wrs-update-apk
           path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
