@@ -513,6 +513,8 @@ jobs:
                       Button close = new Button(getActivity());
                       close.setText("بستن");
                       header.addView(close, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 48));
+                      header.setVisibility(android.view.View.GONE);
+                      close.setOnClickListener(v -> { call.reject("اتصال WRS توسط کاربر بسته شد."); dialog.dismiss(); });
                       root.addView(header);
                       WebView web = new WebView(getActivity());
                       final WebView[] reportWebHolder = new WebView[1];
@@ -530,6 +532,15 @@ jobs:
                       android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
                       web.setWebChromeClient(new WebChromeClient());
                       web.addJavascriptInterface(new Object() {
+                          @JavascriptInterface
+                          public void showHumanVerification() {
+                              getActivity().runOnUiThread(() -> {
+                                  header.setVisibility(android.view.View.VISIBLE);
+                                  web.setVisibility(android.view.View.VISIBLE);
+                                  if (reportWebHolder[0] != null) reportWebHolder[0].setVisibility(android.view.View.GONE);
+                                  if (dialog.getWindow() != null) dialog.getWindow().getDecorView().setAlpha(1f);
+                              });
+                          }
                           @JavascriptInterface
                           public void openReportPage() {
                               getActivity().runOnUiThread(() -> {
@@ -596,6 +607,10 @@ jobs:
                                               + "var target=els.find(function(e){var t=clean(e.innerText||e.textContent||e.value||e.getAttribute('aria-label'));return /اطلاعات.*سیر.*(بک|بار|وارد)|سیر.*بک.*وارد/.test(t)||t.indexOf('اطلاعات سیر')>=0;});"
                                               + "if(target&&!window.__seyrbookReportActionClicked){window.__seyrbookReportActionClicked=true;target.click();}};"
                                               + "setTimeout(clickReport,900);"
+                                              + "var sent=false,tries=0;var extract=function(){if(sent)return true;var tables=Array.from(document.querySelectorAll('table')).map(function(t){return Array.from(t.querySelectorAll('tr')).map(function(tr){return Array.from(tr.querySelectorAll('th,td')).map(function(td){return clean(td.innerText||td.textContent);});}).filter(function(r){return r.length;});}).filter(function(t){return t.length>=2&&t.some(function(r){return r.some(function(c){return c.length>0;});});});"
+                                              + "if(!tables.length)return false;var dataTables=tables.filter(function(t){return t.slice(1).some(function(r){return r.some(function(c){return c.length>0;});});});if(!dataTables.length)return false;"
+                                              + "sent=true;window.WrsBridge.sendReport(JSON.stringify({rows:dataTables.flat(),tables:dataTables,text:(document.body&&document.body.innerText)||''}),location.href,document.title);return true;};"
+                                              + "var poll=setInterval(function(){tries++;if(extract()||tries>=60)clearInterval(poll);},700);"
                                               + "if(document.getElementById('seyrbook-wrs-extract'))return;"
                                               + "var b=document.createElement('button');b.id='seyrbook-wrs-extract';b.textContent='دریافت گزارش در سیربوک';"
                                               + "b.style.cssText='position:fixed;z-index:2147483647;top:10px;left:10px;background:#112764;color:white;border:0;border-radius:12px;padding:13px 16px;font:bold 15px sans-serif;box-shadow:0 2px 12px #555;';"
@@ -662,7 +677,10 @@ jobs:
                                       + "sessionStorage.setItem('seyrbook-wrs-login-sent','1');"
                                       + "var form=pass.form;var submit=form&&form.querySelector('button[type=submit],input[type=submit],button:not([type]),input[type=button]');"
                                       + "if(submit)submit.click();else if(form)form.requestSubmit?form.requestSubmit():form.submit();"
-                                      + "sessionStorage.setItem('seyrbook-wrs-redirect-scheduled','1');window.WrsBridge.openReportPage();return;}"
+                                      + "var wait=0;var authTimer=setInterval(function(){wait++;var stillLogin=!!document.querySelector('input[type=password]');var body=clean(document.body&&document.body.innerText);"
+                                       + "if(/captcha|کد امنیتی|تصویر امنیتی|عبارت امنیتی/i.test(body)){clearInterval(authTimer);window.WrsBridge.showHumanVerification();return;}"
+                                       + "if(!stillLogin||location.pathname.toLowerCase()!=='/'){clearInterval(authTimer);sessionStorage.setItem('seyrbook-wrs-redirect-scheduled','1');window.WrsBridge.openReportPage();return;}"
+                                       + "if(wait>=40){clearInterval(authTimer);window.WrsBridge.showHumanVerification();}},500);return;}"
 
                                       + "if(!isReport&&!sessionStorage.getItem('seyrbook-wrs-redirect-scheduled')){sessionStorage.setItem('seyrbook-wrs-redirect-scheduled','1');window.WrsBridge.openReportPage();return;}"
                                       + "var candidates=Array.from(document.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button]')).filter(visible);"
@@ -700,6 +718,7 @@ jobs:
                       dialog.setOnDismissListener(d -> { web.stopLoading(); web.destroy(); if (reportWebHolder[0] != null) { reportWebHolder[0].stopLoading(); reportWebHolder[0].destroy(); reportWebHolder[0] = null; } activeDialog = null; });
                       dialog.show();
                       dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                      dialog.getWindow().getDecorView().setAlpha(0f);
                       web.loadUrl("https://wrs.rai.ir/");
                   });
               }
