@@ -419,6 +419,7 @@ jobs:
                                       + "else if(checks>=180){clearInterval(monitor);window.__seyrbookWrsRedirectMonitor=false;}"
                                       + "},500);}"
                                       + "return;}"
+                                      + "if(!isReport&&sessionStorage.getItem('seyrbook-wrs-login-sent')&&!document.querySelector('input[type=password]')&&!sessionStorage.getItem('seyrbook-wrs-redirect-scheduled')){sessionStorage.setItem('seyrbook-wrs-redirect-scheduled','1');setTimeout(function(){location.href='https://wrs.rai.ir/Pages/kilometrajReport.aspx';},1200);return;}"
                                       + "var candidates=Array.from(document.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button]')).filter(visible);"
                                       + "var target=candidates.find(function(e){var t=clean(e.innerText||e.textContent||e.value||e.getAttribute('aria-label'));return /اطلاعات.*سیر.*(بک|بار|وارد)|سیر.*بک.*وارد/.test(t)||t.indexOf('اطلاعات سیر')>=0;});"
                                       + "if(target&&!sessionStorage.getItem('seyrbook-wrs-report-button-clicked')){sessionStorage.setItem('seyrbook-wrs-report-button-clicked','1');target.click();}"
