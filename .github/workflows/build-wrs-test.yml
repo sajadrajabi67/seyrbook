@@ -430,7 +430,7 @@ jobs:
                                         String script = "(function(){try{var pass=document.querySelector('input[type=password]');"
                                             + "var clean=function(s){return(s||'').replace(/\\s+/g,' ').trim();};"
                                             + "var body=clean(document.body&&document.body.innerText);"
-                                            + "if(/captcha|کد امنیتی|تصویر امنیتی|عبارت امنیتی/i.test(body)){window.WrsBridge.showHumanVerification();return;}"
+                                            + "if(/captcha|کد امنیتی|تصویر امنیتی|عبارت امنیتی/i.test(body)){sessionStorage.setItem('seyrbook-human-flow','1');window.WrsBridge.showHumanVerification();return;}"
                                             + "if(pass&&!sessionStorage.getItem('seyrbook-login-sent')){"
                                             + "var vis=function(e){return!!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);};"
                                             + "var inputs=Array.from(document.querySelectorAll('input')).filter(vis);"
@@ -440,7 +440,7 @@ jobs:
                                             + "pass.value=" + org.json.JSONObject.quote(password) + ";pass.dispatchEvent(new Event('input',{bubbles:true}));pass.dispatchEvent(new Event('change',{bubbles:true}));"
                                             + "sessionStorage.setItem('seyrbook-login-sent','1');var f=pass.form;var b=f&&f.querySelector('button[type=submit],input[type=submit],button:not([type])');if(b)b.click();else if(f)f.requestSubmit?f.requestSubmit():f.submit();"
                                             + "return;}"
-                                            + "if(sessionStorage.getItem('seyrbook-login-sent')&&!pass){window.WrsBridge.loginSucceeded();}"
+                                            + "if((sessionStorage.getItem('seyrbook-login-sent')||sessionStorage.getItem('seyrbook-human-flow'))&&!pass){window.WrsBridge.loginSucceeded();}"
                                             + "}catch(e){window.WrsBridge.showHumanVerification();}})();";
                                         view.evaluateJavascript(script, null);
                                         if (url.toLowerCase().contains("kilometrajreport.aspx")) {
