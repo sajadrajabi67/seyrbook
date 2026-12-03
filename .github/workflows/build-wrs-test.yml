@@ -935,7 +935,7 @@ jobs:
 
           android {
               defaultConfig {
-                  applicationId "com.appbuilder.aab16a2ba"
+                  applicationId "com.appbuilder.aab16a2ba.wrstest"
                   versionCode $version_code
                   versionName "$version_name"
               }
@@ -955,7 +955,7 @@ jobs:
           }
           GRADLE
 
-      - name: Build Seyrbook update APK with the existing production package and signing key
+      - name: Build isolated WRS test APK with a separate package ID
         working-directory: ${{ env.PROJECT_DIR }}/android
         env:
           ORG_GRADLE_PROJECT_SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
@@ -970,13 +970,13 @@ jobs:
           BADGING="$("$AAPT" dump badging app/build/outputs/apk/debug/app-debug.apk)"
           EXPECTED_VERSION_CODE="100028"
           EXPECTED_VERSION_NAME="1.0.10"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
-          echo "Production Seyrbook package and update version verified."
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba.wrstest' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
+          echo "Isolated WRS test package and version verified; production app cannot be overwritten."
 
       - name: Upload Seyrbook WRS update APK
         uses: actions/upload-artifact@v4
         with:
-          name: seyrbook-wrs-update-apk
+          name: seyrbook-wrs-isolated-test-apk
           path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
