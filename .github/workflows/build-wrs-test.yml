@@ -382,7 +382,11 @@ jobs:
                           @Override
                           public boolean onConsoleMessage(android.webkit.ConsoleMessage message) {
                               if (message.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
-                                  appendDiagnostic(log, logView, "خطای JavaScript در خط " + message.lineNumber() + " از " + safeDiagnosticUrl(message.sourceId()));
+                                  String details = safeDiagnosticMessage(message.message());
+                                  appendDiagnostic(log, logView,
+                                      "خطای JavaScript (" + message.messageLevel() + ") در خط "
+                                      + message.lineNumber() + " از " + safeDiagnosticUrl(message.sourceId())
+                                      + " — متن خطا: " + details);
                               }
                               return true;
                           }
@@ -463,6 +467,18 @@ jobs:
                       Uri uri = Uri.parse(value);
                       return uri.buildUpon().clearQuery().fragment(null).build().toString();
                   } catch (Exception ignored) { return "(نشانی نامعتبر)"; }
+              }
+
+              // Console messages are useful for diagnosis, but redact common credential fields
+              // and cap their length so secrets or large page payloads are not copied into logs.
+              private String safeDiagnosticMessage(String value) {
+                  if (value == null) return "(پیام خالی)";
+                  String safe = value.replaceAll(
+                      "(?i)(password|passwd|token|authorization|cookie|fedauth)\\s*[:=]\\s*[^\\s,;]+",
+                      "$1=[حذف شد]"
+                  );
+                  if (safe.length() > 1000) safe = safe.substring(0, 1000) + "…";
+                  return safe;
               }
 
               @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
