@@ -435,7 +435,7 @@ jobs:
                                             + "var vis=function(e){return!!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);};"
                                             + "var inputs=Array.from(document.querySelectorAll('input')).filter(vis);"
                                             + "var user=inputs.find(function(e){var s=((e.name||'')+' '+(e.id||'')+' '+(e.placeholder||'')+' '+(e.getAttribute('aria-label')||'')).toLowerCase();return e!==pass&&(/user|login|person|code|کاربر|پرسنلی|کد/.test(s)||['text','number','email'].includes((e.type||'').toLowerCase()));});"
-                                            + "if(!user){window.WrsBridge.showHumanVerification();return;}"
+                                            + "if(!user){sessionStorage.setItem('seyrbook-human-flow','1');window.WrsBridge.showHumanVerification();return;}"
                                             + "user.value=" + org.json.JSONObject.quote(username) + ";user.dispatchEvent(new Event('input',{bubbles:true}));user.dispatchEvent(new Event('change',{bubbles:true}));"
                                             + "pass.value=" + org.json.JSONObject.quote(password) + ";pass.dispatchEvent(new Event('input',{bubbles:true}));pass.dispatchEvent(new Event('change',{bubbles:true}));"
                                             + "sessionStorage.setItem('seyrbook-login-sent','1');var f=pass.form;var b=f&&f.querySelector('button[type=submit],input[type=submit],button:not([type])');if(b)b.click();else if(f)f.requestSubmit?f.requestSubmit():f.submit();"
@@ -477,12 +477,16 @@ jobs:
                             getActivity().runOnUiThread(() -> {
                                 if (!reportPageReady || wrsWeb == null) { call.reject("ابتدا صفحه گزارش را باز کنید."); return; }
                                 extractCall = call;
-                                String script = "(function(){try{var clean=function(s){return(s||'').replace(/\\s+/g,' ').trim();};"
-                                    + "var tables=Array.from(document.querySelectorAll('table')).map(function(t){return Array.from(t.querySelectorAll('tr')).map(function(tr){return Array.from(tr.querySelectorAll('th,td')).map(function(td){return clean(td.innerText||td.textContent);});}).filter(function(r){return r.length;});}).filter(function(t){return t.length>0&&t.some(function(r){return r.some(function(c){return c.length>0;});});});"
-                                    + "var payload={rows:tables.length?tables.reduce(function(a,t){return a.concat(t);},[]):[],tables:tables,text:(document.body&&document.body.innerText)||''};"
-                                    + "window.WrsBridge.reportExtracted(JSON.stringify(payload),location.href,document.title);"
-                                    + "}catch(e){window.WrsBridge.reportError('استخراج گزارش انجام نشد: '+e.message);}})();";
-                                wrsWeb.evaluateJavascript(script, null);
+                                String script = "(function(){try{var clean=function(s){return(s||'').replace(/\\\\s+/g,' ').trim();};"
+                          + "var clicked=false,tries=0;var timer=setInterval(function(){tries++;"
+                          + "if(!clicked){var els=Array.from(document.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button]'));"
+                          + "var target=els.find(function(e){var t=clean(e.innerText||e.textContent||e.value||e.getAttribute('aria-label'));return /اطلاعات.*سیر.*(بک|بار|وارد)|سیر.*بک.*وارد/.test(t)||t.indexOf('اطلاعات سیر')>=0;});"
+                          + "if(target){clicked=true;target.click();}}"
+                          + "var tables=Array.from(document.querySelectorAll('table')).map(function(t){return Array.from(t.querySelectorAll('tr')).map(function(tr){return Array.from(tr.querySelectorAll('th,td')).map(function(td){return clean(td.innerText||td.textContent);});}).filter(function(r){return r.length;});}).filter(function(t){return t.length>0&&t.some(function(r){return r.some(function(c){return c.length>0;});});});"
+                          + "if(tables.length){clearInterval(timer);var payload={rows:tables.reduce(function(a,t){return a.concat(t);},[]),tables:tables,text:(document.body&&document.body.innerText)||''};window.WrsBridge.reportExtracted(JSON.stringify(payload),location.href,document.title);return;}"
+                          + "if(tries>=50){clearInterval(timer);window.WrsBridge.reportError('پس از اجرای گزارش، جدول قابل دریافت نبود.');}},500);"
+                          + "}catch(e){window.WrsBridge.reportError('استخراج گزارش انجام نشد: '+e.message);}})();";
+                      wrsWeb.evaluateJavascript(script, null);
                                 handler.postDelayed(() -> { if (extractCall == call) { extractCall.reject("جدول گزارش در زمان مجاز دریافت نشد."); extractCall = null; } }, 30000);
                             });
                         }
