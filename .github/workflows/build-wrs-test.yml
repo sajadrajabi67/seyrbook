@@ -3,6 +3,7 @@ name: Build Isolated Seyrbook WRS Test APK
 # Rebuild trigger: verify the latest read-only WRS connector revision.
 # Rebuild trigger: include the mobile-fit WebView settings.
 # Rebuild trigger: user-requested validation of the two-WebView WRS report flow.
+# Rebuild trigger: confirm the corrected two-WebView import.
 on:
   push:
     branches:
