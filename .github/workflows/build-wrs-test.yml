@@ -391,34 +391,40 @@ jobs:
                           @Override
                           public void onPageFinished(WebView view, String url) {
                               super.onPageFinished(view, url);
-                              // Automatically fill the official WRS login form, then navigate the
-                              // two known report menus. Credentials are transient and never persisted.
+                              // Login once, verify the authenticated landing page, then open the report URL directly.
                               if ("https".equalsIgnoreCase(Uri.parse(url).getScheme())
                                       && "wrs.rai.ir".equalsIgnoreCase(Uri.parse(url).getHost())) {
                                   String automation = "(function(){try{"
                                       + "if(location.hostname!=='wrs.rai.ir')return;"
-                                      + "var pass=document.querySelector('input[type=password]');"
+                                      + "var clean=function(s){return (s||'').replace(/\\s+/g,' ').trim();};"
                                       + "var visible=function(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);};"
+                                      + "var reportPath='/Pages/kilometrajReport.aspx';"
+                                      + "var isReport=location.pathname.toLowerCase()===reportPath.toLowerCase();"
+                                      + "if(!isReport){"
+                                      + "var pass=document.querySelector('input[type=password]');"
                                       + "if(pass&&!sessionStorage.getItem('seyrbook-wrs-login-sent')){"
                                       + "var inputs=Array.from(document.querySelectorAll('input')).filter(visible);"
                                       + "var user=inputs.find(function(e){var s=((e.name||'')+' '+(e.id||'')+' '+(e.placeholder||'')+' '+(e.getAttribute('aria-label')||'')).toLowerCase();return e!==pass&&(/user|login|person|code|کاربر|پرسنلی|کد/.test(s)||['text','number','email'].includes((e.type||'').toLowerCase()));});"
-                                      + "if(user){user.focus();user.value=" + org.json.JSONObject.quote(wrsUsername) + ";user.dispatchEvent(new Event('input',{bubbles:true}));user.dispatchEvent(new Event('change',{bubbles:true}));}"
+                                      + "if(!user)return;"
+                                      + "user.focus();user.value=" + org.json.JSONObject.quote(wrsUsername) + ";user.dispatchEvent(new Event('input',{bubbles:true}));user.dispatchEvent(new Event('change',{bubbles:true}));"
                                       + "pass.focus();pass.value=" + org.json.JSONObject.quote(wrsPassword) + ";pass.dispatchEvent(new Event('input',{bubbles:true}));pass.dispatchEvent(new Event('change',{bubbles:true}));"
-                                      + "sessionStorage.removeItem('seyrbook-wrs-menu-step');sessionStorage.setItem('seyrbook-wrs-login-sent','1');"
+                                      + "sessionStorage.setItem('seyrbook-wrs-login-sent','1');"
                                       + "var form=pass.form;var submit=form&&form.querySelector('button[type=submit],input[type=submit],button:not([type]),input[type=button]');"
                                       + "if(submit)submit.click();else if(form)form.requestSubmit?form.requestSubmit():form.submit();return;}"
-                                      + "if(location.pathname.toLowerCase().indexOf('kilometrajreport.aspx')>=0)return;"
-                                      + "var clean=function(s){return (s||'').replace(/\\s+/g,' ').trim();};"
-                                      + "var clickText=function(needle){var els=Array.from(document.querySelectorAll('a,button,[role=menuitem],li,span,div')).filter(function(e){return visible(e)&&clean(e.innerText||e.textContent).indexOf(needle)>=0&&clean(e.innerText||e.textContent).length<100;});"
-                                      + "els.sort(function(a,b){return clean(a.innerText||a.textContent).length-clean(b.innerText||b.textContent).length;});if(els.length){els[0].click();return true;}return false;};"
-                                      + "var step=sessionStorage.getItem('seyrbook-wrs-menu-step')||'0';"
-                                      + "var attempts=0;var navTimer=setInterval(function(){try{attempts++;if(location.pathname.toLowerCase().indexOf('kilometrajreport.aspx')>=0||step==='3'){clearInterval(navTimer);return;}"
-                                      + "if(step==='0'&&(clickText('همبهرگیری')||clickText('همبهگیری'))){step='1';sessionStorage.setItem('seyrbook-wrs-menu-step','1');}"
-                                      + "else if(step==='1'&&clickText('مأمورین موظف')){step='2';sessionStorage.setItem('seyrbook-wrs-menu-step','2');}"
-                                      + "else if(step==='2'&&clickText('گزارش سیرهای انجام‌شده')){step='3';sessionStorage.setItem('seyrbook-wrs-menu-step','3');clearInterval(navTimer);}"
-                                      + "if(attempts>40)clearInterval(navTimer);}catch(e){clearInterval(navTimer);}},900);"
+                                      + "var body=clean(document.body&&document.body.innerText);"
+                                      + "var authenticated=!document.querySelector('input[type=password]')&&(/خروج|همبهرگیری|مأمورین موظف|سامانه/.test(body));"
+                                      + "if(authenticated&&!sessionStorage.getItem('seyrbook-wrs-auth-ok')){sessionStorage.setItem('seyrbook-wrs-auth-ok','1');location.href='https://wrs.rai.ir/Pages/kilometrajReport.aspx';return;}"
+                                      + "return;}"
+                                      + "var candidates=Array.from(document.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button]')).filter(visible);"
+                                      + "var target=candidates.find(function(e){var t=clean(e.innerText||e.textContent||e.value||e.getAttribute('aria-label'));return /اطلاعات.*سیر.*(بک|بار|وارد)|سیر.*بک.*وارد/.test(t)||t.indexOf('اطلاعات سیر')>=0;});"
+                                      + "if(target&&!sessionStorage.getItem('seyrbook-wrs-report-button-clicked')){sessionStorage.setItem('seyrbook-wrs-report-button-clicked','1');target.click();}"
+                                      + "var extract=function(){var tables=Array.from(document.querySelectorAll('table')).map(function(t){return Array.from(t.querySelectorAll('tr')).map(function(tr){return Array.from(tr.querySelectorAll('th,td')).map(function(td){return clean(td.innerText||td.textContent);});}).filter(function(r){return r.length;});}).filter(function(t){return t.length>=2&&t.some(function(r){return r.some(function(c){return c.length>0;});});});"
+                                      + "if(!tables.length)return false;var dataTables=tables.filter(function(t){return t.slice(1).some(function(r){return r.some(function(c){return c.length>0;});});});if(!dataTables.length)return false;"
+                                      + "window.WrsBridge.sendReport(JSON.stringify({rows:dataTables.flat(),tables:dataTables,text:(document.body&&document.body.innerText)||''}),location.href,document.title);return true;};"
+                                      + "if(!extract()){var tries=0;var timer=setInterval(function(){tries++;if(extract()||tries>45)clearInterval(timer);},800);}"
                                       + "}catch(e){}})();";
                                   view.evaluateJavascript(automation, null);
+                              }
                               }
                               String script = "(function(){"
                                   + "if(document.getElementById('seyrbook-wrs-extract'))return;"
@@ -839,17 +845,43 @@ jobs:
           cp "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
           echo "Seyrbook adaptive icon generated with 62% foreground safe-zone padding."
 
-      - name: Configure isolated debug package
+      - name: Prepare stable WRS test signing key
         working-directory: ${{ env.PROJECT_DIR }}/android
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          cat >> app/build.gradle <<'GRADLE'
+          test -n "$SIGNING_KEYSTORE_BASE64"
+          test -n "$SIGNING_STORE_PASSWORD"
+          test -n "$SIGNING_KEY_ALIAS"
+          test -n "$SIGNING_KEY_PASSWORD"
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > app/wrs-test-signing-keystore.p12
+          keytool -list -keystore app/wrs-test-signing-keystore.p12 -storetype PKCS12 -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" >/dev/null
+          version_code="$((200000 + GITHUB_RUN_NUMBER))"
+          version_name="0.2.$GITHUB_RUN_NUMBER"
+          cat >> app/build.gradle <<GRADLE
 
           android {
               defaultConfig {
                   applicationId "com.appbuilder.aab16a2ba.wrstest"
-                  versionCode 1
-                  versionName "0.1.0-wrs-test"
+                  versionCode $version_code
+                  versionName "$version_name"
+              }
+              signingConfigs {
+                  wrsTest {
+                      storeFile file("wrs-test-signing-keystore.p12")
+                      storePassword project.findProperty("SIGNING_STORE_PASSWORD")
+                      keyAlias project.findProperty("SIGNING_KEY_ALIAS")
+                      keyPassword project.findProperty("SIGNING_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  debug {
+                      signingConfig signingConfigs.wrsTest
+                  }
               }
           }
           GRADLE
@@ -863,7 +895,9 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging app/build/outputs/apk/debug/app-debug.apk)"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba.wrstest' versionCode='1' versionName='0.1.0-wrs-test'"
+          EXPECTED_VERSION_CODE="$((200000 + GITHUB_RUN_NUMBER))"
+          EXPECTED_VERSION_NAME="0.2.$GITHUB_RUN_NUMBER"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba.wrstest' versionCode='$EXPECTED_VERSION_CODE' versionName='$EXPECTED_VERSION_NAME'"
           echo "Isolated WRS test package verified."
 
       - name: Upload isolated WRS test APK
