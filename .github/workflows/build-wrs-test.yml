@@ -538,7 +538,13 @@ jobs:
                                   header.setVisibility(android.view.View.VISIBLE);
                                   web.setVisibility(android.view.View.VISIBLE);
                                   if (reportWebHolder[0] != null) reportWebHolder[0].setVisibility(android.view.View.GONE);
-                                  if (dialog.getWindow() != null) dialog.getWindow().getDecorView().setAlpha(1f);
+                                  if (dialog.getWindow() != null) {
+                                      dialog.getWindow().clearFlags(
+                                          android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                              | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                      );
+                                      dialog.getWindow().getDecorView().setAlpha(1f);
+                                  }
                               });
                           }
                           @JavascriptInterface
@@ -718,6 +724,13 @@ jobs:
                       dialog.setOnDismissListener(d -> { web.stopLoading(); web.destroy(); if (reportWebHolder[0] != null) { reportWebHolder[0].stopLoading(); reportWebHolder[0].destroy(); reportWebHolder[0] = null; } activeDialog = null; });
                       dialog.show();
                       dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                      // Keep the hidden WRS WebView running without dimming the app or intercepting touches.
+                      dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                      dialog.getWindow().setDimAmount(0f);
+                      dialog.getWindow().addFlags(
+                          android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                              | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                      );
                       dialog.getWindow().getDecorView().setAlpha(0f);
                       web.loadUrl("https://wrs.rai.ir/");
                   });
