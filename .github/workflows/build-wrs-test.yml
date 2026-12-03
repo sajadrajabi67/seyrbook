@@ -348,6 +348,7 @@ jobs:
                       header.addView(close, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 48));
                       root.addView(header);
                       WebView web = new WebView(getActivity());
+                      final WebView[] reportWebHolder = new WebView[1];
                       web.getSettings().setJavaScriptEnabled(true);
                       web.getSettings().setDomStorageEnabled(true);
                       // Fit wide/desktop WRS pages into the phone viewport while keeping pinch zoom available.
@@ -365,10 +366,84 @@ jobs:
                           @JavascriptInterface
                           public void openReportPage() {
                               getActivity().runOnUiThread(() -> {
-                                  String currentUrl = web == null ? null : web.getUrl();
-                                  if (web != null && (currentUrl == null || !currentUrl.toLowerCase().contains("kilometrajreport.aspx"))) {
-                                      web.loadUrl("https://wrs.rai.ir/Pages/kilometrajReport.aspx");
+                                  if (reportWebHolder[0] != null) {
+                                      reportWebHolder[0].setVisibility(View.VISIBLE);
+                                      web.setVisibility(View.GONE);
+                                      return;
                                   }
+                                  // Keep the authenticated login WebView alive underneath.
+                                  // Android CookieManager shares the WRS cookies with this second WebView.
+                                  android.webkit.CookieManager cookieManager = android.webkit.CookieManager.getInstance();
+                                  cookieManager.setAcceptCookie(true);
+                                  cookieManager.flush();
+                                  WebView reportWeb = new WebView(getActivity());
+                                  reportWebHolder[0] = reportWeb;
+                                  reportWeb.getSettings().setJavaScriptEnabled(true);
+                                  reportWeb.getSettings().setDomStorageEnabled(true);
+                                  reportWeb.getSettings().setUseWideViewPort(true);
+                                  reportWeb.getSettings().setLoadWithOverviewMode(true);
+                                  reportWeb.getSettings().setSupportZoom(true);
+                                  reportWeb.getSettings().setBuiltInZoomControls(true);
+                                  reportWeb.getSettings().setDisplayZoomControls(false);
+                                  reportWeb.getSettings().setTextZoom(100);
+                                  reportWeb.getSettings().setDatabaseEnabled(true);
+                                  cookieManager.setAcceptThirdPartyCookies(reportWeb, true);
+                                  reportWeb.setWebChromeClient(new WebChromeClient());
+                                  reportWeb.addJavascriptInterface(new Object() {
+                                      @JavascriptInterface
+                                      public void sendReport(String json, String pageUrl, String pageTitle) {
+                                          getActivity().runOnUiThread(() -> {
+                                              try {
+                                                  JSObject result = new JSObject();
+                                                  result.put("reportJson", json);
+                                                  result.put("pageUrl", pageUrl);
+                                                  result.put("title", pageTitle);
+                                                  call.resolve(result);
+                                                  dialog.dismiss();
+                                              } catch (Exception error) {
+                                                  call.reject("خواندن گزارش WRS ناموفق بود: " + error.getMessage());
+                                              }
+                                          });
+                                      }
+                                  }, "WrsBridge");
+                                  reportWeb.setWebViewClient(new WebViewClient() {
+                                      @Override
+                                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                                          Uri uri = request.getUrl();
+                                          return !"https".equalsIgnoreCase(uri.getScheme()) || !"wrs.rai.ir".equalsIgnoreCase(uri.getHost());
+                                      }
+                                      @Override
+                                      public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                                          handler.cancel();
+                                      }
+                                      @Override
+                                      public void onPageFinished(WebView view, String url) {
+                                          super.onPageFinished(view, url);
+                                          if (!"https".equalsIgnoreCase(Uri.parse(url).getScheme())
+                                                  || !"wrs.rai.ir".equalsIgnoreCase(Uri.parse(url).getHost())) return;
+                                          String reportScript = "(function(){try{"
+                                              + "if(location.pathname.toLowerCase().indexOf('kilometrajreport.aspx')<0)return;"
+                                              + "var clean=function(s){return(s||'').replace(/\\s+/g,' ').trim();};"
+                                              + "var visible=function(e){return!!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);};"
+                                              + "var clickReport=function(){var els=Array.from(document.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button]')).filter(visible);"
+                                              + "var target=els.find(function(e){var t=clean(e.innerText||e.textContent||e.value||e.getAttribute('aria-label'));return /اطلاعات.*سیر.*(بک|بار|وارد)|سیر.*بک.*وارد/.test(t)||t.indexOf('اطلاعات سیر')>=0;});"
+                                              + "if(target&&!window.__seyrbookReportActionClicked){window.__seyrbookReportActionClicked=true;target.click();}};"
+                                              + "setTimeout(clickReport,900);"
+                                              + "if(document.getElementById('seyrbook-wrs-extract'))return;"
+                                              + "var b=document.createElement('button');b.id='seyrbook-wrs-extract';b.textContent='دریافت گزارش در سیربوک';"
+                                              + "b.style.cssText='position:fixed;z-index:2147483647;top:10px;left:10px;background:#112764;color:white;border:0;border-radius:12px;padding:13px 16px;font:bold 15px sans-serif;box-shadow:0 2px 12px #555;';"
+                                              + "b.onclick=function(){try{var tables=Array.from(document.querySelectorAll('table')).map(function(t){return Array.from(t.querySelectorAll('tr')).map(function(tr){return Array.from(tr.querySelectorAll('th,td')).map(function(td){return clean(td.innerText||td.textContent);});}).filter(function(r){return r.length;});}).filter(function(t){return t.length;});"
+                                              + "var payload={rows:tables.flat(),tables:tables,text:(document.body&&document.body.innerText)||''};"
+                                              + "window.WrsBridge.sendReport(JSON.stringify(payload),location.href,document.title);"
+                                              + "}catch(e){alert('استخراج گزارش انجام نشد: '+e.message);}};"
+                                              + "document.body.appendChild(b);"
+                                              + "}catch(e){}})();";
+                                          view.evaluateJavascript(reportScript, null);
+                                      }
+                                  });
+                                  root.addView(reportWeb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+                                  web.setVisibility(View.GONE);
+                                  reportWeb.loadUrl("https://wrs.rai.ir/Pages/kilometrajReport.aspx");
                               });
                           }
                           @JavascriptInterface
@@ -462,7 +537,7 @@ jobs:
                       });
                       dialog.setContentView(root);
                       dialog.setOnCancelListener(d -> call.reject("اتصال WRS بسته شد."));
-                      dialog.setOnDismissListener(d -> { web.stopLoading(); web.destroy(); activeDialog = null; });
+                      dialog.setOnDismissListener(d -> { web.stopLoading(); web.destroy(); if (reportWebHolder[0] != null) { reportWebHolder[0].stopLoading(); reportWebHolder[0].destroy(); reportWebHolder[0] = null; } activeDialog = null; });
                       dialog.show();
                       dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
                       web.loadUrl("https://wrs.rai.ir/");
