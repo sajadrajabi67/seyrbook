@@ -432,7 +432,7 @@ jobs:
                                       @Override
                                       public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                                           Uri uri = request.getUrl();
-                                          return !"https".equalsIgnoreCase(uri.getScheme()) || !"wrs.rai.ir".equalsIgnoreCase(uri.getHost());
+                                          return !"https".equalsIgnoreCase(uri.getScheme());
                                       }
                                       @Override
                                       public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
@@ -441,8 +441,7 @@ jobs:
                                       @Override
                                       public void onPageFinished(WebView view, String url) {
                                           super.onPageFinished(view, url);
-                                          if (!"https".equalsIgnoreCase(Uri.parse(url).getScheme())
-                                                  || !"wrs.rai.ir".equalsIgnoreCase(Uri.parse(url).getHost())) return;
+                                          if (!"https".equalsIgnoreCase(Uri.parse(url).getScheme())) return;
                                           String reportScript = "(function(){try{"
                                               + "if(location.pathname.toLowerCase().indexOf('kilometrajreport.aspx')<0)return;"
                                               + "var clean=function(s){return(s||'').replace(/\\s+/g,' ').trim();};"
@@ -505,7 +504,7 @@ jobs:
                               if ("https".equalsIgnoreCase(Uri.parse(url).getScheme())
                                       && "wrs.rai.ir".equalsIgnoreCase(Uri.parse(url).getHost())) {
                                   String automation = "(function(){try{"
-                                      + "if(location.hostname!=='wrs.rai.ir')return;"
+                                      + "if(location.protocol!=='https:')return;"
                                       + "var clean=function(s){return (s||'').replace(/\\s+/g,' ').trim();};"
                                       + "var visible=function(e){return !!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);};"
                                       + "var reportPath='/Pages/kilometrajReport.aspx';"
@@ -523,10 +522,10 @@ jobs:
                                       + "if(submit)submit.click();else if(form)form.requestSubmit?form.requestSubmit():form.submit();"
                                       + "var wait=0;var authTimer=setInterval(function(){wait++;var stillLogin=!!document.querySelector('input[type=password]');var body=clean(document.body&&document.body.innerText);"
                                        + "if(/captcha|کد امنیتی|تصویر امنیتی|عبارت امنیتی/i.test(body)){clearInterval(authTimer);window.WrsBridge.showHumanVerification();return;}"
-                                       + "if(!stillLogin||location.pathname.toLowerCase()!=='/'){clearInterval(authTimer);sessionStorage.setItem('seyrbook-wrs-redirect-scheduled','1');window.WrsBridge.openReportPage();return;}"
+                                       + "if(location.hostname==='wrs.rai.ir'&&!stillLogin){clearInterval(authTimer);sessionStorage.setItem('seyrbook-wrs-redirect-scheduled','1');window.WrsBridge.openReportPage();return;}"
                                        + "if(wait>=40){clearInterval(authTimer);window.WrsBridge.showHumanVerification();}},500);return;}"
 
-                                      + "if(!isReport&&!sessionStorage.getItem('seyrbook-wrs-redirect-scheduled')){sessionStorage.setItem('seyrbook-wrs-redirect-scheduled','1');window.WrsBridge.openReportPage();return;}"
+                                      + "if(location.hostname!=='wrs.rai.ir')return;"
                                       + "var candidates=Array.from(document.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button]')).filter(visible);"
                                       + "var target=candidates.find(function(e){var t=clean(e.innerText||e.textContent||e.value||e.getAttribute('aria-label'));return /اطلاعات.*سیر.*(بک|بار|وارد)|سیر.*بک.*وارد/.test(t)||t.indexOf('اطلاعات سیر')>=0;});"
                                       + "if(target&&!sessionStorage.getItem('seyrbook-wrs-report-button-clicked')){sessionStorage.setItem('seyrbook-wrs-report-button-clicked','1');target.click();}"
