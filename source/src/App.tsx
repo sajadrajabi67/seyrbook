@@ -216,7 +216,7 @@ type NativeSpeechRecognitionPlugin = { listen(): Promise<{ text: string }> };
 const NativeSpeechRecognition = registerPlugin<NativeSpeechRecognitionPlugin>('NativeSpeechRecognition');
 type NativeWidgetPlugin = { updateSummary(options: { monthLabel: string; serviceCount: string; workDuration: string }): Promise<void> };
 const NativeWidget = registerPlugin<NativeWidgetPlugin>('NativeWidget');
-type WrsConnectorPlugin = { openReport(options: { username: string; password: string }): Promise<{ reportJson: string; pageUrl: string; title: string }>; openDiagnostics(): Promise<void> };
+type WrsConnectorPlugin = { openReport(options: { username: string; password: string }): Promise<{ reportJson: string; pageUrl: string; title: string }>; };
 const WrsConnector = registerPlugin<WrsConnectorPlugin>('WrsConnector');
 
 async function fileToBase64(file: File): Promise<string> {
