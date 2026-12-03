@@ -317,6 +317,152 @@ jobs:
           public class WrsConnectorPlugin extends Plugin {
               private Dialog activeDialog;
 
+
+              @SuppressLint({"SetJavaScriptEnabled"})
+              @PluginMethod
+              public void openDiagnostics(PluginCall call) {
+                  getActivity().runOnUiThread(() -> {
+                      Dialog dialog = new Dialog(getActivity());
+                      LinearLayout root = new LinearLayout(getActivity());
+                      root.setOrientation(LinearLayout.VERTICAL);
+                      root.setPadding(12, 12, 12, 12);
+                      root.setBackgroundColor(Color.WHITE);
+                      TextView title = new TextView(getActivity());
+                      title.setText("عیب‌یابی اتصال WRS");
+                      title.setTextColor(Color.rgb(17, 39, 100));
+                      title.setTextSize(18);
+                      title.setGravity(Gravity.CENTER);
+                      title.setPadding(4, 8, 4, 12);
+                      root.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                      LinearLayout actions = new LinearLayout(getActivity());
+                      actions.setOrientation(LinearLayout.HORIZONTAL);
+                      actions.setGravity(Gravity.CENTER);
+                      Button home = new Button(getActivity()); home.setText("صفحه اصلی");
+                      Button report = new Button(getActivity()); report.setText("صفحه گزارش");
+                      Button reload = new Button(getActivity()); reload.setText("بارگذاری مجدد");
+                      actions.addView(home, new LinearLayout.LayoutParams(0, 48, 1));
+                      actions.addView(report, new LinearLayout.LayoutParams(0, 48, 1));
+                      actions.addView(reload, new LinearLayout.LayoutParams(0, 48, 1));
+                      root.addView(actions);
+                      WebView diagnosticWeb = new WebView(getActivity());
+                      diagnosticWeb.getSettings().setJavaScriptEnabled(true);
+                      diagnosticWeb.getSettings().setDomStorageEnabled(true);
+                      diagnosticWeb.getSettings().setUseWideViewPort(true);
+                      diagnosticWeb.getSettings().setLoadWithOverviewMode(true);
+                      diagnosticWeb.getSettings().setSupportZoom(true);
+                      diagnosticWeb.getSettings().setBuiltInZoomControls(true);
+                      diagnosticWeb.getSettings().setDisplayZoomControls(false);
+                      android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+                      cm.setAcceptCookie(true);
+                      cm.setAcceptThirdPartyCookies(diagnosticWeb, true);
+                      final StringBuilder log = new StringBuilder();
+                      TextView logView = new TextView(getActivity());
+                      logView.setTextSize(11);
+                      logView.setTextColor(Color.rgb(35, 45, 65));
+                      logView.setTextIsSelectable(true);
+                      logView.setPadding(10, 8, 10, 8);
+                      logView.setText("گزارش عیب‌یابی آماده است. صفحه‌ای را انتخاب کنید.");
+                      Runnable refreshCookies = () -> {
+                          String raw = cm.getCookie("https://wrs.rai.ir");
+                          StringBuilder names = new StringBuilder();
+                          if (raw != null) {
+                              for (String part : raw.split(";")) {
+                                  String name = part.trim().split("=", 2)[0].trim();
+                                  if (!name.isEmpty() && names.indexOf(name) < 0) {
+                                      if (names.length() > 0) names.append("، ");
+                                      names.append(name);
+                                  }
+                              }
+                          }
+                          appendDiagnostic(log, logView, "نام کوکی‌های WRS: " + (names.length() == 0 ? "موردی دیده نشد" : names.toString()));
+                      };
+                      diagnosticWeb.setWebChromeClient(new WebChromeClient() {
+                          @Override
+                          public boolean onConsoleMessage(android.webkit.ConsoleMessage message) {
+                              if (message.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                                  appendDiagnostic(log, logView, "خطای JavaScript در خط " + message.lineNumber() + " از " + safeDiagnosticUrl(message.sourceId()));
+                              }
+                              return true;
+                          }
+                      });
+                      diagnosticWeb.setWebViewClient(new WebViewClient() {
+                          @Override
+                          public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                              appendDiagnostic(log, logView, "شروع بارگذاری: " + safeDiagnosticUrl(url));
+                          }
+                          @Override
+                          public void onPageFinished(WebView view, String url) {
+                              appendDiagnostic(log, logView, "پایان بارگذاری: " + safeDiagnosticUrl(url));
+                              refreshCookies.run();
+                          }
+                          @Override
+                          public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                              Uri uri = request.getUrl();
+                              appendDiagnostic(log, logView, "تغییر مسیر: " + safeDiagnosticUrl(uri.toString()));
+                              return !"https".equalsIgnoreCase(uri.getScheme()) || !"wrs.rai.ir".equalsIgnoreCase(uri.getHost());
+                          }
+                          @Override
+                          public void onReceivedHttpError(WebView view, WebResourceRequest request, android.webkit.WebResourceResponse response) {
+                              if (request.isForMainFrame()) appendDiagnostic(log, logView, "خطای HTTP صفحه اصلی: " + response.getStatusCode() + " " + response.getReasonPhrase() + " — " + safeDiagnosticUrl(request.getUrl().toString()));
+                          }
+                          @Override
+                          public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+                              if (request.isForMainFrame()) appendDiagnostic(log, logView, "خطای بارگذاری: کد " + error.getErrorCode() + " — " + error.getDescription());
+                          }
+                          @Override
+                          public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                              appendDiagnostic(log, logView, "خطای SSL: " + error.toString() + " — اتصال امن رد شد");
+                              handler.cancel();
+                          }
+                      });
+                      root.addView(diagnosticWeb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3));
+                      ScrollView logScroll = new ScrollView(getActivity());
+                      logScroll.setBackgroundColor(Color.rgb(245, 247, 251));
+                      logScroll.addView(logView);
+                      root.addView(logScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2));
+                      LinearLayout bottom = new LinearLayout(getActivity());
+                      Button copy = new Button(getActivity()); copy.setText("کپی گزارش");
+                      Button clear = new Button(getActivity()); clear.setText("پاک‌کردن گزارش");
+                      Button close = new Button(getActivity()); close.setText("بستن");
+                      bottom.addView(copy, new LinearLayout.LayoutParams(0, 48, 1));
+                      bottom.addView(clear, new LinearLayout.LayoutParams(0, 48, 1));
+                      bottom.addView(close, new LinearLayout.LayoutParams(0, 48, 1));
+                      root.addView(bottom);
+                      home.setOnClickListener(v -> diagnosticWeb.loadUrl("https://wrs.rai.ir/"));
+                      report.setOnClickListener(v -> diagnosticWeb.loadUrl("https://wrs.rai.ir/Pages/kilometrajReport.aspx"));
+                      reload.setOnClickListener(v -> diagnosticWeb.reload());
+                      copy.setOnClickListener(v -> {
+                          android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getActivity().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                          clipboard.setPrimaryClip(android.content.ClipData.newPlainText("گزارش عیب‌یابی WRS", log.toString()));
+                          android.widget.Toast.makeText(getActivity(), "گزارش کپی شد", android.widget.Toast.LENGTH_SHORT).show();
+                      });
+                      clear.setOnClickListener(v -> { log.setLength(0); logView.setText(""); appendDiagnostic(log, logView, "گزارش پاک شد."); });
+                      close.setOnClickListener(v -> dialog.dismiss());
+                      appendDiagnostic(log, logView, "شروع عیب‌یابی. هیچ رمز عبور یا مقدار کوکی ثبت نمی‌شود.");
+                      appendDiagnostic(log, logView, "نسخه Android WebView: " + android.webkit.WebView.getCurrentWebViewPackage());
+                      dialog.setContentView(root);
+                      dialog.setOnDismissListener(d -> call.resolve());
+                      dialog.setOnCancelListener(d -> call.resolve());
+                      dialog.show();
+                      dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (int)(getActivity().getResources().getDisplayMetrics().heightPixels * 0.94));
+                      diagnosticWeb.loadUrl("https://wrs.rai.ir/");
+                  });
+              }
+
+              private void appendDiagnostic(StringBuilder log, TextView view, String line) {
+                  String entry = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + " | " + line;
+                  log.append(entry).append("\n");
+                  if (log.length() > 24000) log.delete(0, log.length() - 20000);
+                  view.setText(log.toString());
+              }
+
+              private String safeDiagnosticUrl(String value) {
+                  try {
+                      Uri uri = Uri.parse(value);
+                      return uri.buildUpon().clearQuery().fragment(null).build().toString();
+                  } catch (Exception ignored) { return "(نشانی نامعتبر)"; }
+              }
+
               @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
               @PluginMethod
               public void openReport(PluginCall call) {
@@ -836,6 +982,7 @@ jobs:
                   registerPlugin(NativeSpeechRecognitionPlugin.class);
                   registerPlugin(NativeWidgetPlugin.class);
                   registerPlugin(WrsConnectorPlugin.class);
+                  // Diagnostics are exposed by the existing WrsConnector plugin.
                   super.onCreate(savedInstanceState);
 
                   // Resize the Android WebView when the software keyboard opens.
