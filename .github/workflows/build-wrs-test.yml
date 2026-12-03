@@ -514,7 +514,7 @@ jobs:
                                       + "if(pass&&!sessionStorage.getItem('seyrbook-wrs-login-sent')){"
                                       + "var inputs=Array.from(document.querySelectorAll('input')).filter(visible);"
                                       + "var user=inputs.find(function(e){var s=((e.name||'')+' '+(e.id||'')+' '+(e.placeholder||'')+' '+(e.getAttribute('aria-label')||'')).toLowerCase();return e!==pass&&(/user|login|person|code|کاربر|پرسنلی|کد/.test(s)||['text','number','email'].includes((e.type||'').toLowerCase()));});"
-                                      + "if(!user)return;"
+                                      + "if(!user){window.WrsBridge.showHumanVerification();return;}"
                                       + "user.focus();user.value=" + org.json.JSONObject.quote(wrsUsername) + ";user.dispatchEvent(new Event('input',{bubbles:true}));user.dispatchEvent(new Event('change',{bubbles:true}));"
                                       + "pass.focus();pass.value=" + org.json.JSONObject.quote(wrsPassword) + ";pass.dispatchEvent(new Event('input',{bubbles:true}));pass.dispatchEvent(new Event('change',{bubbles:true}));"
                                       + "sessionStorage.setItem('seyrbook-wrs-login-sent','1');"
@@ -526,6 +526,7 @@ jobs:
                                        + "if(wait>=40){clearInterval(authTimer);window.WrsBridge.showHumanVerification();}},500);return;}"
 
                                       + "if(location.hostname!=='wrs.rai.ir')return;"
+                                      + "if(!isReport&&sessionStorage.getItem('seyrbook-wrs-login-sent')&&!document.querySelector('input[type=password]')&&!sessionStorage.getItem('seyrbook-wrs-redirect-scheduled')){sessionStorage.setItem('seyrbook-wrs-redirect-scheduled','1');window.WrsBridge.openReportPage();return;}"
                                       + "var candidates=Array.from(document.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button]')).filter(visible);"
                                       + "var target=candidates.find(function(e){var t=clean(e.innerText||e.textContent||e.value||e.getAttribute('aria-label'));return /اطلاعات.*سیر.*(بک|بار|وارد)|سیر.*بک.*وارد/.test(t)||t.indexOf('اطلاعات سیر')>=0;});"
                                       + "if(target&&!sessionStorage.getItem('seyrbook-wrs-report-button-clicked')){sessionStorage.setItem('seyrbook-wrs-report-button-clicked','1');target.click();}"
