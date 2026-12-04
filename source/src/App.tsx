@@ -631,7 +631,14 @@ function App() {
   };
   const unusedWrsIndexes = new Set(wrsConvertedRows.map((_, index) => index));
   const matchedWrsIndexes = new Map<number, number>();
+  const dateMismatchItems = new Set<number>();
+  const dateOrdinal = (key: string) => {
+    const [month, day] = key.split('-').map(Number);
+    return month * 32 + day;
+  };
 
+  // Pass 1: reserve every exact match first, so a date-warning candidate
+  // cannot consume a WRS row that belongs to another service exactly.
   comparisonItems.forEach((item, itemIndex) => {
     const train = normalizeTrain(item.code);
     const dateKey = normalizeWrsDateKey(item.date);
@@ -640,15 +647,40 @@ function App() {
     const matchIndex = wrsConvertedRows.findIndex((row, index) => {
       if (!unusedWrsIndexes.has(index)) return false;
       const wrsTrain = normalizeTrain(row.trainNumber);
-      const wrsDateKey = normalizeWrsDateKey(row.date);
       return !!wrsTrain &&
         wrsTrain.startsWith(train) &&
         Number(wrsTrain.slice(-1)) % 2 === parity &&
-        wrsDateKey === dateKey;
+        normalizeWrsDateKey(row.date) === dateKey;
     });
     if (matchIndex >= 0) {
       matchedWrsIndexes.set(itemIndex, matchIndex);
       unusedWrsIndexes.delete(matchIndex);
+    }
+  });
+
+  // Pass 2: for unmatched services, show a same-train/same-parity WRS row
+  // from another date as a possible date-entry mistake, never as an exact match.
+  comparisonItems.forEach((item, itemIndex) => {
+    if (matchedWrsIndexes.has(itemIndex)) return;
+    const train = normalizeTrain(item.code);
+    const dateKey = normalizeWrsDateKey(item.date);
+    if (!train || !dateKey) return;
+    const parity = Number(train.slice(-1)) % 2;
+    const candidates = wrsConvertedRows
+      .map((row, index) => ({ row, index, dateKey: normalizeWrsDateKey(row.date) }))
+      .filter(({ row, index, dateKey: wrsDateKey }) => {
+        if (!unusedWrsIndexes.has(index) || !wrsDateKey) return false;
+        const wrsTrain = normalizeTrain(row.trainNumber);
+        return !!wrsTrain &&
+          wrsTrain.startsWith(train) &&
+          Number(wrsTrain.slice(-1)) % 2 === parity;
+      })
+      .sort((a, b) => Math.abs(dateOrdinal(a.dateKey) - dateOrdinal(dateKey)) - Math.abs(dateOrdinal(b.dateKey) - dateOrdinal(dateKey)) || a.index - b.index);
+    const candidate = candidates[0];
+    if (candidate) {
+      matchedWrsIndexes.set(itemIndex, candidate.index);
+      dateMismatchItems.add(itemIndex);
+      unusedWrsIndexes.delete(candidate.index);
     }
   });
 
@@ -659,17 +691,19 @@ function App() {
   const extraWrsRows = wrsConvertedRows.filter((_, index) => unusedWrsIndexes.has(index));
   const totalItems = comparisonItems.length + extraWrsRows.length;
   return <div className="mt-4 space-y-3">
-    <p className="text-xs leading-6 text-slate-500">تطبیق فقط وقتی انجام می‌شود که شماره قطار سامانه با کد سیربوک شروع شود، زوج/فرد بودن رقم آخر یکسان باشد و تاریخ هم متناظر باشد. ساعت فقط برای نمایش است. اگر چنین ردیفی در همان تاریخ نباشد، هر سه کادر سامانه «پیدا نشد» می‌شوند؛ قطارهای تاریخ‌های دیگر یا شماره‌های نامرتبط جایگزین نمی‌شوند و ردیف‌های اضافه WRS جداگانه نمایش داده می‌شوند.</p>
+    <p className="text-xs leading-6 text-slate-500">ابتدا تطبیق دقیق شماره قطار، زوج/فرد و تاریخ انجام می‌شود. اگر تاریخ دقیق پیدا نشود اما شماره قطار و زوج/فرد یکسان باشد، ردیف WRS با نزدیک‌ترین تاریخ نمایش داده می‌شود و اختلاف تاریخ به‌عنوان هشدار ثبت اشتباه مشخص می‌شود. هر ردیف WRS فقط یک‌بار استفاده می‌شود؛ قطارهای نامرتبط جایگزین نمی‌شوند و ردیف‌های اضافه جداگانه نمایش داده می‌شوند.</p>
     {Array.from({ length: totalItems }, (_, index) => {
       const item = comparisonItems[index];
       const row = index < comparisonItems.length ? matchedWrsRows[index] : extraWrsRows[index - comparisonItems.length];
       const hasSeyrbook = !!item && !!(item.code || item.time || item.date);
       const hasWrs = !!row;
-      return <div key={item ? item.service.id + '-' + item.direction : 'wrs-extra-' + index} className="rounded-xl border border-blue-100 bg-white p-3">
+      const hasDateMismatch = !!item && dateMismatchItems.has(index);
+      return <div key={item ? item.service.id + '-' + item.direction : 'wrs-extra-' + index} className={`rounded-xl border p-3 ${hasDateMismatch ? 'border-amber-300 bg-amber-50/40' : 'border-blue-100 bg-white'}`}>
         <div className="mb-2 flex items-center justify-between gap-3">
           <b className="shrink-0 text-right text-sm text-[#12296b]">{item ? 'سرویس ' + toFa(item.service.number) + ' – ' + item.direction : 'ردیف اضافه'}</b>
           <span className="min-w-0 text-left text-xs font-bold leading-6 text-slate-600">{hasWrs ? [row.column9, row.column11].filter(Boolean).join(' - ') : ''}</span>
         </div>
+        {hasDateMismatch && <div className="mb-3 rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-xs font-bold leading-6 text-amber-900"><span className="block">⚠️ احتمال اشتباه در تاریخ ثبت سرویس</span><span>تاریخ ثبت‌شده در سیربوک: {wrsDisplayDate(item.date || '')} · تاریخ WRS: {row.date || '—'}</span></div>}
         <div className="space-y-3 text-center text-xs">
           <div className="flex flex-col items-center gap-2">
             <b className="text-sm text-[#112764]">سیربوک</b>
