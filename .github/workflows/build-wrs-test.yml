@@ -323,6 +323,7 @@ jobs:
                         private Dialog activeDialog;
                         private WebView wrsWeb;
                         private TextView heading;
+                        private TextView addressBar;
                         private PluginCall loginCall;
                         private PluginCall reportPageCall;
                         private PluginCall extractCall;
@@ -334,9 +335,10 @@ jobs:
                         private String password = "";
           
                         private void hideInternalPage() {
+                            // Keep the real WRS website visible during every diagnostic step.
                             if (activeDialog == null || activeDialog.getWindow() == null) return;
-                            activeDialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
-                            activeDialog.getWindow().getDecorView().setAlpha(0f);
+                            activeDialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+                            activeDialog.getWindow().getDecorView().setAlpha(1f);
                         }
           
                         private void revealForHuman() {
@@ -379,7 +381,17 @@ jobs:
                                 heading.setText("تأیید هویت در سامانه WRS");
                                 heading.setTextColor(Color.WHITE); heading.setTextSize(15); heading.setGravity(Gravity.CENTER_VERTICAL);
                                 heading.setPadding(16, 8, 12, 8); heading.setBackgroundColor(Color.rgb(17, 39, 100));
-                                root.addView(heading, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 54));
+                                root.addView(heading, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 48));
+                                addressBar = new TextView(getActivity());
+                                addressBar.setText("https://wrs.rai.ir/");
+                                addressBar.setTextColor(Color.rgb(17, 39, 100));
+                                addressBar.setTextSize(12);
+                                addressBar.setSingleLine(true);
+                                addressBar.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+                                addressBar.setGravity(Gravity.CENTER_VERTICAL);
+                                addressBar.setPadding(14, 4, 14, 4);
+                                addressBar.setBackgroundColor(Color.rgb(239, 243, 250));
+                                root.addView(addressBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 38));
                                 Button close = new Button(getActivity()); close.setText("بستن");
                                 close.setOnClickListener(v -> { failPending("اتصال WRS توسط کاربر بسته شد."); closeSessionInternal(); });
                                 root.addView(close, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 48));
@@ -420,6 +432,11 @@ jobs:
                                     }
                                 }, "WrsBridge");
                                 wrsWeb.setWebViewClient(new WebViewClient() {
+                                    @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                                        super.onPageStarted(view, url, favicon);
+                                        if (addressBar != null) addressBar.setText(url);
+                                        if (heading != null) heading.setText("سامانه WRS · در حال بارگذاری");
+                                    }
                                     @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                                         return !"https".equalsIgnoreCase(request.getUrl().getScheme());
                                     }
@@ -454,7 +471,10 @@ jobs:
                                 dialog.setOnCancelListener(d -> { failPending("اتصال WRS بسته شد."); closeSessionInternal(); });
                                 dialog.setOnDismissListener(d -> { if (wrsWeb != null) { wrsWeb.stopLoading(); wrsWeb.destroy(); wrsWeb = null; } activeDialog = null; });
                                 dialog.show();
-                                dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                                int screenHeight = getActivity().getResources().getDisplayMetrics().heightPixels;
+                                dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (int)(screenHeight * 0.58f));
+                                dialog.getWindow().setGravity(Gravity.BOTTOM);
+                                dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
                                 dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                                 dialog.getWindow().setDimAmount(0f);
                                 hideInternalPage();
