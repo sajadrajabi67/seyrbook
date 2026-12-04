@@ -616,12 +616,41 @@ function App() {
     { service, direction: 'رفت' as const, code: service.startReserved ? 'رزرو' : service.startTrain, time: service.startTime, date: service.startDate },
     { service, direction: 'برگشت' as const, code: service.endReserved ? 'رزرو' : service.endTrain, time: service.endTime, date: service.endDate },
   ]);
-  const totalItems = Math.max(comparisonItems.length, wrsConvertedRows.length);
+  const normalizeDigits = (value: string) => toEnglishDigits(value).replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
+  const normalizeTrain = (value: string) => normalizeDigits(value).replace(/\\D/g, '');
+  const normalizeClock = (value: string) => {
+    const match = normalizeDigits(value).match(/([0-2]?\\d):([0-5]\\d)/);
+    return match ? match[1].padStart(2, '0') + ':' + match[2] : '';
+  };
+  const normalizeMonthDay = (value: string) => {
+    const match = normalizeDigits(value).match(/(?:\\d{4}[\\/.-])?(\\d{1,2})[\\/.-](\\d{1,2})/);
+    return match ? match[1].padStart(2, '0') + '-' + match[2].padStart(2, '0') : '';
+  };
+  // Match each direction independently by train number + operating date + time.
+  // Consume each WRS row once, preserving duplicates and original WRS order.
+  const unusedWrsIndexes = new Set(wrsConvertedRows.map((_, index) => index));
+  const matchedWrsRows = comparisonItems.map((item) => {
+    const train = normalizeTrain(item.code);
+    const date = normalizeMonthDay(item.date);
+    const time = normalizeClock(item.time);
+    if (!train || !date || !time) return null;
+    const matchIndex = wrsConvertedRows.findIndex((row, index) =>
+      unusedWrsIndexes.has(index) &&
+      normalizeTrain(row.trainNumber) === train &&
+      normalizeMonthDay(row.date) === date &&
+      normalizeClock(row.time) === time
+    );
+    if (matchIndex < 0) return null;
+    unusedWrsIndexes.delete(matchIndex);
+    return wrsConvertedRows[matchIndex];
+  });
+  const extraWrsRows = wrsConvertedRows.filter((_, index) => unusedWrsIndexes.has(index));
+  const totalItems = comparisonItems.length + extraWrsRows.length;
   return <div className="mt-4 space-y-3">
-    <p className="text-xs leading-6 text-slate-500">برای هر قطار، اطلاعات سیربوک در یک خط و اطلاعات WRS دقیقاً زیر آن نمایش داده می‌شود. ترتیب ردیف‌ها حفظ می‌شود و هیچ قطاری پنهان نمی‌ماند.</p>
+    <p className="text-xs leading-6 text-slate-500">تطبیق هر رفت و برگشت بر اساس شماره قطار، تاریخ و ساعت انجام می‌شود؛ ترتیب ردیف‌ها به‌تنهایی ملاک نیست و هر ردیف سامانه فقط یک‌بار استفاده می‌شود.</p>
     {Array.from({ length: totalItems }, (_, index) => {
       const item = comparisonItems[index];
-      const row = wrsConvertedRows[index];
+      const row = index < comparisonItems.length ? matchedWrsRows[index] : extraWrsRows[index - comparisonItems.length];
       const hasSeyrbook = !!item && !!(item.code || item.time || item.date);
       const hasWrs = !!row;
       return <div key={item ? item.service.id + '-' + item.direction : 'wrs-extra-' + index} className="rounded-xl border border-blue-100 bg-white p-3">
@@ -641,9 +670,9 @@ function App() {
           <div className="flex flex-col items-center gap-2">
             <b className="text-sm text-[#112764]">سامانه</b>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <div className="flex w-[76px] flex-col items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2"><span className="text-[10px] text-slate-500">کد قطار</span><b className="text-sm text-slate-800">{hasWrs ? row.trainNumber : 'ثبت نشده'}</b></div>
-              <div className="flex w-[76px] flex-col items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2"><span className="text-[10px] text-slate-500">ساعت</span><b className="text-sm text-slate-800">{hasWrs ? (row.time || '—') : 'ثبت نشده'}</b></div>
-              <div className="flex w-[76px] flex-col items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2"><span className="text-[10px] text-slate-500">تاریخ</span><b className="text-sm text-slate-800">{hasWrs ? (row.date || '—') : 'ثبت نشده'}</b></div>
+              <div className="flex w-[76px] flex-col items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2"><span className="text-[10px] text-slate-500">کد قطار</span><b className="text-sm text-slate-800">{hasWrs ? row.trainNumber : 'پیدا نشد'}</b></div>
+              <div className="flex w-[76px] flex-col items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2"><span className="text-[10px] text-slate-500">ساعت</span><b className="text-sm text-slate-800">{hasWrs ? (row.time || '—') : 'پیدا نشد'}</b></div>
+              <div className="flex w-[76px] flex-col items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2"><span className="text-[10px] text-slate-500">تاریخ</span><b className="text-sm text-slate-800">{hasWrs ? (row.date || '—') : 'پیدا نشد'}</b></div>
             </div>
           </div>
         </div>
