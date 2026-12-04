@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - experiment/home-dashboard-v2
+      - experiment/wrs-connector
   workflow_dispatch:
 
 permissions:
