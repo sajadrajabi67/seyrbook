@@ -618,14 +618,6 @@ function App() {
   ]);
   const normalizeDigits = (value: string) => toEnglishDigits(value).replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
   const normalizeTrain = (value: string) => normalizeDigits(value).replace(/\D/g, '');
-  const normalizeClock = (value: string) => {
-    const match = normalizeDigits(value).match(/([0-2]?\d):([0-5]\d)/);
-    return match ? match[1].padStart(2, '0') + ':' + match[2] : '';
-  };
-  const normalizeMonthDay = (value: string) => {
-    const match = normalizeDigits(value).match(/(?:\d{4}[\/.-])?(\d{1,2})[\/.-](\d{1,2})/);
-    return match ? match[1].padStart(2, '0') + '-' + match[2].padStart(2, '0') : '';
-  };
   // Match each direction by train-code parity and service order, not by date or time.
   // Date and time are evidence to compare, so differences must remain visible.
   // Consume each WRS row once; prefer a WRS code beginning with the shortened Seyrbook code.
