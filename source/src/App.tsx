@@ -618,30 +618,51 @@ function App() {
   ]);
   const normalizeDigits = (value: string) => toEnglishDigits(value).replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
   const normalizeTrain = (value: string) => normalizeDigits(value).replace(/\D/g, '');
-  // Match each direction by train-code parity and service order, not by date or time.
-  // Date and time are evidence to compare, so differences must remain visible.
-  // Consume each WRS row once; prefer a WRS code beginning with the shortened Seyrbook code.
+  // Match globally in two passes: reserve every prefix match before any parity fallback.
+  // Date and time are evidence to compare, never matching filters.
+  // Each WRS row can be consumed only once; original order breaks ties.
   const unusedWrsIndexes = new Set(wrsConvertedRows.map((_, index) => index));
-  const matchedWrsRows = comparisonItems.map((item) => {
+  const matchedWrsIndexes = new Map<number, number>();
+
+  // Pass 1: assign all eligible prefix matches across the complete service list.
+  comparisonItems.forEach((item, itemIndex) => {
     const train = normalizeTrain(item.code);
-    if (!train) return null;
+    if (!train) return;
     const parity = Number(train.slice(-1)) % 2;
-    // کد سیربوک کوتاه‌شده است؛ زوج/فرد بودن رقم آخر باید یکسان باشد.
-    // تاریخ و ساعت عمداً شرط تطبیق نیستند تا اختلاف آن‌ها به کاربر نمایش داده شود.
-    const candidates = wrsConvertedRows
-      .map((row, index) => ({ row, index, wrsTrain: normalizeTrain(row.trainNumber) }))
-      .filter(({ index, wrsTrain }) =>
-        unusedWrsIndexes.has(index) &&
-        !!wrsTrain &&
-        Number(wrsTrain.slice(-1)) % 2 === parity
-      );
-    const exactPrefix = candidates.find(({ wrsTrain }) =>
-      wrsTrain.length > train.length && wrsTrain.startsWith(train)
-    );
-    const matchIndex = (exactPrefix || candidates[0])?.index ?? -1;
-    if (matchIndex < 0) return null;
-    unusedWrsIndexes.delete(matchIndex);
-    return wrsConvertedRows[matchIndex];
+    const matchIndex = wrsConvertedRows.findIndex((row, index) => {
+      if (!unusedWrsIndexes.has(index)) return false;
+      const wrsTrain = normalizeTrain(row.trainNumber);
+      return !!wrsTrain &&
+        Number(wrsTrain.slice(-1)) % 2 === parity &&
+        wrsTrain.length > train.length &&
+        wrsTrain.startsWith(train);
+    });
+    if (matchIndex >= 0) {
+      matchedWrsIndexes.set(itemIndex, matchIndex);
+      unusedWrsIndexes.delete(matchIndex);
+    }
+  });
+
+  // Pass 2: only still-unmatched services may consume the first remaining row of same parity.
+  comparisonItems.forEach((item, itemIndex) => {
+    if (matchedWrsIndexes.has(itemIndex)) return;
+    const train = normalizeTrain(item.code);
+    if (!train) return;
+    const parity = Number(train.slice(-1)) % 2;
+    const matchIndex = wrsConvertedRows.findIndex((row, index) => {
+      if (!unusedWrsIndexes.has(index)) return false;
+      const wrsTrain = normalizeTrain(row.trainNumber);
+      return !!wrsTrain && Number(wrsTrain.slice(-1)) % 2 === parity;
+    });
+    if (matchIndex >= 0) {
+      matchedWrsIndexes.set(itemIndex, matchIndex);
+      unusedWrsIndexes.delete(matchIndex);
+    }
+  });
+
+  const matchedWrsRows = comparisonItems.map((_, itemIndex) => {
+    const matchIndex = matchedWrsIndexes.get(itemIndex);
+    return matchIndex === undefined ? null : wrsConvertedRows[matchIndex];
   });
   const extraWrsRows = wrsConvertedRows.filter((_, index) => unusedWrsIndexes.has(index));
   const totalItems = comparisonItems.length + extraWrsRows.length;
