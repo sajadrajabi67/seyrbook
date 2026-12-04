@@ -2,7 +2,10 @@ name: Build Seyrbook Release APK
 # Build release APK for approved source updates (manual approval retained)
 
 on:
-  # APK builds are started manually only, after the user approves the final build.
+  # Temporary build trigger for the isolated Sherpa prototype branch only.
+  push:
+    branches:
+      - feature/sherpa-offline-prototype
   workflow_dispatch:
 
 jobs:
@@ -22,11 +25,14 @@ jobs:
           PROJECT_DIR="$(dirname "$PACKAGE_JSON")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Use updated extracted App.tsx
+      - name: Use updated extracted app source
         run: |
+          set -euo pipefail
           test -s source/src/App.tsx
           cp source/src/App.tsx "$PROJECT_DIR/src/App.tsx"
-          echo "Using the committed extracted App.tsx source."
+          test -s source/src/persianSpeechBank.ts
+          cp source/src/persianSpeechBank.ts "$PROJECT_DIR/src/persianSpeechBank.ts"
+          echo "Using the committed app source; legacy welcome audio is no longer required."
 
       - name: Add standard Vazirmatn font and original Seyrbook logo
         working-directory: ${{ env.PROJECT_DIR }}
@@ -73,7 +79,7 @@ jobs:
           npm install --save-exact @capacitor/core@7 @capacitor/app@7
           npm install --save-dev --save-exact @capacitor/cli@7 @capacitor/android@7
 
-      - name: Build web app
+      - name: Compile app assets for Android APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: npm run build
 
@@ -90,6 +96,31 @@ jobs:
           EOF
           npx cap add android
           npx cap sync android
+
+      - name: Bundle offline Persian speech model and Vosk runtime
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/assets
+          curl -L --fail --retry 3 "https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip" -o /tmp/vosk-model-small-fa-0.42.zip
+          unzip -q /tmp/vosk-model-small-fa-0.42.zip -d /tmp/vosk-fa-model
+          MODEL_DIR="$(find /tmp/vosk-fa-model -type f -path '*/am/final.mdl' -print -quit | sed 's#/am/final.mdl##')"
+          test -n "$MODEL_DIR"
+          test -s "$MODEL_DIR/am/final.mdl"
+          # StorageService uses this marker to detect model updates; upstream archives may omit it.
+          printf 'seyrbook-vosk-fa-0.42\n' > "$MODEL_DIR/uuid"
+          mv "$MODEL_DIR" android/app/src/main/assets/model-fa-0.42
+          test -s android/app/src/main/assets/model-fa-0.42/am/final.mdl
+          test -s android/app/src/main/assets/model-fa-0.42/uuid
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          dependencies {
+              implementation 'net.java.dev.jna:jna:5.18.1@aar'
+              implementation 'com.alphacephei:vosk-android:0.3.75@aar'
+          }
+          GRADLE
+          echo "Bundled the Persian Vosk 0.42 model for fully offline streaming recognition."
+          du -sh android/app/src/main/assets/model-fa-0.42
 
       - name: Fix Android status bar and safe content insets
         working-directory: ${{ env.PROJECT_DIR }}
@@ -184,6 +215,10 @@ jobs:
               }
           }
           JAVA
+          sed "s/__PACKAGE__/$PACKAGE/g" "$GITHUB_WORKSPACE/native/AndroidSpeechPlugin.java" > "$PACKAGE_DIR/AndroidSpeechPlugin.java"
+          test -s "$PACKAGE_DIR/AndroidSpeechPlugin.java"
+          echo "Android SpeechRecognizer plugin installed."
+
           cat > "$MAIN_ACTIVITY" <<JAVA
           package $PACKAGE;
 
@@ -199,7 +234,10 @@ jobs:
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(NativeDownloadsPlugin.class);
+                  registerPlugin(AndroidSpeechPlugin.class);
                   super.onCreate(savedInstanceState);
+                  // Allow the app-owned welcome message to play automatically on each page entry.
+                  getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
 
                   // Keep both Android system bars visible with dark icons.
                   getWindow().setStatusBarColor(Color.WHITE);
@@ -243,6 +281,13 @@ jobs:
               }
           }
           JAVA
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          for PERMISSION in android.permission.RECORD_AUDIO android.permission.INTERNET; do
+            if ! grep -q "$PERMISSION" "$MANIFEST"; then
+              sed -i "s#<application#    <uses-permission android:name=\"$PERMISSION\" />\\n    <application#" "$MANIFEST"
+            fi
+          done
+          echo "Offline Vosk Persian speech recognition and microphone permission configured."
           echo "White status bar, dark system icons, and top safe inset configured."
 
       - name: Apply Seyrbook launcher icon
@@ -320,8 +365,9 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100010
-                  versionName "1.0.10"
+                  // Vosk offline Persian streaming recognition is bundled in the APK.
+                  versionCode 100022
+                  versionName "1.0.21"
               }
               signingConfigs {
                   release {
@@ -366,7 +412,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100010' versionName='1.0.10'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100022' versionName='1.0.21'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
