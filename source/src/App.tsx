@@ -634,12 +634,22 @@ function App() {
     const date = normalizeMonthDay(item.date);
     const time = normalizeClock(item.time);
     if (!train || !date || !time) return null;
-    const matchIndex = wrsConvertedRows.findIndex((row, index) =>
-      unusedWrsIndexes.has(index) &&
-      normalizeTrain(row.trainNumber) === train &&
-      normalizeMonthDay(row.date) === date &&
-      normalizeClock(row.time) === time
+    const parity = Number(train.slice(-1)) % 2;
+    // کد سیربوک کوتاه‌شده است؛ ملاک زوج/فرد بودن، رقم آخر هر کد است.
+    // ابتدا تاریخ، ساعت و زوج/فرد بررسی می‌شوند؛ تطابق پیشوند فقط اولویت دارد.
+    const candidates = wrsConvertedRows
+      .map((row, index) => ({ row, index, wrsTrain: normalizeTrain(row.trainNumber) }))
+      .filter(({ row, index, wrsTrain }) =>
+        unusedWrsIndexes.has(index) &&
+        !!wrsTrain &&
+        Number(wrsTrain.slice(-1)) % 2 === parity &&
+        normalizeMonthDay(row.date) === date &&
+        normalizeClock(row.time) === time
+      );
+    const exactPrefix = candidates.find(({ wrsTrain }) =>
+      wrsTrain.length > train.length && wrsTrain.startsWith(train)
     );
+    const matchIndex = (exactPrefix || candidates[0])?.index ?? -1;
     if (matchIndex < 0) return null;
     unusedWrsIndexes.delete(matchIndex);
     return wrsConvertedRows[matchIndex];
@@ -647,7 +657,7 @@ function App() {
   const extraWrsRows = wrsConvertedRows.filter((_, index) => unusedWrsIndexes.has(index));
   const totalItems = comparisonItems.length + extraWrsRows.length;
   return <div className="mt-4 space-y-3">
-    <p className="text-xs leading-6 text-slate-500">تطبیق هر رفت و برگشت بر اساس شماره قطار، تاریخ و ساعت انجام می‌شود؛ ترتیب ردیف‌ها به‌تنهایی ملاک نیست و هر ردیف سامانه فقط یک‌بار استفاده می‌شود.</p>
+    <p className="text-xs leading-6 text-slate-500">تطبیق بر اساس تاریخ، ساعت و زوج/فرد بودن رقم آخر کد قطار انجام می‌شود؛ کد سیربوک کوتاه‌شده است، بنابراین برابری کامل شماره لازم نیست. در صورت وجود چند گزینه، تطابق پیشوندی اولویت دارد و هر ردیف سامانه فقط یک‌بار استفاده می‌شود.</p>
     {Array.from({ length: totalItems }, (_, index) => {
       const item = comparisonItems[index];
       const row = index < comparisonItems.length ? matchedWrsRows[index] : extraWrsRows[index - comparisonItems.length];
