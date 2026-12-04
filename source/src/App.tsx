@@ -255,7 +255,7 @@ function parseWrsPastedText(raw: string): WrsConvertedRow[] {
     const date = dateMatch ? toFa(dateMatch[2].padStart(2, '0') + '-' + dateMatch[3].padStart(2, '0')) : '';
     output.push({ rowNumber, trainNumber: toFa(trainNumber), time, date, valid: !!time && !!date, error: !time || !date ? 'تاریخ یا ساعت این ردیف قابل تشخیص نیست' : undefined });
   }
-  return output.sort((a, b) => a.rowNumber - b.rowNumber);
+  return output;
 }
 
 function App() {
