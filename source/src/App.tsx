@@ -233,7 +233,7 @@ async function fileToBase64(file: File): Promise<string> {
 }
 
 
-type WrsConvertedRow = { rowNumber: number; trainNumber: string; time: string; date: string; valid: boolean; error?: string };
+type WrsConvertedRow = { rowNumber: number; trainNumber: string; time: string; date: string; column9: string; column11: string; valid: boolean; error?: string };
 function parseWrsPastedText(raw: string): WrsConvertedRow[] {
   const lines = raw.replace(/\r/g, '').split('\n').map((line) => line.trim()).filter(Boolean);
   const output: WrsConvertedRow[] = [];
@@ -253,7 +253,7 @@ function parseWrsPastedText(raw: string): WrsConvertedRow[] {
     const dateMatch = normalized.match(/(\d{4})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})/);
     const time = timeMatch ? toFa(timeMatch[1].padStart(2, '0') + ':' + timeMatch[2]) : '';
     const date = dateMatch ? toFa(dateMatch[2].padStart(2, '0') + '-' + dateMatch[3].padStart(2, '0')) : '';
-    output.push({ rowNumber, trainNumber: toFa(trainNumber), time, date, valid: !!time && !!date, error: !time || !date ? 'تاریخ یا ساعت این ردیف قابل تشخیص نیست' : undefined });
+    output.push({ rowNumber, trainNumber: toFa(trainNumber), time, date, column9: cells[8] || '', column11: cells[10] || '', valid: !!time && !!date, error: !time || !date ? 'تاریخ یا ساعت این ردیف قابل تشخیص نیست' : undefined });
   }
   return output;
 }
@@ -625,8 +625,9 @@ function App() {
       const hasSeyrbook = !!item && !!(item.code || item.time || item.date);
       const hasWrs = !!row;
       return <div key={item ? item.service.id + '-' + item.direction : 'wrs-extra-' + index} className="rounded-xl border border-blue-100 bg-white p-3">
-        <div className="mb-2 text-center">
-          <b className="text-sm text-[#12296b]">{item ? 'سرویس ' + toFa(item.service.number) + ' – ' + item.direction : 'ردیف اضافه'}</b>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <b className="shrink-0 text-right text-sm text-[#12296b]">{item ? 'سرویس ' + toFa(item.service.number) + ' – ' + item.direction : 'ردیف اضافه'}</b>
+          <span className="min-w-0 text-left text-xs font-bold leading-6 text-slate-600">{hasWrs ? [row.column9, row.column11].filter(Boolean).join(' - ') : ''}</span>
         </div>
         <div className="space-y-3 text-center text-xs">
           <div className="flex flex-col items-center gap-2">
