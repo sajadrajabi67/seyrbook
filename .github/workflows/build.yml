@@ -2,7 +2,10 @@ name: Build Seyrbook Release APK
 # Build release APK for approved source updates (manual approval retained)
 
 on:
-  # APK builds are started manually only, after the user approves the final build.
+  # Build only the explicitly approved feature branch; main remains untouched.
+  push:
+    branches:
+      - feature/vosk-persian-live
   workflow_dispatch:
 
 jobs:
@@ -22,11 +25,16 @@ jobs:
           PROJECT_DIR="$(dirname "$PACKAGE_JSON")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Use updated extracted App.tsx
+      - name: Use updated extracted App.tsx and welcome audio
         run: |
+          set -euo pipefail
           test -s source/src/App.tsx
           cp source/src/App.tsx "$PROJECT_DIR/src/App.tsx"
-          echo "Using the committed extracted App.tsx source."
+          test -s assets/welcome.mp3
+          mkdir -p "$PROJECT_DIR/public/audio"
+          cp assets/welcome.mp3 "$PROJECT_DIR/public/audio/welcome.mp3"
+          test -s "$PROJECT_DIR/public/audio/welcome.mp3"
+          echo "Using the committed App.tsx and the supplied Persian welcome audio."
 
       - name: Add standard Vazirmatn font and original Seyrbook logo
         working-directory: ${{ env.PROJECT_DIR }}
@@ -73,7 +81,7 @@ jobs:
           npm install --save-exact @capacitor/core@7 @capacitor/app@7
           npm install --save-dev --save-exact @capacitor/cli@7 @capacitor/android@7
 
-      - name: Build web app
+      - name: Compile app assets for Android APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: npm run build
 
@@ -184,6 +192,234 @@ jobs:
               }
           }
           JAVA
+          printf 'package %s;\n' "$PACKAGE" > "$PACKAGE_DIR/AndroidSpeechPlugin.java"
+          cat >> "$PACKAGE_DIR/AndroidSpeechPlugin.java" <<'JAVA'
+          import android.Manifest;
+          import android.content.Intent;
+          import android.os.Bundle;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.speech.RecognitionListener;
+          import android.speech.RecognizerIntent;
+          import android.speech.SpeechRecognizer;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.PermissionState;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.getcapacitor.annotation.Permission;
+          import com.getcapacitor.annotation.PermissionCallback;
+          import java.util.ArrayList;
+
+          @CapacitorPlugin(name = "AndroidSpeech", permissions = {
+              @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
+          })
+          public class AndroidSpeechPlugin extends Plugin implements RecognitionListener {
+              private SpeechRecognizer recognizer;
+              private final Handler handler = new Handler(Looper.getMainLooper());
+              private final StringBuilder recognizedText = new StringBuilder();
+              private boolean listening = false;
+              private boolean stopping = false;
+              private PluginCall pendingStopCall;
+              private Runnable stopTimeout;
+
+              @PluginMethod
+              public void start(PluginCall call) {
+                  // Capacitor may invoke plugin methods on a background thread.
+                  // SpeechRecognizer must be created and used exclusively on Android's main thread.
+                  handler.post(() -> {
+                      if (!SpeechRecognizer.isRecognitionAvailable(getContext())) {
+                          call.reject("سرویس تشخیص گفتار در این گوشی در دسترس نیست. لطفاً سرویس گفتار گوگل یا سرویس فارسی گوشی را فعال کنید.");
+                          return;
+                      }
+                      if (getPermissionState("microphone") != PermissionState.GRANTED) {
+                          requestPermissionForAlias("microphone", call, "microphonePermissionCallback");
+                          return;
+                      }
+                      beginListening(call);
+                  });
+              }
+
+              @PermissionCallback
+              private void microphonePermissionCallback(PluginCall call) {
+                  handler.post(() -> {
+                      if (getPermissionState("microphone") == PermissionState.GRANTED) beginListening(call);
+                      else call.reject("اجازه دسترسی به میکروفون داده نشد.");
+                  });
+              }
+
+              private void beginListening(PluginCall call) {
+                  try {
+                      if (recognizer != null && listening) {
+                          JSObject result = new JSObject();
+                          result.put("listening", true);
+                          call.resolve(result);
+                          return;
+                      }
+                      releaseRecognizer();
+                      synchronized (recognizedText) { recognizedText.setLength(0); }
+                      stopping = false;
+                      listening = true;
+                      recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
+                      recognizer.setRecognitionListener(this);
+                      startListeningRequest();
+                      JSObject result = new JSObject();
+                      result.put("listening", true);
+                      call.resolve(result);
+                  } catch (Exception error) {
+                      listening = false;
+                      releaseRecognizer();
+                      call.reject("شروع تشخیص گفتار ممکن نشد: " + error.getMessage(), error);
+                  }
+              }
+
+              private void startListeningRequest() {
+                  if (recognizer == null || !listening || stopping) return;
+                  Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR");
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR");
+                  intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                  intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                  intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
+                  recognizer.startListening(intent);
+              }
+
+              @PluginMethod
+              public void stop(PluginCall call) {
+                  handler.post(() -> {
+                      if (pendingStopCall != null) {
+                          call.reject("در حال تکمیل پاسخ قبلی هستیم.");
+                          return;
+                      }
+                      if (recognizer == null || !listening) {
+                          JSObject result = new JSObject();
+                          result.put("stopped", true);
+                          synchronized (recognizedText) { result.put("text", recognizedText.toString().trim()); }
+                          call.resolve(result);
+                          return;
+                      }
+                      stopping = true;
+                      pendingStopCall = call;
+                      stopTimeout = this::completeStop;
+                      handler.postDelayed(stopTimeout, 5000);
+                      try { recognizer.stopListening(); }
+                      catch (Exception error) { completeStop(); }
+                  });
+              }
+
+              private void completeStop() {
+                  PluginCall call = pendingStopCall;
+                  if (call == null) return;
+                  pendingStopCall = null;
+                  if (stopTimeout != null) { handler.removeCallbacks(stopTimeout); stopTimeout = null; }
+                  listening = false;
+                  stopping = false;
+                  JSObject result = new JSObject();
+                  result.put("stopped", true);
+                  synchronized (recognizedText) { result.put("text", recognizedText.toString().trim()); }
+                  call.resolve(result);
+              }
+
+              private void appendResult(String value) {
+                  if (value == null || value.trim().isEmpty()) return;
+                  String clean = value.trim();
+                  synchronized (recognizedText) {
+                      if (recognizedText.length() > 0) recognizedText.append(' ');
+                      recognizedText.append(clean);
+                  }
+                  JSObject event = new JSObject();
+                  event.put("text", clean);
+                  notifyListeners("result", event);
+              }
+
+              private void publishError(String message) {
+                  JSObject event = new JSObject();
+                  event.put("message", message);
+                  notifyListeners("speechError", event);
+              }
+
+              @Override public void onReadyForSpeech(Bundle params) { }
+              @Override public void onBeginningOfSpeech() { }
+              @Override public void onRmsChanged(float rmsdB) { }
+              @Override public void onBufferReceived(byte[] buffer) { }
+              @Override public void onEndOfSpeech() { }
+
+              @Override
+              public void onError(int error) {
+                  if (stopping) { completeStop(); return; }
+                  if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                      handler.postDelayed(() -> {
+                          if (listening && !stopping) {
+                              try { startListeningRequest(); }
+                              catch (Exception ignored) { publishError("تشخیص گفتار دوباره شروع نشد. دوباره میکروفون را لمس کنید."); }
+                          }
+                      }, 250);
+                      return;
+                  }
+                  listening = false;
+                  String message = error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT
+                      ? "ارتباط با سرویس آنلاین تشخیص گفتار برقرار نشد. اینترنت را بررسی کنید."
+                      : error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED
+                      ? "تشخیص گفتار فارسی در سرویس فعال گوشی پشتیبانی نمی‌شود."
+                      : "تشخیص گفتار متوقف شد. لطفاً دوباره تلاش کنید.";
+                  publishError(message);
+                  releaseRecognizer();
+              }
+
+              @Override
+              public void onResults(Bundle results) {
+                  ArrayList<String> matches = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                  if (matches != null && !matches.isEmpty()) appendResult(matches.get(0));
+                  if (stopping) completeStop();
+                  else if (listening) handler.postDelayed(() -> {
+                      if (listening && !stopping) {
+                          try { startListeningRequest(); }
+                          catch (Exception error) {
+                              listening = false;
+                              publishError("ادامه تشخیص گفتار ممکن نشد. دوباره میکروفون را لمس کنید.");
+                              releaseRecognizer();
+                          }
+                      }
+                  }, 250);
+              }
+
+              @Override
+              public void onPartialResults(Bundle partialResults) {
+                  ArrayList<String> matches = partialResults == null ? null : partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                  if (matches != null && !matches.isEmpty()) {
+                      JSObject event = new JSObject();
+                      event.put("text", matches.get(0));
+                      notifyListeners("partialResult", event);
+                  }
+              }
+
+              @Override public void onEvent(int eventType, Bundle params) { }
+
+              private void releaseRecognizer() {
+                  if (recognizer != null) {
+                      try { recognizer.cancel(); } catch (Exception ignored) { }
+                      try { recognizer.destroy(); } catch (Exception ignored) { }
+                      recognizer = null;
+                  }
+              }
+
+              @Override
+              protected void handleOnDestroy() {
+                  listening = false;
+                  stopping = false;
+                  if (stopTimeout != null) handler.removeCallbacks(stopTimeout);
+                  if (pendingStopCall != null) {
+                      pendingStopCall.reject("صفحه تشخیص گفتار بسته شد.");
+                      pendingStopCall = null;
+                  }
+                  releaseRecognizer();
+                  super.handleOnDestroy();
+              }
+          }
+          JAVA
+
           cat > "$MAIN_ACTIVITY" <<JAVA
           package $PACKAGE;
 
@@ -199,7 +435,10 @@ jobs:
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(NativeDownloadsPlugin.class);
+                  registerPlugin(AndroidSpeechPlugin.class);
                   super.onCreate(savedInstanceState);
+                  // Allow the app-owned welcome message to play automatically on each page entry.
+                  getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
 
                   // Keep both Android system bars visible with dark icons.
                   getWindow().setStatusBarColor(Color.WHITE);
@@ -243,6 +482,13 @@ jobs:
               }
           }
           JAVA
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          for PERMISSION in android.permission.RECORD_AUDIO android.permission.INTERNET; do
+            if ! grep -q "$PERMISSION" "$MANIFEST"; then
+              sed -i "s#<application#    <uses-permission android:name=\"$PERMISSION\" />\\n    <application#" "$MANIFEST"
+            fi
+          done
+          echo "Android online Persian speech recognition and microphone/internet permissions configured."
           echo "White status bar, dark system icons, and top safe inset configured."
 
       - name: Apply Seyrbook launcher icon
@@ -320,8 +566,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100010
-                  versionName "1.0.10"
+                  versionCode 100012
+                  versionName "1.0.11"
               }
               signingConfigs {
                   release {
@@ -366,7 +612,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100010' versionName='1.0.10'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100012' versionName='1.0.11'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
