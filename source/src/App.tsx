@@ -689,15 +689,37 @@ function App() {
     return matchIndex === undefined ? null : wrsConvertedRows[matchIndex];
   });
   const extraWrsRows = wrsConvertedRows.filter((_, index) => unusedWrsIndexes.has(index));
-  const totalItems = comparisonItems.length + extraWrsRows.length;
+  // Keep Seyrbook service order as the comparison backbone, while placing
+  // unmatched WRS rows at their date position instead of dumping every extra
+  // row at the bottom. This lets an earlier WRS-only row (e.g. 3182 on 08-15)
+  // appear before the first Seyrbook service on 08-16.
+  const displayItems: Array<{ kind: 'comparison'; itemIndex: number } | { kind: 'extra'; row: typeof wrsConvertedRows[number] }> = [];
+  const datedExtras = extraWrsRows.map((row, index) => ({ row, index, dateKey: normalizeWrsDateKey(row.date) }))
+    .sort((a, b) => (a.dateKey && b.dateKey ? dateOrdinal(a.dateKey) - dateOrdinal(b.dateKey) : a.dateKey ? -1 : b.dateKey ? 1 : a.index - b.index) || a.index - b.index);
+  let extraCursor = 0;
+  comparisonItems.forEach((item, itemIndex) => {
+    const itemDateKey = normalizeWrsDateKey(item.date);
+    while (extraCursor < datedExtras.length && itemDateKey && datedExtras[extraCursor].dateKey &&
+      dateOrdinal(datedExtras[extraCursor].dateKey) <= dateOrdinal(itemDateKey)) {
+      displayItems.push({ kind: 'extra', row: datedExtras[extraCursor].row });
+      extraCursor += 1;
+    }
+    displayItems.push({ kind: 'comparison', itemIndex });
+  });
+  while (extraCursor < datedExtras.length) {
+    displayItems.push({ kind: 'extra', row: datedExtras[extraCursor].row });
+    extraCursor += 1;
+  }
+  const totalItems = displayItems.length;
   return <div className="mt-4 space-y-3">
     <p className="text-xs leading-6 text-slate-500">ابتدا تطبیق دقیق شماره قطار، زوج/فرد و تاریخ انجام می‌شود. اگر تاریخ دقیق پیدا نشود اما شماره قطار و زوج/فرد یکسان باشد، ردیف WRS با نزدیک‌ترین تاریخ نمایش داده می‌شود و اختلاف تاریخ به‌عنوان هشدار ثبت اشتباه مشخص می‌شود. هر ردیف WRS فقط یک‌بار استفاده می‌شود؛ قطارهای نامرتبط جایگزین نمی‌شوند و ردیف‌های اضافه جداگانه نمایش داده می‌شوند.</p>
     {Array.from({ length: totalItems }, (_, index) => {
-      const item = comparisonItems[index];
-      const row = index < comparisonItems.length ? matchedWrsRows[index] : extraWrsRows[index - comparisonItems.length];
+      const entry = displayItems[index];
+      const item = entry?.kind === 'comparison' ? comparisonItems[entry.itemIndex] : undefined;
+      const row = entry?.kind === 'comparison' ? matchedWrsRows[entry.itemIndex] : entry?.row;
       const hasSeyrbook = !!item && !!(item.code || item.time || item.date);
       const hasWrs = !!row;
-      const hasDateMismatch = !!item && dateMismatchItems.has(index);
+      const hasDateMismatch = entry?.kind === 'comparison' && dateMismatchItems.has(entry.itemIndex);
       return <div key={item ? item.service.id + '-' + item.direction : 'wrs-extra-' + index} className={`rounded-xl border p-3 ${hasDateMismatch ? 'border-amber-300 bg-amber-50/40' : 'border-blue-100 bg-white'}`}>
         <div className="mb-2 flex items-center justify-between gap-3">
           <b className="shrink-0 text-right text-sm text-[#12296b]">{item ? 'سرویس ' + toFa(item.service.number) + ' – ' + item.direction : 'ردیف اضافه'}</b>
