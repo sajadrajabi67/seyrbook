@@ -8,6 +8,7 @@ on:
       - experiment/shenava-rizeh-android
       - experiment/home-dashboard-magicpath
       - experiment/home-dashboard-v2
+      - experiment/wrs-connector
   workflow_dispatch:
 
 jobs:
