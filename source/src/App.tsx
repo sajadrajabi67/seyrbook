@@ -626,25 +626,22 @@ function App() {
     const match = normalizeDigits(value).match(/(?:\d{4}[\/.-])?(\d{1,2})[\/.-](\d{1,2})/);
     return match ? match[1].padStart(2, '0') + '-' + match[2].padStart(2, '0') : '';
   };
-  // Match each direction independently by train number + operating date + time.
-  // Consume each WRS row once, preserving duplicates and original WRS order.
+  // Match each direction by train-code parity and service order, not by date or time.
+  // Date and time are evidence to compare, so differences must remain visible.
+  // Consume each WRS row once; prefer a WRS code beginning with the shortened Seyrbook code.
   const unusedWrsIndexes = new Set(wrsConvertedRows.map((_, index) => index));
   const matchedWrsRows = comparisonItems.map((item) => {
     const train = normalizeTrain(item.code);
-    const date = normalizeMonthDay(item.date);
-    const time = normalizeClock(item.time);
-    if (!train || !date || !time) return null;
+    if (!train) return null;
     const parity = Number(train.slice(-1)) % 2;
-    // کد سیربوک کوتاه‌شده است؛ ملاک زوج/فرد بودن، رقم آخر هر کد است.
-    // ابتدا تاریخ، ساعت و زوج/فرد بررسی می‌شوند؛ تطابق پیشوند فقط اولویت دارد.
+    // کد سیربوک کوتاه‌شده است؛ زوج/فرد بودن رقم آخر باید یکسان باشد.
+    // تاریخ و ساعت عمداً شرط تطبیق نیستند تا اختلاف آن‌ها به کاربر نمایش داده شود.
     const candidates = wrsConvertedRows
       .map((row, index) => ({ row, index, wrsTrain: normalizeTrain(row.trainNumber) }))
-      .filter(({ row, index, wrsTrain }) =>
+      .filter(({ index, wrsTrain }) =>
         unusedWrsIndexes.has(index) &&
         !!wrsTrain &&
-        Number(wrsTrain.slice(-1)) % 2 === parity &&
-        normalizeMonthDay(row.date) === date &&
-        normalizeClock(row.time) === time
+        Number(wrsTrain.slice(-1)) % 2 === parity
       );
     const exactPrefix = candidates.find(({ wrsTrain }) =>
       wrsTrain.length > train.length && wrsTrain.startsWith(train)
@@ -657,7 +654,7 @@ function App() {
   const extraWrsRows = wrsConvertedRows.filter((_, index) => unusedWrsIndexes.has(index));
   const totalItems = comparisonItems.length + extraWrsRows.length;
   return <div className="mt-4 space-y-3">
-    <p className="text-xs leading-6 text-slate-500">تطبیق بر اساس تاریخ، ساعت و زوج/فرد بودن رقم آخر کد قطار انجام می‌شود؛ کد سیربوک کوتاه‌شده است، بنابراین برابری کامل شماره لازم نیست. در صورت وجود چند گزینه، تطابق پیشوندی اولویت دارد و هر ردیف سامانه فقط یک‌بار استفاده می‌شود.</p>
+    <p className="text-xs leading-6 text-slate-500">تطبیق بر اساس زوج/فرد بودن رقم آخر کد قطار و ترتیب سرویس‌ها انجام می‌شود؛ کد سیربوک کوتاه‌شده است، بنابراین برابری کامل شماره لازم نیست. تاریخ و ساعت شرط تطبیق نیستند و اختلاف هر دو منبع جداگانه نمایش داده می‌شود. در صورت وجود چند گزینه، تطابق پیشوندی اولویت دارد و هر ردیف سامانه فقط یک‌بار استفاده می‌شود.</p>
     {Array.from({ length: totalItems }, (_, index) => {
       const item = comparisonItems[index];
       const row = index < comparisonItems.length ? matchedWrsRows[index] : extraWrsRows[index - comparisonItems.length];
