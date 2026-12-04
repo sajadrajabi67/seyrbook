@@ -618,9 +618,9 @@ function App() {
   ]);
   const normalizeDigits = (value: string) => toEnglishDigits(value).replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
   const normalizeTrain = (value: string) => normalizeDigits(value).replace(/\D/g, '');
-  // Match only when the shortened train code, parity, and calendar date all correspond.
-  // Date is normalized to month-day because WRS rows may omit the Jalali year.
-  // Never fall back to an unrelated train with matching parity.
+  // Exact and date-mismatch matches require the shortened train code and parity.
+  // A separate cautious pass can flag a number typo only with matching date,
+  // parity, and route direction; ambiguous candidates remain unmatched.
   const normalizeWrsDateKey = (value: string) => {
     const parts = normalizeDigits(value).trim().replaceAll('/', '-').replaceAll('.', '-').split('-');
     const month = parts[parts.length - 2] || '';
@@ -684,6 +684,47 @@ function App() {
     }
   });
 
+  // Pass 3: detect a likely train-number typo when date, parity, and route agree.
+  // Only accept an unambiguous one-to-one candidate; time is deliberately not used.
+  const normalizeStation = (value: string) => normalizeSearch(value).replace(/\\s+/g, '');
+  const routeMatchesDirection = (row: WrsConvertedRow, direction: 'رفت' | 'برگشت') => {
+    const from = normalizeStation(row.column9);
+    const to = normalizeStation(row.column11);
+    const expectedFrom = direction === 'رفت' ? 'سمنان' : 'شاهرود';
+    const expectedTo = direction === 'رفت' ? 'شاهرود' : 'سمنان';
+    return from.includes(expectedFrom) && to.includes(expectedTo);
+  };
+  const numberMismatchCandidates = comparisonItems.map((item, itemIndex) => {
+    if (matchedWrsIndexes.has(itemIndex)) return { itemIndex, candidates: [] as number[] };
+    const train = normalizeTrain(item.code);
+    const dateKey = normalizeWrsDateKey(item.date);
+    if (!train || !dateKey) return { itemIndex, candidates: [] as number[] };
+    const parity = Number(train.slice(-1)) % 2;
+    const candidates = wrsConvertedRows.flatMap((row, rowIndex) => {
+      if (!unusedWrsIndexes.has(rowIndex)) return [];
+      const wrsTrain = normalizeTrain(row.trainNumber);
+      if (!wrsTrain || normalizeWrsDateKey(row.date) !== dateKey) return [];
+      if (Number(wrsTrain.slice(-1)) % 2 !== parity) return [];
+      if (wrsTrain.startsWith(train)) return [];
+      if (!routeMatchesDirection(row, item.direction)) return [];
+      return [rowIndex];
+    });
+    return { itemIndex, candidates };
+  });
+  const candidateUseCounts = new Map<number, number>();
+  numberMismatchCandidates.forEach(({ candidates }) => {
+    if (candidates.length === 1) candidateUseCounts.set(candidates[0], (candidateUseCounts.get(candidates[0]) || 0) + 1);
+  });
+  const numberMismatchItems = new Set<number>();
+  numberMismatchCandidates.forEach(({ itemIndex, candidates }) => {
+    if (candidates.length !== 1 || candidateUseCounts.get(candidates[0]) !== 1) return;
+    const rowIndex = candidates[0];
+    if (!unusedWrsIndexes.has(rowIndex)) return;
+    matchedWrsIndexes.set(itemIndex, rowIndex);
+    numberMismatchItems.add(itemIndex);
+    unusedWrsIndexes.delete(rowIndex);
+  });
+
   const matchedWrsRows = comparisonItems.map((_, itemIndex) => {
     const matchIndex = matchedWrsIndexes.get(itemIndex);
     return matchIndex === undefined ? null : wrsConvertedRows[matchIndex];
@@ -712,7 +753,7 @@ function App() {
   }
   const totalItems = displayItems.length;
   return <div className="mt-4 space-y-3">
-    <p className="text-xs leading-6 text-slate-500">ابتدا تطبیق دقیق شماره قطار، زوج/فرد و تاریخ انجام می‌شود. اگر تاریخ دقیق پیدا نشود اما شماره قطار و زوج/فرد یکسان باشد، ردیف WRS با نزدیک‌ترین تاریخ نمایش داده می‌شود و اختلاف تاریخ به‌عنوان هشدار ثبت اشتباه مشخص می‌شود. هر ردیف WRS فقط یک‌بار استفاده می‌شود؛ قطارهای نامرتبط جایگزین نمی‌شوند و ردیف‌های اضافه جداگانه نمایش داده می‌شوند.</p>
+    <p className="text-xs leading-6 text-slate-500">ابتدا تطبیق دقیق شماره قطار، زوج/فرد و تاریخ انجام می‌شود. اگر شماره و زوج/فرد یکسان باشد اما تاریخ تفاوت داشته باشد، نزدیک‌ترین تاریخ با هشدار اشتباه احتمالی تاریخ نمایش داده می‌شود. اگر شماره دقیق پیدا نشود، فقط در صورت یکسان بودن تاریخ، زوج/فرد و مسیر رفت‌وبرگشت و مشخص بودن تنها یک گزینه، هشدار اشتباه احتمالی شماره قطار نمایش داده می‌شود. زمان در تطبیق دخالت ندارد؛ هر ردیف WRS فقط یک‌بار استفاده می‌شود و موارد مبهم یا نامرتبط جداگانه باقی می‌مانند.</p>
     {Array.from({ length: totalItems }, (_, index) => {
       const entry = displayItems[index];
       const item = entry?.kind === 'comparison' ? comparisonItems[entry.itemIndex] : undefined;
@@ -720,12 +761,15 @@ function App() {
       const hasSeyrbook = !!item && !!(item.code || item.time || item.date);
       const hasWrs = !!row;
       const hasDateMismatch = entry?.kind === 'comparison' && dateMismatchItems.has(entry.itemIndex);
-      return <div key={item ? item.service.id + '-' + item.direction : 'wrs-extra-' + index} className={`rounded-xl border p-3 ${hasDateMismatch ? 'border-amber-300 bg-amber-50/40' : 'border-blue-100 bg-white'}`}>
+      const hasNumberMismatch = entry?.kind === 'comparison' && numberMismatchItems.has(entry.itemIndex);
+      const hasWarning = hasDateMismatch || hasNumberMismatch;
+      return <div key={item ? item.service.id + '-' + item.direction : 'wrs-extra-' + index} className={`rounded-xl border p-3 ${hasWarning ? 'border-amber-300 bg-amber-50/40' : 'border-blue-100 bg-white'}`}>
         <div className="mb-2 flex items-center justify-between gap-3">
           <b className="shrink-0 text-right text-sm text-[#12296b]">{item ? 'سرویس ' + toFa(item.service.number) + ' – ' + item.direction : 'ردیف اضافه'}</b>
           <span className="min-w-0 text-left text-xs font-bold leading-6 text-slate-600">{hasWrs ? [row.column9, row.column11].filter(Boolean).join(' - ') : ''}</span>
         </div>
         {hasDateMismatch && <div className="mb-3 rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-xs font-bold leading-6 text-amber-900"><span className="block">⚠️ احتمال اشتباه در تاریخ ثبت سرویس</span><span>تاریخ ثبت‌شده در سیربوک: {wrsDisplayDate(item.date || '')} · تاریخ WRS: {row.date || '—'}</span></div>}
+        {hasNumberMismatch && <div className="mb-3 rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-xs font-bold leading-6 text-amber-900"><span className="block">⚠️ احتمال اشتباه در شماره قطار</span><span>شماره ثبت‌شده در سیربوک: {item.code} · شماره WRS: {row.trainNumber}</span><span className="block">تاریخ و مسیر یکسان است؛ شماره‌ها را بررسی کنید.</span></div>}
         <div className="space-y-3 text-center text-xs">
           <div className="flex flex-col items-center gap-2">
             <b className="text-sm text-[#112764]">سیربوک</b>
