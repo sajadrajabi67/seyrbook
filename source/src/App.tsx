@@ -665,7 +665,59 @@ function App() {
     {page === 'siemens-cold-double' && <SiemensColdDouble back={() => setPage('seer')} />}
     {page === 'food' && <FoodPlan back={() => setPage('seer')} />}
     {page === 'brake' && <BrakePercentage back={() => setPage('seer')} />}
-    {page === 'creator' && <section data-testid="creator-page"><Header title="سازنده" back={() => setPage('home')} /><Card className="py-8"><div className="text-center"><img src="/images/creator-logo.png" alt="لوگوی سیربوک" className="mx-auto mb-5 h-24 w-24 rounded-[30px] object-cover shadow-xl shadow-blue-200" /></div><div data-testid="creator-guide" className="mx-auto mt-7 w-full max-w-xl space-y-5 break-words text-right text-sm leading-8 text-slate-700 sm:text-base"><p>همکار گرامی، سلام و احترام 🌱</p><p>از اینکه از برنامه سیربوک استفاده می‌کنید، بسیار خوشحالم. امیدوارم این برنامه بتواند در ثبت سرویس‌ها و تهیه گزارش کارکرد، همراه و کمک‌حال شما باشد.</p><LocalDataWarning /><p>لطفاً برای استفاده بهتر از برنامه، به نکات زیر توجه کنید:</p><div><h3 className="font-black text-[#112764]">۱. ثبت سرویس‌ها</h3><p className="mt-2">پیشنهاد می‌کنم اطلاعات سرویس را در دو نوبت ثبت کنید:</p><ul className="mt-2 list-disc space-y-2 ps-5"><li>هنگام شروع سرویس: قبل از حرکت، نام همکار، کد قطار رفت، تاریخ و ساعت را ثبت کنید.</li><li>پس از پایان سرویس: با استفاده از دکمه «ویرایش»، اطلاعات مربوط به قطار برگشت، تاریخ و ساعت پایان سرویس را تکمیل کنید.</li></ul><p className="mt-2">به این ترتیب اطلاعات سرویس شما کامل و دقیق ثبت خواهد شد.</p></div><div><h3 className="font-black text-[#112764]">۲. ثبت سرویس‌های رزرو</h3><p className="mt-2">برای سرویس‌هایی که رزرو هستید، تیک مربوط به قطار رفت یا برگشت را انتخاب کنید و کد قطاری را که برای آن رزرو شده‌اید، در قسمت توضیحات بنویسید.</p></div><div><h3 className="font-black text-[#112764]">۳. ثبت مرخصی</h3><p className="mt-2">امکان ثبت مرخصی نیز به برنامه اضافه شده است.</p><p className="mt-2">برای ثبت مرخصی، وارد بخش «ثبت مرخصی» شوید، نوع مرخصی را انتخاب کنید و روزهایی را که مرخصی بوده‌اید، به‌صورت جداگانه ثبت کنید.</p><p className="mt-2">مرخصی‌های ثبت‌شده به‌صورت خودکار در برگه گزارش چاپی شما درج خواهند شد.</p></div><div><h3 className="font-black text-[#112764]">۴. ورود دستی اعداد جمع‌بندی چاپ</h3><p className="mt-2">گاهی ممکن است موعد تحویل برگه کارکرد فرا برسد، در حالی که هنوز آخرین سرویس شما به پایان نرسیده باشد.</p><p className="mt-2">در چنین شرایطی می‌توانید سرویس‌های انجام‌شده را از برنامه چاپ بگیرید و اطلاعات سرویس آخر را پس از پایان کار، به‌صورت دستی روی برگه بنویسید.</p><p className="mt-2">برای استفاده از این امکان، وارد بخش «تنظیمات چاپ» شوید و گزینه «نمایش اعداد جمع‌بندی چاپ» را غیرفعال کنید.</p></div><div><h3 className="font-black text-[#112764]">۵. ثبت سرویس‌های کشیک</h3><p className="mt-2">در این نسخه، امکان ثبت سرویس‌های کشیک نیز به سیربوک اضافه شده است. همکارانی که کشیک دارند، می‌توانند کشیک‌های خود را ثبت و سوابق آن‌ها را در برنامه نگهداری کنند.</p></div><div><h3 className="font-black text-[#112764]">۶. پایش سرویس‌ها</h3><p className="mt-2">در بخش «پایش سرویس‌ها» می‌توانید سوابق ثبت‌شده را بررسی کنید، اطلاعات ناقص یا نیازمند اصلاح را شناسایی کنید و پیش از تهیه گزارش، اطلاعات خود را بازبینی کنید.</p></div><div><h3 className="font-black text-[#112764]">۷. مبدل WRS (آزمایشی)</h3><p className="mt-2">تلاش شد امکان اتصال مستقیم سیربوک به سامانه WRS فراهم شود؛ اما به دلیل نبود API رسمی و قابل استفاده از سوی این سامانه، اتصال مستقیم امکان‌پذیر نشد.</p><p className="mt-2">در حال حاضر می‌توانید وارد سامانه WRS شوید، اطلاعات جدول «کیلومترجای طی‌شده» را کپی کنید و در بخش «مبدل WRS» سیربوک قرار دهید. برنامه اطلاعات را تبدیل می‌کند تا بتوانید آن‌ها را با سرویس‌های ثبت‌شده خود مقایسه و مغایرت‌های احتمالی را بررسی کنید.</p><p className="mt-2 font-bold text-amber-800">توجه: این قابلیت در نسخه آزمایشی قرار دارد و ممکن است در تبدیل یا مقایسه اطلاعات خطاهایی وجود داشته باشد. لطفاً نتیجه را با اطلاعات اصلی سامانه تطبیق دهید و آن را مرجع قطعی در نظر نگیرید.</p></div><hr className="border-slate-200" /><p>از همراهی شما سپاسگزارم.</p><p>به‌ویژه از تمام همکارانی که با پیشنهادها، راهنمایی‌ها، همراهی و تشویق‌های خود در ساخت، ادامه مسیر و پیشرفت برنامه سیربوک کنار من بوده‌اند، صمیمانه تشکر می‌کنم. حمایت شما انگیزه‌ای برای ادامه این مسیر و بهتر شدن برنامه بوده است. ❤️</p><p>امیدوارم سیربوک بتواند کار ثبت و نگهداری سوابق سرویس را برای شما آسان‌تر کند.</p><p>با آرزوی سلامتی و سیر ایمن برای همه همکاران عزیز 🌱</p><p className="text-sm leading-8 text-slate-700">سجاد رجبی<br />لکوموتیوران سمنان</p><div className="flex items-center justify-center" aria-label="راه‌های ارتباطی"><a data-testid="creator-eitaa" href="https://eitaa.com/sajadrajabi67" target="_blank" rel="noopener noreferrer" aria-label="ایتا" className="grid h-12 w-12 place-items-center rounded-xl transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"><img src="/images/eitaa-icon.png" alt="" className="h-9 w-9 object-contain" /></a></div></div><p data-testid="app-version" className="mt-6 text-center text-sm font-black text-blue-800">ویرایش برنامه: ۱.۰.۹</p></Card></section>}
+    {page === 'creator' && <section data-testid="creator-page"><Header title="سازنده" back={() => setPage('home')} /><Card className="py-8"><div className="text-center"><img src="/images/creator-logo.png" alt="لوگوی سیربوک" className="mx-auto mb-5 h-24 w-24 rounded-[30px] object-cover shadow-xl shadow-blue-200" /></div><div data-testid="creator-guide" className="mx-auto mt-7 w-full max-w-xl space-y-5 break-words text-right text-sm leading-8 text-slate-700 sm:text-base">
+  <p>همکار گرامی، سلام و احترام 🌱</p>
+  <p>خوشحالم که از سیربوک استفاده می‌کنید. امیدوارم این برنامه در ثبت سرویس‌ها و تهیه گزارش کارکرد، همراه و کمک‌حال شما باشد.</p>
+  <LocalDataWarning />
+  <div>
+    <h3 className="font-black text-[#112764]">۱. ثبت سرویس‌ها</h3>
+    <p className="mt-2">پیشنهاد می‌شود اطلاعات هر سرویس را حتماً در <strong>دو نوبت</strong> ثبت کنید:</p>
+    <ul className="mt-2 list-disc space-y-2 ps-5">
+      <li><strong>نوبت اول، هنگام شروع سرویس:</strong> نام همکار، کد قطار رفت، تاریخ و ساعت شروع را ثبت کنید.</li>
+      <li><strong>نوبت دوم، پس از پایان سرویس:</strong> از طریق گزینه «ویرایش»، اطلاعات قطار برگشت، تاریخ و ساعت پایان را تکمیل کنید.</li>
+    </ul>
+    <p className="mt-2">به این ترتیب، سوابق سرویس شما کامل‌تر و دقیق‌تر ثبت خواهد شد.</p>
+  </div>
+  <div>
+    <h3 className="font-black text-[#112764]">۲. سرویس‌های رزرو</h3>
+    <p className="mt-2">تیک قطار رفت یا برگشت را فعال کنید و کد قطار رزروشده را در قسمت توضیحات بنویسید.</p>
+  </div>
+  <div>
+    <h3 className="font-black text-[#112764]">۳. ثبت مرخصی</h3>
+    <p className="mt-2">از بخش «ثبت مرخصی» نوع و روزهای مرخصی را ثبت کنید. اطلاعات مرخصی به‌صورت خودکار در گزارش چاپی درج می‌شود.</p>
+  </div>
+  <div>
+    <h3 className="font-black text-[#112764]">۴. تنظیمات چاپ</h3>
+    <p className="mt-2">اگر آخرین سرویس هنوز به پایان نرسیده اما موعد تحویل گزارش است، می‌توانید گزینه «نمایش اعداد جمع‌بندی چاپ» را در بخش «تنظیمات چاپ» غیرفعال کنید و اطلاعات سرویس آخر را بعداً دستی روی برگه بنویسید.</p>
+  </div>
+  <div>
+    <h3 className="font-black text-[#112764]">۵. ثبت سرویس‌های کشیک</h3>
+    <p className="mt-2">امکان ثبت و نگهداری سوابق سرویس‌های کشیک نیز به سیربوک اضافه شده است.</p>
+  </div>
+  <div>
+    <h3 className="font-black text-[#112764]">۶. پایش سرویس‌ها</h3>
+    <p className="mt-2">در این بخش می‌توانید کارکرد ماه‌های مختلف را مقایسه و آمار سرویس‌ها را بررسی کنید؛ از جمله:</p>
+    <ul className="mt-2 list-disc space-y-1 ps-5">
+      <li>تعداد و ساعات سرویس‌ها</li>
+      <li>سرویس‌های انجام‌شده در مناسبت‌ها و تعطیلات</li>
+      <li>سرویس‌های پنجشنبه و جمعه</li>
+      <li>ساعت حضور و استراحت شبانه</li>
+      <li>طولانی‌ترین سرویس‌ها و فاصله بین سرویس‌ها</li>
+      <li>آمار مسافری، کشیک، مرخصی، غذا، ساعات کار و زیر استراحت</li>
+    </ul>
+  </div>
+  <div>
+    <h3 className="font-black text-[#112764]">۷. مبدل WRS (آزمایشی)</h3>
+    <p className="mt-2">به دلیل نبود API رسمی و قابل استفاده، امکان اتصال مستقیم به WRS فراهم نشد. برای استفاده، جدول «کیلومترجای طی‌شده» را از سامانه WRS کپی و در مبدل سیربوک وارد کنید تا اطلاعات تبدیل و امکان مقایسه با سرویس‌های ثبت‌شده فراهم شود.</p>
+    <p className="mt-2 font-bold text-amber-800">توجه: این قابلیت آزمایشی است و ممکن است خطا داشته باشد؛ بنابراین نتیجه را با اطلاعات اصلی WRS تطبیق دهید.</p>
+  </div>
+  <hr className="border-slate-200" />
+  <p>از تمام همکارانی که با پیشنهادها، راهنمایی‌ها، همراهی و تشویق‌های خود در ساخت و پیشرفت سیربوک سهیم بوده‌اند، صمیمانه سپاسگزارم. ❤️</p>
+  <p>امیدوارم سیربوک کار ثبت و نگهداری سوابق سرویس را برای شما آسان‌تر کند.</p>
+  <p>با آرزوی سلامتی و سیر ایمن برای همه همکاران عزیز 🌱</p>
+  <p className="text-sm leading-8 text-slate-700">سجاد رجبی<br />لکوموتیوران سمنان</p>
+  <div className="flex items-center justify-center" aria-label="راه‌های ارتباطی"><a data-testid="creator-eitaa" href="https://eitaa.com/sajadrajabi67" target="_blank" rel="noopener noreferrer" aria-label="ایتا" className="grid h-12 w-12 place-items-center rounded-xl transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"><img src="/images/eitaa-icon.png" alt="" className="h-9 w-9 object-contain" /></a></div>
+</div><p data-testid="app-version" className="mt-6 text-center text-sm font-black text-blue-800">ویرایش برنامه: ۱.۰.۹</p></Card></section>}
   </div><BottomNavigation page={page} goHome={() => setPage('home')} goServices={() => { setMonthAction('list'); setPage('months'); }} goAssistant={() => setPage('seer')} />{notice && <NoticeToast notice={notice} />}
   {(modal === 'month' || modal === 'rename') && <Modal title={modal === 'month' ? 'ایجاد ماه کارکرد' : 'ویرایش نام ماه کارکرد'} close={() => { setModal(null); setActiveMonth(null); }}><p className="mb-3 text-xs leading-6 text-slate-500">نام دلخواه ماه کارکرد را وارد کنید.</p><Label>نام ماه کارکرد</Label><input data-testid="month-name" autoFocus value={monthName} onChange={(event) => setMonthName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); saveMonth(); } }} className="input mt-1" placeholder="مثلاً شهریور تا مهر" /><div className="mt-3 flex flex-wrap gap-2"><Button testId="save-month" className="min-w-0 flex-1" onClick={saveMonth}>{modal === 'rename' ? 'ذخیره تغییرات' : 'ثبت ماه'}</Button><Button kind="soft" onClick={() => { setModal(null); setActiveMonth(null); }}>انصراف</Button></div></Modal>}
   {modal === 'delete-month' && activeMonth && <Modal title="حذف ماه" close={() => { setModal(null); setActiveMonth(null); }}><p className="text-sm leading-7">{store.services.some((item) => item.monthId === activeMonth.id) ? 'این ماه دارای سرویس‌های ثبت‌شده است. با حذف ماه، تمام سرویس‌های مربوط به آن نیز حذف خواهند شد. آیا مطمئن هستید؟' : 'آیا مطمئن هستید که می‌خواهید این ماه را حذف کنید؟'}</p><div className="mt-5 flex flex-wrap gap-2"><Button testId="confirm-month-delete" kind="danger" className="min-w-0 flex-1" onClick={() => { updateStore((current) => ({ months: current.months.filter((item) => item.id !== activeMonth.id), services: current.services.filter((item) => item.monthId !== activeMonth.id), leaves: current.leaves.filter((item) => item.monthId !== activeMonth.id) })); setModal(null); setActiveMonth(null); setNotice('ماه و سرویس‌های مربوط به آن حذف شدند.'); }}><Trash2Icon /> {store.services.some((item) => item.monthId === activeMonth.id) ? 'بله، ماه و سرویس‌ها حذف شوند' : 'بله، حذف شود'}</Button><Button kind="soft" onClick={() => { setModal(null); setActiveMonth(null); }}>انصراف</Button></div></Modal>}
