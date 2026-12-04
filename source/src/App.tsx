@@ -265,6 +265,12 @@ function extractWrsReportTimestamp(raw: string): { time: string; date: string } 
   return { time: toFa(match[1]), date: toFa(match[2].replace(/[.-]/g, '/')) };
 }
 
+function wrsDisplayDate(value: string): string {
+  const normalized = toEnglishDigits(value).trim();
+  const match = normalized.match(/(?:\d{4}[\/.-])?(\d{1,2})[\/.-](\d{1,2})$/);
+  return match ? toFa(match[1].padStart(2, '0') + '-' + match[2].padStart(2, '0')) : value;
+}
+
 function App() {
   const [store, setStore] = useState<Store>(loadStore); const [leaveMonthId, setLeaveMonthId] = useState(''); const [leaveDate, setLeaveDate] = useState(''); const [editingLeaveId, setEditingLeaveId] = useState<string | null>(null); const [page, setPage] = useState<Page>('home'); const [chooserFromList, setChooserFromList] = useState(false); const [monthAction, setMonthAction] = useState<'new' | 'list'>('new'); const [monthId, setMonthId] = useState(''); const [form, setForm] = useState<Service>(() => emptyService('', 1)); const [editing, setEditing] = useState(false); const [notice, setNoticeState] = useState<Notice | null>(null); const [modal, setModal] = useState<ModalKind>(null); const [monthName, setMonthName] = useState(''); const [activeMonth, setActiveMonth] = useState<Month | null>(null); const [serviceToDelete, setServiceToDelete] = useState<Service | null>(null); const [pendingDeletion, setPendingDeletion] = useState<PendingDeletion | null>(null); const [dateTarget, setDateTarget] = useState<'startDate' | 'endDate'>('startDate'); const [timeTarget, setTimeTarget] = useState<'startTime' | 'endTime' | 'workDuration'>('startTime'); const [search, setSearch] = useState(''); const [reportMonthId, setReportMonthId] = useState(''); const [savedName, setSavedName] = useState(loadSavedReportField('fullName')); const [savedCode, setSavedCode] = useState(loadSavedReportField('personalCode')); const [reportInfo, setReportInfo] = useState<ReportInfo>(() => ({ ...emptyReportInfo(), fullName: loadSavedReportField('fullName'), personalCode: loadSavedReportField('personalCode') })); const [manualPrintSummary, setManualPrintSummary] = useState(loadManualPrintSummary); const [reportDateTarget, setReportDateTarget] = useState<'fromDate' | 'toDate'>('fromDate'); const [outputKind, setOutputKind] = useState<OutputKind | null>(null); const [outputBusy, setOutputBusy] = useState(false); const [savedFileInfo, setSavedFileInfo] = useState<SavedNativeFile | null>(null); const [todayTick, setTodayTick] = useState(() => Date.now()); const [printColumns, setPrintColumns] = useState<PrintColumnKey[]>(loadPrintColumns); const [showDieselFields, setShowDieselFields] = useState(loadShowDieselFields); const [backupMonthIds, setBackupMonthIds] = useState<string[]>([]); const [pendingBackup, setPendingBackup] = useState<BackupFile | null>(null); const [homeCardIndex, setHomeCardIndex] = useState(0); const [wrsReport, setWrsReport] = useState(''); const [wrsRows, setWrsRows] = useState<string[][]>([]); const [wrsUsername, setWrsUsername] = useState(''); const [wrsPassword, setWrsPassword] = useState(''); const [wrsBusy, setWrsBusy] = useState(false); const [wrsLoginReady, setWrsLoginReady] = useState(false); const [wrsReportReady, setWrsReportReady] = useState(false); const [wrsPasteText, setWrsPasteText] = useState(''); const [wrsConvertedRows, setWrsConvertedRows] = useState<WrsConvertedRow[]>([]); const [wrsCompareMonthId, setWrsCompareMonthId] = useState(''); const homeTouchStart = useRef<number | null>(null); const backupInputRef = useRef<HTMLInputElement>(null);
   const setNotice = (message: string, kind?: NoticeKind) => setNoticeState(message ? { message, kind: kind || noticeKindFor(message) } : null);
@@ -622,9 +628,23 @@ function App() {
         <div className="mb-2 text-center">
           <b className="text-sm text-[#12296b]">{item ? 'سرویس ' + toFa(item.service.number) + ' – ' + item.direction : 'ردیف اضافه'}</b>
         </div>
-        <div className="space-y-1.5 text-center text-xs">
-          <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center leading-6"><b className="text-[#112764]">سیربوک:</b><span>{hasSeyrbook ? <>{item.code || 'ثبت نشده'} <span className="mx-1 text-slate-400">·</span> {item.time || '—'} <span className="mx-1 text-slate-400">·</span> {item.date || '—'}</> : <span className="font-bold text-amber-700">ثبت نشده</span>}</span></p>
-          <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center leading-6"><b className="text-[#112764]">سامانه:</b><span>{hasWrs ? <>{row.trainNumber} <span className="mx-1 text-slate-400">·</span> {row.time || '—'} <span className="mx-1 text-slate-400">·</span> {row.date || '—'}</> : <span className="font-bold text-amber-700">ثبت نشده</span>}</span></p>
+        <div className="space-y-3 text-center text-xs">
+          <div className="flex flex-col items-center gap-2">
+            <b className="text-sm text-[#112764]">سیربوک</b>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <div className="flex w-[76px] flex-col items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/60 px-2 py-2"><span className="text-[10px] text-slate-500">کد قطار</span><b className="text-sm text-slate-800">{hasSeyrbook ? (item.code || '—') : 'ثبت نشده'}</b></div>
+              <div className="flex w-[76px] flex-col items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/60 px-2 py-2"><span className="text-[10px] text-slate-500">ساعت</span><b className="text-sm text-slate-800">{hasSeyrbook ? (item.time || '—') : 'ثبت نشده'}</b></div>
+              <div className="flex w-[76px] flex-col items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/60 px-2 py-2"><span className="text-[10px] text-slate-500">تاریخ</span><b className="text-sm text-slate-800">{hasSeyrbook ? wrsDisplayDate(item.date || '') : 'ثبت نشده'}</b></div>
+            </div>
+          </div>
+          <div className="flex flex-col items-center gap-2">
+            <b className="text-sm text-[#112764]">سامانه</b>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <div className="flex w-[76px] flex-col items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2"><span className="text-[10px] text-slate-500">کد قطار</span><b className="text-sm text-slate-800">{hasWrs ? row.trainNumber : 'ثبت نشده'}</b></div>
+              <div className="flex w-[76px] flex-col items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2"><span className="text-[10px] text-slate-500">ساعت</span><b className="text-sm text-slate-800">{hasWrs ? (row.time || '—') : 'ثبت نشده'}</b></div>
+              <div className="flex w-[76px] flex-col items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2"><span className="text-[10px] text-slate-500">تاریخ</span><b className="text-sm text-slate-800">{hasWrs ? (row.date || '—') : 'ثبت نشده'}</b></div>
+            </div>
+          </div>
         </div>
       </div>;
     })}
