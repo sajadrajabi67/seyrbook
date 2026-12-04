@@ -618,41 +618,30 @@ function App() {
   ]);
   const normalizeDigits = (value: string) => toEnglishDigits(value).replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
   const normalizeTrain = (value: string) => normalizeDigits(value).replace(/\D/g, '');
-  // Match globally in two passes: reserve every prefix match before any parity fallback.
-  // Date and time are evidence to compare, never matching filters.
-  // Each WRS row can be consumed only once; original order breaks ties.
+  // Match only when the shortened train code, parity, and calendar date all correspond.
+  // Date is normalized to month-day because WRS rows may omit the Jalali year.
+  // Never fall back to an unrelated train with matching parity.
+  const normalizeWrsDateKey = (value: string) => {
+    const normalized = normalizeDigits(value).trim();
+    const match = normalized.match(/(?:\\d{4}[\\/.-])?(\\d{1,2})[\\/.-](\\d{1,2})$/);
+    return match ? match[1].padStart(2, '0') + '-' + match[2].padStart(2, '0') : '';
+  };
   const unusedWrsIndexes = new Set(wrsConvertedRows.map((_, index) => index));
   const matchedWrsIndexes = new Map<number, number>();
 
-  // Pass 1: assign all eligible prefix matches across the complete service list.
   comparisonItems.forEach((item, itemIndex) => {
     const train = normalizeTrain(item.code);
-    if (!train) return;
+    const dateKey = normalizeWrsDateKey(item.date);
+    if (!train || !dateKey) return;
     const parity = Number(train.slice(-1)) % 2;
     const matchIndex = wrsConvertedRows.findIndex((row, index) => {
       if (!unusedWrsIndexes.has(index)) return false;
       const wrsTrain = normalizeTrain(row.trainNumber);
+      const wrsDateKey = normalizeWrsDateKey(row.date);
       return !!wrsTrain &&
+        wrsTrain.startsWith(train) &&
         Number(wrsTrain.slice(-1)) % 2 === parity &&
-        wrsTrain.length > train.length &&
-        wrsTrain.startsWith(train);
-    });
-    if (matchIndex >= 0) {
-      matchedWrsIndexes.set(itemIndex, matchIndex);
-      unusedWrsIndexes.delete(matchIndex);
-    }
-  });
-
-  // Pass 2: only still-unmatched services may consume the first remaining row of same parity.
-  comparisonItems.forEach((item, itemIndex) => {
-    if (matchedWrsIndexes.has(itemIndex)) return;
-    const train = normalizeTrain(item.code);
-    if (!train) return;
-    const parity = Number(train.slice(-1)) % 2;
-    const matchIndex = wrsConvertedRows.findIndex((row, index) => {
-      if (!unusedWrsIndexes.has(index)) return false;
-      const wrsTrain = normalizeTrain(row.trainNumber);
-      return !!wrsTrain && Number(wrsTrain.slice(-1)) % 2 === parity;
+        wrsDateKey === dateKey;
     });
     if (matchIndex >= 0) {
       matchedWrsIndexes.set(itemIndex, matchIndex);
@@ -667,7 +656,7 @@ function App() {
   const extraWrsRows = wrsConvertedRows.filter((_, index) => unusedWrsIndexes.has(index));
   const totalItems = comparisonItems.length + extraWrsRows.length;
   return <div className="mt-4 space-y-3">
-    <p className="text-xs leading-6 text-slate-500">تطبیق بر اساس زوج/فرد بودن رقم آخر کد قطار و ترتیب سرویس‌ها انجام می‌شود؛ کد سیربوک کوتاه‌شده است، بنابراین برابری کامل شماره لازم نیست. تاریخ و ساعت شرط تطبیق نیستند و اختلاف هر دو منبع جداگانه نمایش داده می‌شود. در صورت وجود چند گزینه، تطابق پیشوندی اولویت دارد و هر ردیف سامانه فقط یک‌بار استفاده می‌شود.</p>
+    <p className="text-xs leading-6 text-slate-500">تطبیق فقط وقتی انجام می‌شود که شماره قطار سامانه با کد سیربوک شروع شود، زوج/فرد بودن رقم آخر یکسان باشد و تاریخ هم متناظر باشد. ساعت فقط برای نمایش است. اگر چنین ردیفی در همان تاریخ نباشد، هر سه کادر سامانه «پیدا نشد» می‌شوند؛ قطارهای تاریخ‌های دیگر یا شماره‌های نامرتبط جایگزین نمی‌شوند و ردیف‌های اضافه WRS جداگانه نمایش داده می‌شوند.</p>
     {Array.from({ length: totalItems }, (_, index) => {
       const item = comparisonItems[index];
       const row = index < comparisonItems.length ? matchedWrsRows[index] : extraWrsRows[index - comparisonItems.length];
