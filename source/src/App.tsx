@@ -260,7 +260,7 @@ function parseWrsPastedText(raw: string): WrsConvertedRow[] {
 
 function extractWrsReportTimestamp(raw: string): { time: string; date: string } | null {
   const normalized = toEnglishDigits(raw);
-  const match = normalized.match(/تاریخ\\s*تهیه\\s*گزارش\\s*[:：]?\\s*(\\d{1,2}:\\d{2}:\\d{2})[\\s\\t]+(\\d{4}[\\/.-]\\d{1,2}[\\/.-]\\d{1,2})/);
+  const match = normalized.match(/تاریخ\s*تهیه\s*گزارش\s*[:：]?\s*(\d{1,2}:\d{2}:\d{2})[\s\t]+(\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2})/);
   if (!match) return null;
   return { time: toFa(match[1]), date: toFa(match[2].replace(/[.-]/g, '/')) };
 }
@@ -618,9 +618,6 @@ function App() {
       const row = wrsConvertedRows[index];
       const hasSeyrbook = !!item && !!(item.code || item.time || item.date);
       const hasWrs = !!row;
-      const actual = digitsOnly(item?.code || '');
-      const fromWrs = digitsOnly(row?.trainNumber || '');
-      const sameTrain = !!actual && !!fromWrs && actual === fromWrs;
       return <div key={item ? item.service.id + '-' + item.direction : 'wrs-extra-' + index} className="rounded-xl border border-blue-100 bg-white p-3">
         <div className="mb-2 text-center">
           <b className="text-sm text-[#12296b]">{item ? 'سرویس ' + toFa(item.service.number) + ' – ' + item.direction : 'ردیف اضافه'}</b>
