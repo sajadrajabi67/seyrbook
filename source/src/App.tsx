@@ -622,9 +622,12 @@ function App() {
   // Date is normalized to month-day because WRS rows may omit the Jalali year.
   // Never fall back to an unrelated train with matching parity.
   const normalizeWrsDateKey = (value: string) => {
-    const normalized = normalizeDigits(value).trim();
-    const match = normalized.match(/(?:\\d{4}[\\/.-])?(\\d{1,2})[\\/.-](\\d{1,2})$/);
-    return match ? match[1].padStart(2, '0') + '-' + match[2].padStart(2, '0') : '';
+    const parts = normalizeDigits(value).trim().replaceAll('/', '-').replaceAll('.', '-').split('-');
+    const month = parts[parts.length - 2] || '';
+    const day = parts[parts.length - 1] || '';
+    return /^[0-9]{1,2}$/.test(month) && /^[0-9]{1,2}$/.test(day)
+      ? month.padStart(2, '0') + '-' + day.padStart(2, '0')
+      : '';
   };
   const unusedWrsIndexes = new Set(wrsConvertedRows.map((_, index) => index));
   const matchedWrsIndexes = new Map<number, number>();
