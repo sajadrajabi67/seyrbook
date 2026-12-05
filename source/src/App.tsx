@@ -473,25 +473,27 @@ function App() {
   const buildImages = async (): Promise<File[]> => { await document.fonts.ready; const groups = splitReportPages(rowsForReport); const files: File[] = []; const meta = reportMetaValues(); const totalWeight = selectedPrintColumns.reduce((sum, column) => sum + column.width, 0); if (!totalWeight) throw new Error('ستونی برای گزارش انتخاب نشده است.'); const canvasWidth = 2480; const canvasHeight = 1754; const pxPerMm = canvasWidth / A4_LANDSCAPE_WIDTH_MM; const sideMargin = Math.round(REPORT_MARGIN_MM * pxPerMm); const pageMargin = sideMargin; const tableWidth = canvasWidth - sideMargin * 2; const tableFontSize = 35; const specificationHeight = 145; const workTop = pageMargin + specificationHeight; const tableHeaderHeight = 68; const summaryHeight = 100; const summaryTop = canvasHeight - pageMargin - summaryHeight; const serviceAreaHeight = summaryTop - workTop - tableHeaderHeight; for (let pageIndex = 0; pageIndex < groups.length; pageIndex += 1) { const pageItems = groups[pageIndex]; const canvas = document.createElement('canvas'); canvas.width = canvasWidth; canvas.height = canvasHeight; const context = canvas.getContext('2d'); if (!context) continue; const headerLabels = selectedPrintColumns.map((column) => column.key === 'serviceNumber' ? 'شماره' : column.label); const headerFontSize = 29; context.font = `bold ${headerFontSize}px Vazirmatn, sans-serif`; const minimumHeaderWidths = headerLabels.map((label) => Math.ceil(context.measureText(label).width) + 20); const minimumHeaderWidthTotal = minimumHeaderWidths.reduce((sum, width) => sum + width, 0); const remainingTableWidth = Math.max(0, tableWidth - minimumHeaderWidthTotal); const widths = minimumHeaderWidthTotal <= tableWidth ? selectedPrintColumns.map((column, index) => minimumHeaderWidths[index] + remainingTableWidth * column.width / totalWeight) : minimumHeaderWidths.map((width) => tableWidth * width / minimumHeaderWidthTotal); const fitCompleteTextFont = (text: string, font: string, maxWidth: number) => { const sizeMatch = font.match(/(\d+(?:\.\d+)?)px/); if (!sizeMatch) return font; const initialSize = Number(sizeMatch[1]); let fittedSize = initialSize; context.font = font; while (fittedSize > 14 && context.measureText(text).width > maxWidth) { fittedSize -= 1; context.font = font.replace(sizeMatch[0], `${fittedSize}px`); } return context.font; }; const centerText = (text: string, x: number, y: number, font: string, maxWidth: number) => { context.direction = 'rtl'; context.textAlign = 'center'; context.textBaseline = 'middle'; context.font = fitCompleteTextFont(text, font, maxWidth); context.fillStyle = '#000000'; context.fillText(text, x, y, Math.max(1, maxWidth)); }; const centerHeaderText = (text: string, x: number, y: number, maxWidth: number) => { context.direction = 'rtl'; context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillStyle = '#ffffff'; context.font = `bold ${headerFontSize}px Vazirmatn, sans-serif`; context.fillText(text, x, y, Math.max(16, maxWidth - 12)); }; const outlinedBox = (x: number, y: number, width: number, height: number, lineWidth = 2) => { context.fillStyle = '#ffffff'; context.fillRect(x, y, width, height); context.strokeStyle = '#000000'; context.lineWidth = lineWidth; context.strokeRect(x, y, width, height); }; context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height); outlinedBox(sideMargin, pageMargin, tableWidth, specificationHeight, 2);
     // نشان سیربوک در سمت چپ عنوان؛ اندازه کادر اصلی و جای عنوان ثابت می‌ماند.
     const brandBadgeWidth = Math.round(30 * pxPerMm);
-    const brandBadgeHeight = 96;
+    const brandBadgeHeight = 54;
     const brandBadgeX = sideMargin + 8;
-    const brandBadgeY = pageMargin + Math.round((specificationHeight - brandBadgeHeight) / 2);
+    const brandBadgeY = pageMargin + 5;
     context.fillStyle = '#050505';
-    context.fillRect(brandBadgeX, brandBadgeY, brandBadgeWidth, brandBadgeHeight);
+    context.beginPath();
+    context.roundRect(brandBadgeX, brandBadgeY, brandBadgeWidth, brandBadgeHeight, 9);
+    context.fill();
     context.save();
     context.direction = 'rtl';
     context.textAlign = 'left';
     context.textBaseline = 'middle';
     context.fillStyle = '#ffffff';
-    context.font = 'bold 27px Vazirmatn, sans-serif';
-    context.fillText('سیربوک', brandBadgeX + 14, brandBadgeY + 36, 132);
-    context.font = '18px Vazirmatn, sans-serif';
-    context.fillText('نسخه ۱.۰.۱۰', brandBadgeX + 14, brandBadgeY + 68, 132);
-    // ترسیم نماد قطار سفید در سمت راست مستطیل مشکی
+    context.font = 'bold 20px Vazirmatn, sans-serif';
+    context.fillText('سیربوک', brandBadgeX + 12, brandBadgeY + 19, 132);
+    context.font = '13px Vazirmatn, sans-serif';
+    context.fillText('نسخه ۱.۰.۱۰', brandBadgeX + 12, brandBadgeY + 41, 132);
+    // ترسیم نماد قطار سفید در سمت راست نشان مشکی
     const trainMark = new Path2D('M0 0H777Q817 0 844 27L1031 322Q1048 366 1025 426Q1000 470 948 470H0V420H950Q985 420 991 387Q995 371 984 362H809Q770 362 750 317L738 274H940L821 77Q801 50 777 50H0Z M810 311H910Q929 311 929 321Q929 343 910 343H835Q810 343 810 311Z');
     context.fillStyle = '#ffffff';
-    context.translate(brandBadgeX + brandBadgeWidth - 10, brandBadgeY + 27);
-    context.scale(0.075, 0.075);
+    context.translate(brandBadgeX + brandBadgeWidth - 61, brandBadgeY + 15);
+    context.scale(0.05, 0.05);
     context.fill(trainMark, 'evenodd');
     context.restore();
     centerText('لیست کارکرد', canvasWidth / 2, pageMargin + 35, 'bold 35px Vazirmatn, sans-serif', tableWidth - 24);
