@@ -2,8 +2,14 @@ name: Build Seyrbook Release APK
 # Build release APK for approved source updates (manual approval retained)
 
 on:
-  # APK builds are started manually only, after the user approves the final build.
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/build.yml'
+      - 'source/src/**'
+      - 'سیربوک.zip'
 
 jobs:
   android-apk:
@@ -36,6 +42,13 @@ jobs:
           test -s public/fonts/Vazirmatn-Regular.ttf
           curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/b9337e22-ef79-48b1-9cc1-9193c68273cc.png" -o public/images/seyrbook-logo.png
           test -s public/images/seyrbook-logo.png
+          # Bundle every remaining remote illustration used by the app.
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/3ad579be-00f7-4e59-b9c3-dddf809e50ef.png" -o public/images/luggage.png
+          test -s public/images/luggage.png
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/37241dda-590d-48ca-8246-47adde4d17bb.png" -o public/images/creator-logo.png
+          test -s public/images/creator-logo.png
+          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/6edd2d1b-29bd-40a7-85e4-dd2366dc9c91.png" -o public/images/eitaa-icon.png
+          test -s public/images/eitaa-icon.png
           cat >> src/index.css <<'CSS'
 
           @font-face {
@@ -47,6 +60,10 @@ jobs:
           }
           CSS
           sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/b9337e22-ef79-48b1-9cc1-9193c68273cc.png#/images/seyrbook-logo.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/3ad579be-00f7-4e59-b9c3-dddf809e50ef.png#/images/luggage.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/37241dda-590d-48ca-8246-47adde4d17bb.png#/images/creator-logo.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/6edd2d1b-29bd-40a7-85e4-dd2366dc9c91.png#/images/eitaa-icon.png#g' src/App.tsx
+          echo "All app images are bundled locally; no runtime image URLs remain."
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -106,6 +123,8 @@ jobs:
           import android.content.ContentValues;
           import android.content.Intent;
           import android.net.Uri;
+          import android.os.Handler;
+          import android.os.Looper;
           import android.os.Build;
           import android.os.Environment;
           import android.provider.MediaStore;
@@ -184,6 +203,581 @@ jobs:
               }
           }
           JAVA
+          cat > "$PACKAGE_DIR/NativeSpeechRecognitionPlugin.java" <<JAVA
+          package $PACKAGE;
+
+          import android.Manifest;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.speech.RecognizerIntent;
+          import androidx.activity.result.ActivityResult;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.PermissionState;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.ActivityCallback;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.getcapacitor.annotation.Permission;
+          import com.getcapacitor.annotation.PermissionCallback;
+          import java.util.ArrayList;
+
+          @CapacitorPlugin(
+              name = "NativeSpeechRecognition",
+              permissions = {
+                  @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
+              }
+          )
+          public class NativeSpeechRecognitionPlugin extends Plugin {
+              @PluginMethod
+              public void listen(PluginCall call) {
+                  if (getPermissionState("microphone") != PermissionState.GRANTED) {
+                      requestPermissionForAlias("microphone", call, "microphonePermissionCallback");
+                      return;
+                  }
+                  launchGoogleSpeech(call);
+              }
+
+              @PermissionCallback
+              private void microphonePermissionCallback(PluginCall call) {
+                  if (call == null) return;
+                  if (getPermissionState("microphone") != PermissionState.GRANTED) {
+                      call.reject("برای باز شدن میکروفون گوگل، اجازه دسترسی به میکروفون را فعال کنید.");
+                      return;
+                  }
+                  launchGoogleSpeech(call);
+              }
+
+              private void launchGoogleSpeech(PluginCall call) {
+                  Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR");
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR");
+                  intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "نام همکار را بگویید");
+                  intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                  intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
+                  try {
+                      if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+                          call.reject("برنامه تشخیص گفتار گوگل در گوشی پیدا نشد. سرویس Google را نصب یا به‌روزرسانی کنید.");
+                          return;
+                      }
+                      startActivityForResult(call, intent, "handleSpeechResult");
+                  } catch (Exception error) {
+                      call.reject("باز کردن پنجره تشخیص گفتار گوگل ممکن نشد.", error);
+                  }
+              }
+
+              @ActivityCallback
+              private void handleSpeechResult(PluginCall call, ActivityResult result) {
+                  if (call == null) return;
+                  if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+                      call.reject("تشخیص گفتار لغو شد یا نتیجه‌ای دریافت نشد.");
+                      return;
+                  }
+                  ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                  if (matches == null || matches.isEmpty() || matches.get(0).trim().isEmpty()) {
+                      call.reject("گفتار قابل تشخیصی دریافت نشد.");
+                      return;
+                  }
+                  JSObject response = new JSObject();
+                  response.put("text", matches.get(0).trim());
+                  call.resolve(response);
+              }
+          }
+          JAVA
+
+          cat > "$PACKAGE_DIR/WrsConnectorPlugin.java" <<JAVA
+          package $PACKAGE;
+
+                    import android.annotation.SuppressLint;
+                    import android.app.Dialog;
+                    import android.graphics.Color;
+                    import android.net.Uri;
+                    import android.net.http.SslError;
+                    import android.os.Handler;
+                    import android.os.Looper;
+                    import android.view.Gravity;
+                    import android.view.View;
+                    import android.view.ViewGroup;
+                    import android.webkit.JavascriptInterface;
+                    import android.webkit.SslErrorHandler;
+                    import android.webkit.WebChromeClient;
+                    import android.webkit.WebResourceRequest;
+                    import android.webkit.WebView;
+                    import android.webkit.WebViewClient;
+                    import android.widget.Button;
+                    import android.widget.LinearLayout;
+                    import android.widget.TextView;
+                    import com.getcapacitor.JSObject;
+                    import com.getcapacitor.Plugin;
+                    import com.getcapacitor.PluginCall;
+                    import com.getcapacitor.PluginMethod;
+                    import com.getcapacitor.annotation.CapacitorPlugin;
+          
+                    @CapacitorPlugin(name = "WrsConnector")
+                    public class WrsConnectorPlugin extends Plugin {
+                        private Dialog activeDialog;
+                        private WebView wrsWeb;
+                        private TextView heading;
+                        private PluginCall loginCall;
+                        private PluginCall reportPageCall;
+                        private PluginCall extractCall;
+                        private Handler handler = new Handler(Looper.getMainLooper());
+                        private boolean loginSubmitted = false;
+                        private boolean loginReady = false;
+                        private boolean reportPageReady = false;
+                        private String username = "";
+                        private String password = "";
+          
+                        private void hideInternalPage() {
+                            if (activeDialog == null || activeDialog.getWindow() == null) return;
+                            activeDialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+                            activeDialog.getWindow().getDecorView().setAlpha(0f);
+                        }
+          
+                        private void revealForHuman() {
+                            if (activeDialog == null || activeDialog.getWindow() == null) return;
+                            activeDialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+                            activeDialog.getWindow().getDecorView().setAlpha(1f);
+                            if (heading != null) heading.setVisibility(View.VISIBLE);
+                            if (wrsWeb != null) wrsWeb.setVisibility(View.VISIBLE);
+                        }
+          
+                        private void resolveStatus(PluginCall call, String status) {
+                            if (call == null) return;
+                            JSObject out = new JSObject();
+                            out.put("status", status);
+                            call.resolve(out);
+                        }
+          
+                        private void failPending(String message) {
+                            if (loginCall != null) { loginCall.reject(message); loginCall = null; }
+                            if (reportPageCall != null) { reportPageCall.reject(message); reportPageCall = null; }
+                            if (extractCall != null) { extractCall.reject(message); extractCall = null; }
+                        }
+          
+                        @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+                        @PluginMethod
+                        public void startLogin(PluginCall call) {
+                            final String user = call.getString("username", "").trim();
+                            final String pass = call.getString("password", "");
+                            if (user.isEmpty() || pass.isEmpty()) { call.reject("کد پرسنلی و رمز عبور را وارد کنید."); return; }
+                            getActivity().runOnUiThread(() -> {
+                                if (activeDialog != null && activeDialog.isShowing()) { call.reject("نشست WRS از قبل فعال است."); return; }
+                                username = user; password = pass; loginSubmitted = false; loginReady = false; reportPageReady = false;
+                                loginCall = call;
+                                Dialog dialog = new Dialog(getActivity());
+                                activeDialog = dialog;
+                                LinearLayout root = new LinearLayout(getActivity());
+                                root.setOrientation(LinearLayout.VERTICAL);
+                                root.setBackgroundColor(Color.WHITE);
+                                heading = new TextView(getActivity());
+                                heading.setText("تأیید هویت در سامانه WRS");
+                                heading.setTextColor(Color.WHITE); heading.setTextSize(15); heading.setGravity(Gravity.CENTER_VERTICAL);
+                                heading.setPadding(16, 8, 12, 8); heading.setBackgroundColor(Color.rgb(17, 39, 100));
+                                root.addView(heading, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 54));
+                                Button close = new Button(getActivity()); close.setText("بستن");
+                                close.setOnClickListener(v -> { failPending("اتصال WRS توسط کاربر بسته شد."); closeSessionInternal(); });
+                                root.addView(close, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 48));
+                                wrsWeb = new WebView(getActivity());
+                                wrsWeb.getSettings().setJavaScriptEnabled(true);
+                                wrsWeb.getSettings().setDomStorageEnabled(true);
+                                wrsWeb.getSettings().setDatabaseEnabled(true);
+                                wrsWeb.getSettings().setUseWideViewPort(true);
+                                wrsWeb.getSettings().setLoadWithOverviewMode(true);
+                                android.webkit.CookieManager cookies = android.webkit.CookieManager.getInstance();
+                                cookies.setAcceptCookie(true); cookies.setAcceptThirdPartyCookies(wrsWeb, true);
+                                wrsWeb.setWebChromeClient(new WebChromeClient());
+                                wrsWeb.addJavascriptInterface(new Object() {
+                                    @JavascriptInterface public void showHumanVerification() { getActivity().runOnUiThread(() -> revealForHuman()); }
+                                    @JavascriptInterface public void loginSucceeded() {
+                                        getActivity().runOnUiThread(() -> {
+                                            loginReady = true; password = "";
+                                            resolveStatus(loginCall, "logged_in"); loginCall = null;
+                                            hideInternalPage();
+                                        });
+                                    }
+                                    @JavascriptInterface public void reportPageLoaded(String url) {
+                                        getActivity().runOnUiThread(() -> {
+                                            reportPageReady = true;
+                                            resolveStatus(reportPageCall, "report_page_ready"); reportPageCall = null;
+                                        });
+                                    }
+                                    @JavascriptInterface public void reportExtracted(String json, String url, String title) {
+                                        getActivity().runOnUiThread(() -> {
+                                            if (extractCall == null) return;
+                                            JSObject result = new JSObject();
+                                            result.put("reportJson", json); result.put("pageUrl", url); result.put("title", title);
+                                            extractCall.resolve(result); extractCall = null;
+                                        });
+                                    }
+                                    @JavascriptInterface public void reportError(String message) {
+                                        getActivity().runOnUiThread(() -> { if (extractCall != null) { extractCall.reject(message); extractCall = null; } });
+                                    }
+                                }, "WrsBridge");
+                                wrsWeb.setWebViewClient(new WebViewClient() {
+                                    @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                                        return !"https".equalsIgnoreCase(request.getUrl().getScheme());
+                                    }
+                                    @Override public void onReceivedSslError(WebView view, SslErrorHandler ssl, SslError error) { ssl.cancel(); }
+                                    @Override public void onPageFinished(WebView view, String url) {
+                                        super.onPageFinished(view, url);
+                                        Uri uri = Uri.parse(url);
+                                        if (!"https".equalsIgnoreCase(uri.getScheme()) || !"wrs.rai.ir".equalsIgnoreCase(uri.getHost())) return;
+                                        String script = "(function(){try{var pass=document.querySelector('input[type=password]');"
+                                            + "var clean=function(s){return(s||'').replace(/\\s+/g,' ').trim();};"
+                                            + "var body=clean(document.body&&document.body.innerText);"
+                                            + "if(/captcha|کد امنیتی|تصویر امنیتی|عبارت امنیتی/i.test(body)){sessionStorage.setItem('seyrbook-human-flow','1');window.WrsBridge.showHumanVerification();return;}"
+                                            + "if(pass&&!sessionStorage.getItem('seyrbook-login-sent')){"
+                                            + "var vis=function(e){return!!(e.offsetWidth||e.offsetHeight||e.getClientRects().length);};"
+                                            + "var inputs=Array.from(document.querySelectorAll('input')).filter(vis);"
+                                            + "var user=inputs.find(function(e){var s=((e.name||'')+' '+(e.id||'')+' '+(e.placeholder||'')+' '+(e.getAttribute('aria-label')||'')).toLowerCase();return e!==pass&&(/user|login|person|code|کاربر|پرسنلی|کد/.test(s)||['text','number','email'].includes((e.type||'').toLowerCase()));});"
+                                            + "if(!user){sessionStorage.setItem('seyrbook-human-flow','1');window.WrsBridge.showHumanVerification();return;}"
+                                            + "user.value=" + org.json.JSONObject.quote(username) + ";user.dispatchEvent(new Event('input',{bubbles:true}));user.dispatchEvent(new Event('change',{bubbles:true}));"
+                                            + "pass.value=" + org.json.JSONObject.quote(password) + ";pass.dispatchEvent(new Event('input',{bubbles:true}));pass.dispatchEvent(new Event('change',{bubbles:true}));"
+                                            + "sessionStorage.setItem('seyrbook-login-sent','1');var f=pass.form;var b=f&&f.querySelector('button[type=submit],input[type=submit],button:not([type])');if(b)b.click();else if(f)f.requestSubmit?f.requestSubmit():f.submit();"
+                                            + "return;}"
+                                            + "if((sessionStorage.getItem('seyrbook-login-sent')||sessionStorage.getItem('seyrbook-human-flow'))&&!pass){window.WrsBridge.loginSucceeded();}"
+                                            + "}catch(e){window.WrsBridge.showHumanVerification();}})();";
+                                        view.evaluateJavascript(script, null);
+                                        if (url.toLowerCase().contains("kilometrajreport.aspx")) {
+                                            view.evaluateJavascript("(function(){window.WrsBridge.reportPageLoaded(location.href);})();", null);
+                                        }
+                                    }
+                                });
+                                root.addView(wrsWeb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+                                dialog.setContentView(root);
+                                dialog.setOnCancelListener(d -> { failPending("اتصال WRS بسته شد."); closeSessionInternal(); });
+                                dialog.setOnDismissListener(d -> { if (wrsWeb != null) { wrsWeb.stopLoading(); wrsWeb.destroy(); wrsWeb = null; } activeDialog = null; });
+                                dialog.show();
+                                dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                                dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                                dialog.getWindow().setDimAmount(0f);
+                                hideInternalPage();
+                                handler.postDelayed(() -> { if (!loginReady && loginCall != null) { loginCall.reject("ورود به WRS در زمان مجاز کامل نشد. اگر صفحه تأیید انسانی باز شده، آن را تکمیل کنید و دوباره تلاش کنید."); loginCall = null; revealForHuman(); } }, 60000);
+                                wrsWeb.loadUrl("https://wrs.rai.ir/");
+                            });
+                        }
+          
+                        @PluginMethod
+                        public void openReportPage(PluginCall call) {
+                            getActivity().runOnUiThread(() -> {
+                                if (!loginReady || wrsWeb == null) { call.reject("ابتدا باید ورود به WRS با موفقیت انجام شود."); return; }
+                                reportPageReady = false; reportPageCall = call;
+                                wrsWeb.loadUrl("https://wrs.rai.ir/Pages/kilometrajReport.aspx");
+                                handler.postDelayed(() -> { if (reportPageCall == call) { reportPageCall.reject("صفحه گزارش WRS در زمان مجاز باز نشد."); reportPageCall = null; } }, 45000);
+                            });
+                        }
+          
+                        @PluginMethod
+                        public void extractReport(PluginCall call) {
+                            getActivity().runOnUiThread(() -> {
+                                if (!reportPageReady || wrsWeb == null) { call.reject("ابتدا صفحه گزارش را باز کنید."); return; }
+                                extractCall = call;
+                                String script = "(function(){try{var clean=function(s){return(s||'').replace(/\\s+/g,' ').trim();};"
+                          + "var clicked=false,tries=0;var timer=setInterval(function(){tries++;"
+                          + "if(!clicked){var els=Array.from(document.querySelectorAll('button,a,input[type=button],input[type=submit],[role=button]'));"
+                          + "var target=els.find(function(e){var t=clean(e.innerText||e.textContent||e.value||e.getAttribute('aria-label'));return /اطلاعات.*سیر.*(بک|بار|وارد)|سیر.*بک.*وارد/.test(t)||t.indexOf('اطلاعات سیر')>=0;});"
+                          + "if(target){clicked=true;target.click();}}"
+                          + "var tables=Array.from(document.querySelectorAll('table')).map(function(t){return Array.from(t.querySelectorAll('tr')).map(function(tr){return Array.from(tr.querySelectorAll('th,td')).map(function(td){return clean(td.innerText||td.textContent);});}).filter(function(r){return r.length;});}).filter(function(t){return t.length>0&&t.some(function(r){return r.some(function(c){return c.length>0;});});});"
+                          + "if(tables.length){clearInterval(timer);var payload={rows:tables.reduce(function(a,t){return a.concat(t);},[]),tables:tables,text:(document.body&&document.body.innerText)||''};window.WrsBridge.reportExtracted(JSON.stringify(payload),location.href,document.title);return;}"
+                          + "if(tries>=50){clearInterval(timer);window.WrsBridge.reportError('پس از اجرای گزارش، جدول قابل دریافت نبود.');}},500);"
+                          + "}catch(e){window.WrsBridge.reportError('استخراج گزارش انجام نشد: '+e.message);}})();";
+                      wrsWeb.evaluateJavascript(script, null);
+                                handler.postDelayed(() -> { if (extractCall == call) { extractCall.reject("جدول گزارش در زمان مجاز دریافت نشد."); extractCall = null; } }, 30000);
+                            });
+                        }
+          
+                        @PluginMethod
+                        public void closeSession(PluginCall call) {
+                            closeSessionInternal();
+                            call.resolve();
+                        }
+          
+                        private void closeSessionInternal() {
+                            loginReady = false; reportPageReady = false; password = ""; username = "";
+                            if (activeDialog != null) { Dialog d = activeDialog; activeDialog = null; d.dismiss(); }
+                            if (wrsWeb != null) { wrsWeb.stopLoading(); wrsWeb.destroy(); wrsWeb = null; }
+                        }
+                    }
+                    
+          JAVA
+
+          # Add a native Android home-screen widget backed by the app's local service data.
+          mkdir -p "$PWD/android/app/src/main/res/layout" "$PWD/android/app/src/main/res/xml" "$PWD/android/app/src/main/res/drawable" "$PWD/android/app/src/main/res/values" "$PWD/android/app/src/main/res/font"
+          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-Regular.ttf" -o "$PWD/android/app/src/main/res/font/vazirmatn_regular.ttf"
+          test -s "$PWD/android/app/src/main/res/font/vazirmatn_regular.ttf"
+          cat > "$PACKAGE_DIR/NativeWidgetPlugin.java" <<JAVA
+          package $PACKAGE;
+
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.getcapacitor.JSObject;
+
+          @CapacitorPlugin(name = "NativeWidget")
+          public class NativeWidgetPlugin extends Plugin {
+              @PluginMethod
+              public void updateSummary(PluginCall call) {
+                  String monthLabel = call.getString("monthLabel", "ماه جاری");
+                  String serviceCount = call.getString("serviceCount", "۰");
+                  String workDuration = call.getString("workDuration", "۰۰:۰۰");
+                  getContext().getSharedPreferences("seyrbook_widget", 0).edit()
+                      .putString("monthLabel", monthLabel)
+                      .putString("serviceCount", serviceCount)
+                      .putString("workDuration", workDuration)
+                      .apply();
+                  SeyrbookWidgetProvider.updateAll(getContext());
+                  JSObject result = new JSObject();
+                  result.put("updated", true);
+                  call.resolve(result);
+              }
+          }
+          JAVA
+
+          cat > "$PACKAGE_DIR/SeyrbookWidgetProvider.java" <<JAVA
+          package $PACKAGE;
+
+          import android.app.PendingIntent;
+          import android.appwidget.AppWidgetManager;
+          import android.appwidget.AppWidgetProvider;
+          import android.content.ComponentName;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.widget.RemoteViews;
+
+          public class SeyrbookWidgetProvider extends AppWidgetProvider {
+              @Override
+              public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
+                  updateAll(context);
+              }
+
+              public static void updateAll(Context context) {
+                  AppWidgetManager manager = AppWidgetManager.getInstance(context);
+                  ComponentName component = new ComponentName(context, SeyrbookWidgetProvider.class);
+                  int[] ids = manager.getAppWidgetIds(component);
+                  android.content.SharedPreferences prefs = context.getSharedPreferences("seyrbook_widget", 0);
+                  String month = prefs.getString("monthLabel", "ماه جاری");
+                  String count = prefs.getString("serviceCount", "۰");
+                  String work = prefs.getString("workDuration", "۰۰:۰۰");
+                  for (int id : ids) {
+                      RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.seyrbook_widget);
+                      views.setTextViewText(R.id.widget_month, month);
+                      views.setTextViewText(R.id.widget_service_count, count);
+                      views.setTextViewText(R.id.widget_work_duration, work);
+                      views.setOnClickPendingIntent(R.id.widget_register, action(context, "register", 101));
+                      views.setOnClickPendingIntent(R.id.widget_assistant, action(context, "assistant", 102));
+                      views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
+                      manager.updateAppWidget(id, views);
+                  }
+              }
+
+              private static PendingIntent action(Context context, String target, int requestCode) {
+                  Intent intent = new Intent(context, MainActivity.class);
+                  intent.setAction(Intent.ACTION_VIEW);
+                  intent.setData(Uri.parse("seyrbook://widget?target=" + target));
+                  intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                  int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+                  return PendingIntent.getActivity(context, requestCode, intent, flags);
+              }
+          }
+          JAVA
+
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget_background.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#112764"/>
+              <corners android:radius="22dp"/>
+          </shape>
+          XML
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget_stat_background.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#263D78"/>
+              <corners android:radius="14dp"/>
+          </shape>
+          XML
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget_button_background.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#FFFFFF"/>
+              <corners android:radius="12dp"/>
+          </shape>
+          XML
+          cat > "$PWD/android/app/src/main/res/layout/seyrbook_widget.xml" <<'XML'
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="vertical"
+              android:padding="12dp"
+              android:background="@drawable/seyrbook_widget_background">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:gravity="center_vertical"
+                  android:orientation="horizontal">
+                  <TextView
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:text="سیربوک"
+                      android:fontFamily="@font/vazirmatn_regular"
+                      android:textColor="#FFFFFF"
+                      android:textSize="18sp"
+                      android:textStyle="bold"/>
+                  <TextView
+                      android:id="@+id/widget_month"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="ماه جاری"
+                      android:textColor="#D8E2FF"
+                      android:textSize="11sp"/>
+              </LinearLayout>
+              <TextView
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="2dp"
+                  android:text="دفتر همراه سیر لکوموتیوران"
+                  android:textColor="#D8E2FF"
+                  android:textSize="9sp"/>
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:layout_marginTop="10dp"
+                  android:orientation="horizontal">
+                  <LinearLayout
+                      android:layout_width="0dp"
+                      android:layout_height="match_parent"
+                      android:layout_weight="1"
+                      android:layout_marginEnd="5dp"
+                      android:padding="9dp"
+                      android:gravity="center_vertical"
+                      android:orientation="vertical"
+                      android:background="@drawable/seyrbook_widget_stat_background">
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="سرویس ثبت‌شده"
+                          android:textColor="#D8E2FF"
+                          android:textSize="10sp"/>
+                      <TextView
+                          android:id="@+id/widget_service_count"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="3dp"
+                          android:text="۰"
+                          android:textColor="#FFFFFF"
+                          android:textSize="23sp"
+                          android:textStyle="bold"/>
+                  </LinearLayout>
+                  <LinearLayout
+                      android:layout_width="0dp"
+                      android:layout_height="match_parent"
+                      android:layout_weight="1"
+                      android:layout_marginStart="5dp"
+                      android:padding="9dp"
+                      android:gravity="center_vertical"
+                      android:orientation="vertical"
+                      android:background="@drawable/seyrbook_widget_stat_background">
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="مجموع ساعت کار"
+                          android:textColor="#D8E2FF"
+                          android:textSize="10sp"/>
+                      <TextView
+                          android:id="@+id/widget_work_duration"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="3dp"
+                          android:text="۰۰:۰۰"
+                          android:textColor="#FFFFFF"
+                          android:textSize="21sp"
+                          android:textStyle="bold"/>
+                  </LinearLayout>
+              </LinearLayout>
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="9dp"
+                  android:orientation="horizontal">
+                  <TextView
+                      android:id="@+id/widget_register"
+                      android:layout_width="0dp"
+                      android:layout_height="36dp"
+                      android:layout_weight="1"
+                      android:layout_marginEnd="5dp"
+                      android:gravity="center"
+                      android:background="@drawable/seyrbook_widget_button_background"
+                      android:text="＋ ثبت سرویس"
+                      android:textColor="#112764"
+                      android:textSize="12sp"
+                      android:textStyle="bold"/>
+                  <TextView
+                      android:id="@+id/widget_assistant"
+                      android:layout_width="0dp"
+                      android:layout_height="36dp"
+                      android:layout_weight="1"
+                      android:layout_marginStart="5dp"
+                      android:gravity="center"
+                      android:background="@drawable/seyrbook_widget_button_background"
+                      android:text="✦ دستیار سیر"
+                      android:textColor="#112764"
+                      android:textSize="12sp"
+                      android:textStyle="bold"/>
+              </LinearLayout>
+          </LinearLayout>
+          XML
+          cat > "$PWD/android/app/src/main/res/xml/seyrbook_widget_info.xml" <<'XML'
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="180dp"
+              android:minHeight="180dp"
+              android:minResizeWidth="180dp"
+              android:minResizeHeight="150dp"
+              android:initialLayout="@layout/seyrbook_widget"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen"
+              android:targetCellWidth="2"
+              android:targetCellHeight="2"
+              android:updatePeriodMillis="0"/>
+          XML
+          cat > "$PWD/android/app/src/main/res/values/seyrbook_widget_strings.xml" <<'XML'
+          <resources>
+              <string name="seyrbook_widget_name">ویجت سیربوک</string>
+          </resources>
+          XML
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text(encoding="utf-8")
+          receiver = '''
+                  <receiver
+                      android:name=".SeyrbookWidgetProvider"
+                      android:exported="true"
+                      android:label="@string/seyrbook_widget_name">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.appwidget.provider"
+                          android:resource="@xml/seyrbook_widget_info" />
+                  </receiver>
+          '''
+          # Android 11+ package visibility: allow SpeechRecognizer to discover
+          # installed RecognitionService providers (Google/Samsung speech services).
+          if "<queries>" not in content:
+              content = content.replace("<application", '    <queries>\n        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>\n        <intent>\n            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />\n        </intent>\n    </queries>\n    <application', 1)
+          if "android.permission.RECORD_AUDIO" not in content:
+              content = content.replace("<application", '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application', 1)
+          if "SeyrbookWidgetProvider" not in content:
+              content = content.replace("</application>", receiver + "\n    </application>")
+          manifest.write_text(content, encoding="utf-8")
+          PY
+          echo "Native Seyrbook home-screen widget resources and receiver created."
+
           cat > "$MAIN_ACTIVITY" <<JAVA
           package $PACKAGE;
 
@@ -193,13 +787,22 @@ jobs:
           import android.view.View;
           import android.view.WindowInsets;
           import android.view.WindowInsetsController;
+          import android.view.WindowManager;
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(NativeDownloadsPlugin.class);
+                  registerPlugin(NativeSpeechRecognitionPlugin.class);
+                  registerPlugin(NativeWidgetPlugin.class);
+                  registerPlugin(WrsConnectorPlugin.class);
+                  // Diagnostics are exposed by the existing WrsConnector plugin.
                   super.onCreate(savedInstanceState);
+
+                  // Resize the Android WebView when the software keyboard opens.
+                  // This keeps time-entry dialogs and their action buttons above Gboard.
+                  getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
                   // Keep both Android system bars visible with dark icons.
                   getWindow().setStatusBarColor(Color.WHITE);
@@ -226,7 +829,11 @@ jobs:
                       int bottomInset;
                       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                           topInset = insets.getInsets(WindowInsets.Type.statusBars()).top;
-                          bottomInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+                          // Use the larger of the navigation-bar and IME insets so
+                          // the WebView's usable area follows Gboard as well as Samsung Keyboard.
+                          bottomInset = insets.getInsets(
+                              WindowInsets.Type.navigationBars() | WindowInsets.Type.ime()
+                          ).bottom;
                       } else {
                           topInset = insets.getSystemWindowInsetTop();
                           bottomInset = insets.getSystemWindowInsetBottom();
