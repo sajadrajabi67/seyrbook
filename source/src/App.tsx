@@ -470,7 +470,7 @@ function App() {
   const startSelectedOutput = () => { if (!outputKind) return setNotice('نوع خروجی را انتخاب کنید.'); if (!reportMonthId) return setNotice('ماه کارکرد را انتخاب کنید.'); if (!selectedPrintColumns.length) return setNotice('حداقل یک ستون را برای گزارش انتخاب کنید.', 'warning'); const configurations: Record<OutputKind, { label: string; build: () => Promise<File[]> }> = { excel: { label: 'گزارش اکسل', build: buildExcel }, pdf: { label: 'گزارش پی‌دی‌اف', build: buildPdf }, jpg: { label: 'تصویر گزارش', build: buildImages } }; const selected = configurations[outputKind]; void prepareOutput(selected.label, outputKind, selected.build); };
   const setCenteredRange = (XLSX: typeof import('xlsx'), sheet: WorkSheet, start: number, end: number, row: number, fontSize = 12, bold = false) => { for (let column = start; column <= end; column += 1) { const address = XLSX.utils.encode_cell({ r: row, c: column }); if (!sheet[address]) sheet[address] = { t: 's', v: '' }; sheet[address].s = { alignment: { horizontal: 'center', vertical: 'center', wrapText: true, readingOrder: 2 }, font: { name: 'Vazirmatn', sz: fontSize, bold, color: { rgb: '000000' } }, fill: { fgColor: { rgb: 'FFFFFF' } }, border: { top: { style: 'thin', color: { rgb: '000000' } }, bottom: { style: 'thin', color: { rgb: '000000' } }, left: { style: 'thin', color: { rgb: '000000' } }, right: { style: 'thin', color: { rgb: '000000' } } } }; } };
   const buildExcel = async (): Promise<File[]> => { const XLSX = await import('xlsx'); const pages = splitReportPages(rowsForReport); const columnCount = selectedPrintColumns.length; if (!columnCount) throw new Error('ستونی برای گزارش انتخاب نشده است.'); const totalColumnWeight = selectedPrintColumns.reduce((sum, column) => sum + column.width, 0); const rows: unknown[][] = []; const rowHeights: Array<{ hpt: number }> = []; const pageBreakRows: number[] = []; const sections: Array<{ titleRow: number; infoRow: number; headerRow: number; firstServiceRow: number; lastServiceRow: number; spacerRow: number | null; summaryRow: number }> = []; const serviceAreaHeight = 450; pages.forEach((items, pageIndex) => { if (pageIndex > 0) pageBreakRows.push(rows.length); const titleRow = rows.length; rows.push(['مشخصات گزارش کارکرد']); rowHeights.push({ hpt: 22 }); const infoRow = rows.length; rows.push([reportMetaValues().join('     |     ')]); rowHeights.push({ hpt: 28 }); const headerRow = rows.length; rows.push(selectedPrintColumns.map((column) => column.label)); rowHeights.push({ hpt: 24 }); const serviceRowHeight = Math.min(36, serviceAreaHeight / Math.max(items.length, 1)); const firstServiceRow = rows.length; outputRows(items, pageIndex * SERVICES_PER_REPORT_PAGE).forEach((row) => { rows.push(row); rowHeights.push({ hpt: serviceRowHeight }); }); const lastServiceRow = rows.length - 1; const usedServiceHeight = serviceRowHeight * items.length; let spacerRow: number | null = null; if (usedServiceHeight < serviceAreaHeight) { spacerRow = rows.length; rows.push(Array(columnCount).fill('')); rowHeights.push({ hpt: serviceAreaHeight - usedServiceHeight }); } const summaryRow = rows.length; rows.push([reportSummaryText(getStats(reportItems, reportLeaves))]); rowHeights.push({ hpt: 34 }); sections.push({ titleRow, infoRow, headerRow, firstServiceRow, lastServiceRow, spacerRow, summaryRow }); }); const sheet = XLSX.utils.aoa_to_sheet(rows); sheet['!views'] = [{ rightToLeft: true }]; sheet['!cols'] = selectedPrintColumns.map((column) => ({ wch: Math.max(8, Math.round((column.width / totalColumnWeight) * 120)) })); sheet['!rows'] = rowHeights; sheet['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 0, horizontalDpi: 300, verticalDpi: 300, blackAndWhite: true }; sheet['!margins'] = { left: EXCEL_MARGIN_INCH, right: EXCEL_MARGIN_INCH, top: EXCEL_MARGIN_INCH, bottom: EXCEL_MARGIN_INCH, header: 0, footer: 0 }; sheet['!rowBreaks'] = pageBreakRows.map((row) => ({ id: row })); sections.forEach(({ titleRow, infoRow, headerRow, firstServiceRow, lastServiceRow, spacerRow, summaryRow }) => { sheet['!merges'] = [...(sheet['!merges'] || []), { s: { r: titleRow, c: 0 }, e: { r: titleRow, c: columnCount - 1 } }, { s: { r: infoRow, c: 0 }, e: { r: infoRow, c: columnCount - 1 } }, { s: { r: summaryRow, c: 0 }, e: { r: summaryRow, c: columnCount - 1 } }]; setCenteredRange(XLSX, sheet, 0, columnCount - 1, titleRow, 12, true); setCenteredRange(XLSX, sheet, 0, columnCount - 1, infoRow, 12); setCenteredRange(XLSX, sheet, 0, columnCount - 1, headerRow, 12, true); for (let row = firstServiceRow; row <= lastServiceRow; row += 1) setCenteredRange(XLSX, sheet, 0, columnCount - 1, row, 12); if (spacerRow !== null) setCenteredRange(XLSX, sheet, 0, columnCount - 1, spacerRow, 12); setCenteredRange(XLSX, sheet, 0, columnCount - 1, summaryRow, 15, true); }); sheet['!printArea'] = `A1:${XLSX.utils.encode_col(columnCount - 1)}${rows.length}`; const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, sheet, 'لیست کارکرد'); const bytes = XLSX.write(book, { bookType: 'xlsx', type: 'array', compression: true }); return [new File([bytes], outputFileName('xlsx'), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })]; };
-  const buildImages = async (): Promise<File[]> => { await document.fonts.ready; const groups = splitReportPages(rowsForReport); const files: File[] = []; const meta = reportMetaValues(); const totalWeight = selectedPrintColumns.reduce((sum, column) => sum + column.width, 0); if (!totalWeight) throw new Error('ستونی برای گزارش انتخاب نشده است.'); const canvasWidth = 2480; const canvasHeight = 1754; const pxPerMm = canvasWidth / A4_LANDSCAPE_WIDTH_MM; const sideMargin = Math.round(REPORT_MARGIN_MM * pxPerMm); const pageMargin = sideMargin; const tableWidth = canvasWidth - sideMargin * 2; const tableFontSize = 35; const specificationHeight = 145; const workTop = pageMargin + specificationHeight; const tableHeaderHeight = 68; const summaryHeight = 100; const summaryTop = canvasHeight - pageMargin - summaryHeight; const serviceAreaHeight = summaryTop - workTop - tableHeaderHeight; for (let pageIndex = 0; pageIndex < groups.length; pageIndex += 1) { const pageItems = groups[pageIndex]; const canvas = document.createElement('canvas'); canvas.width = canvasWidth; canvas.height = canvasHeight; const context = canvas.getContext('2d'); if (!context) continue; const headerLabels = selectedPrintColumns.map((column) => column.key === 'serviceNumber' ? 'شماره' : column.label); const headerFontSize = 29; context.font = `bold ${headerFontSize}px Vazirmatn, sans-serif`; const minimumHeaderWidths = headerLabels.map((label) => Math.ceil(context.measureText(label).width) + 20); const minimumHeaderWidthTotal = minimumHeaderWidths.reduce((sum, width) => sum + width, 0); const remainingTableWidth = Math.max(0, tableWidth - minimumHeaderWidthTotal); const widths = minimumHeaderWidthTotal <= tableWidth ? selectedPrintColumns.map((column, index) => minimumHeaderWidths[index] + remainingTableWidth * column.width / totalWeight) : minimumHeaderWidths.map((width) => tableWidth * width / minimumHeaderWidthTotal); const fitCompleteTextFont = (text: string, font: string, maxWidth: number) => { const sizeMatch = font.match(/(\d+(?:\.\d+)?)px/); if (!sizeMatch) return font; const initialSize = Number(sizeMatch[1]); let fittedSize = initialSize; context.font = font; while (fittedSize > 14 && context.measureText(text).width > maxWidth) { fittedSize -= 1; context.font = font.replace(sizeMatch[0], `${fittedSize}px`); } return context.font; }; const centerText = (text: string, x: number, y: number, font: string, maxWidth: number) => { context.direction = 'rtl'; context.textAlign = 'center'; context.textBaseline = 'middle'; context.font = fitCompleteTextFont(text, font, maxWidth); context.fillStyle = '#000000'; context.fillText(text, x, y, Math.max(1, maxWidth)); }; const centerHeaderText = (text: string, x: number, y: number, maxWidth: number) => { context.direction = 'rtl'; context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillStyle = '#ffffff'; context.font = `bold ${headerFontSize}px Vazirmatn, sans-serif`; context.fillText(text, x, y, Math.max(16, maxWidth - 12)); }; const outlinedBox = (x: number, y: number, width: number, height: number, lineWidth = 2) => { context.fillStyle = '#ffffff'; context.fillRect(x, y, width, height); context.strokeStyle = '#000000'; context.lineWidth = lineWidth; context.strokeRect(x, y, width, height); }; context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height); outlinedBox(sideMargin, pageMargin, tableWidth, specificationHeight, 2);
+  const buildImages = async (): Promise<File[]> => { await document.fonts.ready; const groups = splitReportPages(rowsForReport); const files: File[] = []; const meta = reportMetaValues(); const totalWeight = selectedPrintColumns.reduce((sum, column) => sum + column.width, 0); if (!totalWeight) throw new Error('ستونی برای گزارش انتخاب نشده است.'); const canvasWidth = 2480; const canvasHeight = 1754; const outputScale = 3508 / canvasWidth; const pxPerMm = canvasWidth / A4_LANDSCAPE_WIDTH_MM; const sideMargin = Math.round(REPORT_MARGIN_MM * pxPerMm); const pageMargin = sideMargin; const tableWidth = canvasWidth - sideMargin * 2; const tableFontSize = 35; const specificationHeight = 145; const workTop = pageMargin + specificationHeight; const tableHeaderHeight = 68; const summaryHeight = 100; const summaryTop = canvasHeight - pageMargin - summaryHeight; const serviceAreaHeight = summaryTop - workTop - tableHeaderHeight; for (let pageIndex = 0; pageIndex < groups.length; pageIndex += 1) { const pageItems = groups[pageIndex]; const canvas = document.createElement('canvas'); canvas.width = Math.round(canvasWidth * outputScale); canvas.height = Math.round(canvasHeight * outputScale); const context = canvas.getContext('2d'); if (!context) continue; context.scale(outputScale, outputScale); const headerLabels = selectedPrintColumns.map((column) => column.key === 'serviceNumber' ? 'شماره' : column.label); const headerFontSize = 29; context.font = `bold ${headerFontSize}px Vazirmatn, sans-serif`; const minimumHeaderWidths = headerLabels.map((label) => Math.ceil(context.measureText(label).width) + 20); const minimumHeaderWidthTotal = minimumHeaderWidths.reduce((sum, width) => sum + width, 0); const remainingTableWidth = Math.max(0, tableWidth - minimumHeaderWidthTotal); const widths = minimumHeaderWidthTotal <= tableWidth ? selectedPrintColumns.map((column, index) => minimumHeaderWidths[index] + remainingTableWidth * column.width / totalWeight) : minimumHeaderWidths.map((width) => tableWidth * width / minimumHeaderWidthTotal); const fitCompleteTextFont = (text: string, font: string, maxWidth: number) => { const sizeMatch = font.match(/(\d+(?:\.\d+)?)px/); if (!sizeMatch) return font; const initialSize = Number(sizeMatch[1]); let fittedSize = initialSize; context.font = font; while (fittedSize > 14 && context.measureText(text).width > maxWidth) { fittedSize -= 1; context.font = font.replace(sizeMatch[0], `${fittedSize}px`); } return context.font; }; const centerText = (text: string, x: number, y: number, font: string, maxWidth: number) => { context.direction = 'rtl'; context.textAlign = 'center'; context.textBaseline = 'middle'; context.font = fitCompleteTextFont(text, font, maxWidth); context.fillStyle = '#000000'; context.fillText(text, x, y, Math.max(1, maxWidth)); }; const centerHeaderText = (text: string, x: number, y: number, maxWidth: number) => { context.direction = 'rtl'; context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillStyle = '#ffffff'; context.font = `bold ${headerFontSize}px Vazirmatn, sans-serif`; context.fillText(text, x, y, Math.max(16, maxWidth - 12)); }; const outlinedBox = (x: number, y: number, width: number, height: number, lineWidth = 2) => { context.fillStyle = '#ffffff'; context.fillRect(x, y, width, height); context.strokeStyle = '#000000'; context.lineWidth = lineWidth; context.strokeRect(x, y, width, height); }; context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height); outlinedBox(sideMargin, pageMargin, tableWidth, specificationHeight, 2);
     // نشان سیربوک در سمت چپ عنوان؛ اندازه کادر اصلی و جای عنوان ثابت می‌ماند.
     const brandBadgeWidth = Math.round(10 * pxPerMm);
     const brandBadgeHeight = 54;
@@ -498,7 +498,127 @@ function App() {
     context.restore();
     centerText('لیست کارکرد', canvasWidth / 2, pageMargin + 35, 'bold 35px Vazirmatn, sans-serif', tableWidth - 24);
     const infoTop = pageMargin + 65; const infoHeight = specificationHeight - 65; const infoWidth = tableWidth / meta.length; meta.forEach((value, index) => { const right = canvasWidth - sideMargin - index * infoWidth; outlinedBox(right - infoWidth, infoTop, infoWidth, infoHeight, 1.5); centerText(value, right - infoWidth / 2, infoTop + infoHeight / 2, '35px Vazirmatn, sans-serif', infoWidth - 18); }); context.strokeStyle = '#000000'; context.lineWidth = 4; context.beginPath(); context.moveTo(sideMargin, workTop); context.lineTo(canvasWidth - sideMargin, workTop); context.stroke(); let right = canvasWidth - sideMargin; selectedPrintColumns.forEach((column, index) => { context.fillStyle = '#4b5563'; context.fillRect(right - widths[index], workTop, widths[index], tableHeaderHeight); context.strokeStyle = '#000000'; context.lineWidth = 2; context.strokeRect(right - widths[index], workTop, widths[index], tableHeaderHeight); const headerLabel = column.key === 'serviceNumber' ? 'شماره' : column.label; centerHeaderText(headerLabel, right - widths[index] / 2, workTop + tableHeaderHeight / 2, widths[index]); right -= widths[index]; }); const rowHeight = Math.min(90, serviceAreaHeight / Math.max(pageItems.length, 1)); const imageRows = pageItems.map((row, rowIndex) => selectedPrintColumns.map((column) => column.key === 'date' ? printMonthDay(row.date) : reportCellValue(row, column.key, pageIndex * SERVICES_PER_REPORT_PAGE + rowIndex))); imageRows.forEach((row, rowIndex) => { right = canvasWidth - sideMargin; const y = workTop + tableHeaderHeight + rowIndex * rowHeight; row.forEach((value, columnIndex) => { outlinedBox(right - widths[columnIndex], y, widths[columnIndex], rowHeight, 1.25); if (value) centerText(value, right - widths[columnIndex] / 2, y + rowHeight / 2, `${tableFontSize}px Vazirmatn, sans-serif`, widths[columnIndex] - 14); right -= widths[columnIndex]; }); }); context.strokeStyle = '#000000'; context.lineWidth = 2; context.strokeRect(sideMargin, workTop, tableWidth, summaryTop - workTop); outlinedBox(sideMargin, summaryTop, tableWidth, summaryHeight, 2.5); const summary = getStats(reportItems, reportLeaves); const summaryItems = [{ title: 'تعداد مسافری: ', amount: toFa(summary.passengerCount) }, { title: 'تعداد کشیک: ', amount: toFa(summary.dutyCount) }, { title: 'تعداد مرخصی: ', amount: toFa(summary.leaveCount) }, { title: 'تعداد غذا: ', amount: toFa(summary.foodCount) }, { title: 'جمع ساعات کار: ', amount: summary.work }, { title: 'جمع زیر استراحت: ', amount: summary.rest }]; const summaryFont = 'bold 44px Vazirmatn, sans-serif'; context.font = summaryFont; const amountWidth = context.measureText('۰۰۰۰۰۰۰۰۰').width; const summaryGap = 28; const summaryItemWidth = (tableWidth - summaryGap * (summaryItems.length - 1)) / summaryItems.length; const countSummaryTitleWidth = summaryItemWidth - amountWidth - 12; const countSummaryFontSize = Math.min(...summaryItems.slice(0, 4).map(({ title }) => { context.font = fitCompleteTextFont(title, summaryFont, countSummaryTitleWidth); return Number(context.font.match(/(\d+(?:\.\d+)?)px/)?.[1] || 44); })); const countSummaryFont = summaryFont.replace('44px', `${countSummaryFontSize}px`); summaryItems.forEach(({ title, amount }, index) => { const itemRight = canvasWidth - sideMargin - index * (summaryItemWidth + summaryGap); const titleWidth = summaryItemWidth - amountWidth - 12; const middleY = summaryTop + summaryHeight / 2; const itemFont = index < 4 ? countSummaryFont : summaryFont; context.font = fitCompleteTextFont(title, itemFont, titleWidth); const renderedTitleWidth = Math.min(context.measureText(title).width, titleWidth); centerText(title, itemRight - titleWidth / 2, middleY, itemFont, titleWidth); if (manualPrintSummary) { context.direction = 'rtl'; context.textAlign = 'right'; context.textBaseline = 'middle'; context.font = summaryFont; context.fillStyle = '#000000'; context.fillText(amount, itemRight - titleWidth / 2 - renderedTitleWidth / 2, middleY, amountWidth); } }); const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 1)); if (blob) files.push(new File([blob], outputFileName('jpg', pageIndex + 1), { type: 'image/jpeg' })); } return files; };
-  const buildPdf = async (): Promise<File[]> => { const { jsPDF } = await import('jspdf'); const images = await buildImages(); if (!images.length) throw new Error('تصویر گزارش ساخته نشد.'); const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }); for (let index = 0; index < images.length; index += 1) { if (index) pdf.addPage('a4', 'landscape'); const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(images[index]); }); pdf.addImage(dataUrl, 'JPEG', 0, 0, A4_LANDSCAPE_WIDTH_MM, A4_LANDSCAPE_HEIGHT_MM, undefined, 'FAST'); } return [new File([pdf.output('arraybuffer')], outputFileName('pdf'), { type: 'application/pdf' })]; };
+  const buildPdf = async (): Promise<File[]> => {
+    const { jsPDF } = await import('jspdf');
+    await document.fonts.ready;
+    const fontResponse = await fetch('/fonts/Vazirmatn-Regular.ttf');
+    if (!fontResponse.ok) throw new Error('فونت فارسی برای ساخت PDF بارگیری نشد.');
+    const fontBytes = new Uint8Array(await fontResponse.arrayBuffer());
+    let fontBinary = '';
+    for (let offset = 0; offset < fontBytes.length; offset += 0x8000) {
+      fontBinary += String.fromCharCode(...fontBytes.subarray(offset, Math.min(offset + 0x8000, fontBytes.length)));
+    }
+    const fontBase64 = btoa(fontBinary);
+    const groups = splitReportPages(rowsForReport);
+    if (!groups.length) throw new Error('محتوایی برای ساخت PDF وجود ندارد.');
+    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true, putOnlyUsedFonts: true });
+    pdf.addFileToVFS('Vazirmatn-Regular.ttf', fontBase64);
+    pdf.addFont('Vazirmatn-Regular.ttf', 'Vazirmatn', 'normal');
+    pdf.setFont('Vazirmatn', 'normal');
+    pdf.setR2L(true);
+    const shape = (value: string) => {
+      const text = String(value ?? '');
+      return typeof (pdf as any).processArabic === 'function' ? (pdf as any).processArabic(text) : text;
+    };
+    const pageWidth = A4_LANDSCAPE_WIDTH_MM;
+    const pageHeight = 210;
+    const margin = REPORT_MARGIN_MM;
+    const tableWidth = pageWidth - margin * 2;
+    const totalWeight = selectedPrintColumns.reduce((sum, column) => sum + column.width, 0);
+    if (!totalWeight) throw new Error('ستونی برای گزارش انتخاب نشده است.');
+    const meta = reportMetaValues();
+    const specificationHeight = 17.36;
+    const workTop = margin + specificationHeight;
+    const headerHeight = 8.15;
+    const summaryHeight = 12;
+    const summaryTop = pageHeight - margin - summaryHeight;
+    const serviceAreaHeight = summaryTop - workTop - headerHeight;
+    const columnWidths = selectedPrintColumns.map(column => tableWidth * column.width / totalWeight);
+    const summary = getStats(reportItems, reportLeaves);
+    const summaryItems = [
+      { title: 'تعداد مسافری: ', amount: toFa(summary.passengerCount) },
+      { title: 'تعداد کشیک: ', amount: toFa(summary.dutyCount) },
+      { title: 'تعداد مرخصی: ', amount: toFa(summary.leaveCount) },
+      { title: 'تعداد غذا: ', amount: toFa(summary.foodCount) },
+      { title: 'جمع ساعات کار: ', amount: summary.work },
+      { title: 'جمع زیر استراحت: ', amount: summary.rest }
+    ];
+    const drawText = (value: string, x: number, y: number, size: number, color = '#000000', align: 'center' | 'right' = 'center') => {
+      pdf.setFont('Vazirmatn', 'normal');
+      pdf.setFontSize(size);
+      pdf.setTextColor(color);
+      pdf.text(shape(value), x, y, { align, maxWidth: align === 'center' ? tableWidth : undefined });
+    };
+    const drawCell = (x: number, y: number, width: number, height: number, fill?: string) => {
+      if (fill) { pdf.setFillColor(fill); pdf.rect(x, y, width, height, 'F'); }
+      pdf.setDrawColor('#111111');
+      pdf.setLineWidth(0.18);
+      pdf.rect(x, y, width, height, 'S');
+    };
+    for (let pageIndex = 0; pageIndex < groups.length; pageIndex += 1) {
+      if (pageIndex > 0) pdf.addPage('a4', 'landscape');
+      const items = groups[pageIndex];
+      drawCell(margin, margin, tableWidth, specificationHeight);
+      const badgeX = margin + 0.8;
+      const badgeY = margin + 0.6;
+      pdf.setFillColor('#050505');
+      pdf.roundedRect(badgeX, badgeY, 10, 6.5, 0.7, 0.7, 'F');
+      pdf.setTextColor('#ffffff');
+      pdf.setFontSize(5.2);
+      pdf.text(shape('سیربوک'), badgeX + 5, badgeY + 2.8, { align: 'center' });
+      pdf.setFontSize(3.1);
+      pdf.text(shape('۱.۰.۱۰'), badgeX + 5, badgeY + 5.2, { align: 'center' });
+      drawText('لیست کارکرد', pageWidth / 2, margin + 4.2, 19);
+      const infoTop = margin + 7.8;
+      const infoHeight = specificationHeight - 7.8;
+      const infoWidth = tableWidth / meta.length;
+      meta.forEach((value, index) => {
+        const x = pageWidth - margin - (index + 1) * infoWidth;
+        drawCell(x, infoTop, infoWidth, infoHeight);
+        drawText(value, x + infoWidth / 2, infoTop + infoHeight / 2 + 1, 8);
+      });
+      pdf.setDrawColor('#000000');
+      pdf.setLineWidth(0.55);
+      pdf.line(margin, workTop, pageWidth - margin, workTop);
+      let right = pageWidth - margin;
+      selectedPrintColumns.forEach((column, index) => {
+        const width = columnWidths[index];
+        const x = right - width;
+        drawCell(x, workTop, width, headerHeight, '#4b5563');
+        const label = column.key === 'serviceNumber' ? 'شماره' : column.label;
+        drawText(label, x + width / 2, workTop + headerHeight / 2 + 1, 8, '#ffffff');
+        right = x;
+      });
+      const rowHeight = Math.min(10.8, serviceAreaHeight / Math.max(items.length, 1));
+      items.forEach((row, rowIndex) => {
+        const values = selectedPrintColumns.map(column => column.key === 'date'
+          ? printMonthDay(row.date)
+          : reportCellValue(row, column.key, pageIndex * SERVICES_PER_REPORT_PAGE + rowIndex));
+        right = pageWidth - margin;
+        const y = workTop + headerHeight + rowIndex * rowHeight;
+        values.forEach((value, columnIndex) => {
+          const width = columnWidths[columnIndex];
+          const x = right - width;
+          drawCell(x, y, width, rowHeight);
+          if (value) drawText(value, x + width / 2, y + rowHeight / 2 + 1, 8);
+          right = x;
+        });
+      });
+      pdf.setDrawColor('#000000');
+      pdf.setLineWidth(0.2);
+      pdf.rect(margin, workTop, tableWidth, summaryTop - workTop, 'S');
+      drawCell(margin, summaryTop, tableWidth, summaryHeight);
+      const gap = 1.6;
+      const itemWidth = (tableWidth - gap * (summaryItems.length - 1)) / summaryItems.length;
+      summaryItems.forEach(({ title, amount }, index) => {
+        const itemRight = pageWidth - margin - index * (itemWidth + gap);
+        const center = itemRight - itemWidth / 2;
+        drawText(title, center, summaryTop + 4.8, 6.2);
+        if (manualPrintSummary) drawText(amount, center, summaryTop + 9.2, 8);
+      });
+    }
+    return [new File([pdf.output('arraybuffer')], outputFileName('pdf'), { type: 'application/pdf' })];
+  };
   const chooseDate = (value: string) => { setServiceField(dateTarget, value); setModal(null); focusNextServiceField(dateTarget === 'startDate' ? (form.kind === 'duty' ? 'duty-start-date' : 'start-date') : (form.kind === 'duty' ? 'duty-end-date' : 'end-date')); }; const chooseReportDate = (value: string) => { setReportInfo((current) => ({ ...current, [reportDateTarget]: value })); setModal(null); };
   const outputOptions: Array<{ kind: OutputKind; label: string; icon: React.ReactNode; testId: string }> = [{ kind: 'excel', label: 'فایل اکسل', icon: <FileSpreadsheet className="h-5 w-5" />, testId: 'excel' }, { kind: 'pdf', label: 'فایل پی‌دی‌اف', icon: <FileText className="h-5 w-5" />, testId: 'pdf' }, { kind: 'jpg', label: 'تصویر گزارش', icon: <FileImage className="h-5 w-5" />, testId: 'jpg' }];
   return <main dir="rtl" className="responsive-app min-h-screen overflow-x-hidden bg-[#f3f7fc] text-slate-800"><style>{`
