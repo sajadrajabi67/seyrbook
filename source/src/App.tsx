@@ -492,13 +492,13 @@ function App() {
     context.textBaseline = 'middle';
     context.fillStyle = '#ffffff';
     context.font = 'bold 10px Vazirmatn, sans-serif';
-    context.fillText('سیربوک', brandBadgeX + 4, brandBadgeY + 19, 43);
+    context.fillText('سیربوک', brandBadgeX + 4, brandBadgeY + 10, 43);
     context.font = '6px Vazirmatn, sans-serif';
-    context.fillText('نسخه ۱.۰.۱۰', brandBadgeX + 4, brandBadgeY + 41, 43);
+    context.fillText('نسخه ۱.۰.۱۰', brandBadgeX + 4, brandBadgeY + 22, 43);
     // ترسیم نماد قطار سفید در سمت راست نشان مشکی
     const trainMark = new Path2D('M0 0H777Q817 0 844 27L1031 322Q1048 366 1025 426Q1000 470 948 470H0V420H950Q985 420 991 387Q995 371 984 362H809Q770 362 750 317L738 274H940L821 77Q801 50 777 50H0Z M810 311H910Q929 311 929 321Q929 343 910 343H835Q810 343 810 311Z');
     context.fillStyle = '#ffffff';
-    context.translate(brandBadgeX + brandBadgeWidth - 32, brandBadgeY + 20);
+    context.translate(brandBadgeX + brandBadgeWidth - 32, brandBadgeY + 15);
     context.scale(0.028, 0.028);
     context.fill(trainMark, 'evenodd');
     context.restore();
