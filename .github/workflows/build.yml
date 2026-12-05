@@ -203,6 +203,55 @@ jobs:
               }
           }
           JAVA
+          cat > "$PACKAGE_DIR/NativeClipboardPlugin.java" <<JAVA
+          package $PACKAGE;
+
+          import android.content.ClipData;
+          import android.content.ClipboardManager;
+          import android.content.Context;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          @CapacitorPlugin(name = "NativeClipboard")
+          public class NativeClipboardPlugin extends Plugin {
+              @PluginMethod
+              public void readText(PluginCall call) {
+                  try {
+                      ClipboardManager clipboard = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                      if (clipboard == null || !clipboard.hasPrimaryClip()) {
+                          JSObject empty = new JSObject();
+                          empty.put("text", "");
+                          call.resolve(empty);
+                          return;
+                      }
+                      ClipData clip = clipboard.getPrimaryClip();
+                      if (clip == null || clip.getItemCount() == 0) {
+                          JSObject empty = new JSObject();
+                          empty.put("text", "");
+                          call.resolve(empty);
+                          return;
+                      }
+                      StringBuilder text = new StringBuilder();
+                      for (int i = 0; i < clip.getItemCount(); i++) {
+                          CharSequence item = clip.getItemAt(i).coerceToText(getContext());
+                          if (item != null) {
+                              if (text.length() > 0) text.append("\\n");
+                              text.append(item);
+                          }
+                      }
+                      JSObject result = new JSObject();
+                      result.put("text", text.toString());
+                      call.resolve(result);
+                  } catch (Exception error) {
+                      call.reject("خواندن کلیپ‌بورد اندروید ناموفق بود.", error);
+                  }
+              }
+          }
+          JAVA
+
           cat > "$PACKAGE_DIR/NativeSpeechRecognitionPlugin.java" <<JAVA
           package $PACKAGE;
 
@@ -794,6 +843,7 @@ jobs:
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(NativeDownloadsPlugin.class);
+                  registerPlugin(NativeClipboardPlugin.class);
                   registerPlugin(NativeSpeechRecognitionPlugin.class);
                   registerPlugin(NativeWidgetPlugin.class);
                   registerPlugin(WrsConnectorPlugin.class);
@@ -927,8 +977,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100010
-                  versionName "1.0.10"
+                  versionCode 100011
+                  versionName "1.0.11"
               }
               signingConfigs {
                   release {
@@ -973,7 +1023,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100010' versionName='1.0.10'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100011' versionName='1.0.11'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
