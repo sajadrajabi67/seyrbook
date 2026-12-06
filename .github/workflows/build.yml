@@ -689,8 +689,8 @@ jobs:
                   float requestedSize = sp * context.getResources().getDisplayMetrics().scaledDensity;
                   paint.setTextSize(requestedSize);
 
-                  // Calculate one fixed horizontal scale from the widest possible
-                  // Persian-digit time. The scale never changes from minute to minute.
+                  // Find the widest possible time once, then fit by changing font size only.
+                  // Never scale the X axis: Persian digits must keep their natural proportions.
                   String digits = "۰۱۲۳۴۵۶۷۸۹";
                   float widest = 0f;
                   for (int hour = 0; hour < 24; hour++) {
@@ -704,8 +704,9 @@ jobs:
                           widest = Math.max(widest, paint.measureText(localized.toString()));
                       }
                   }
-                  float fixedScale = widest > width - 4 ? (width - 4f) / widest : 1f;
-                  paint.setTextScaleX(fixedScale);
+                  if (widest > width - 4) {
+                      paint.setTextSize(requestedSize * (width - 4f) / widest);
+                  }
 
                   android.graphics.Paint.FontMetrics metrics = paint.getFontMetrics();
                   int height = Math.max(1, (int) Math.ceil(metrics.descent - metrics.ascent) + 8);
