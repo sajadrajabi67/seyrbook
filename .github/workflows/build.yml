@@ -783,7 +783,7 @@ jobs:
                   android:textSize="55sp"
                   android:textStyle="normal"
                   android:textDirection="ltr"
-                  android:textLocale="en-US-u-nu-latn"
+                  android:textLocale="en-US"
                   android:format24Hour="HH:mm"
                   android:format12Hour="HH:mm"
                   android:contentDescription="ساعت"/>
@@ -1013,8 +1013,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100019
-                  versionName "1.0.19"
+                  versionCode 100020
+                  versionName "1.0.20"
               }
               signingConfigs {
                   release {
@@ -1059,7 +1059,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100019' versionName='1.0.19'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100020' versionName='1.0.20'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
