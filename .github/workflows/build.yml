@@ -555,7 +555,9 @@ jobs:
           # Add a native Android home-screen widget backed by the app's local service data.
           mkdir -p "$PWD/android/app/src/main/res/layout" "$PWD/android/app/src/main/res/xml" "$PWD/android/app/src/main/res/drawable" "$PWD/android/app/src/main/res/values" "$PWD/android/app/src/main/res/font"
           curl -L --fail --retry 3 "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-Regular.ttf" -o "$PWD/android/app/src/main/res/font/vazirmatn_regular.ttf"
+          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-Medium.ttf" -o "$PWD/android/app/src/main/res/font/vazirmatn_medium.ttf"
           test -s "$PWD/android/app/src/main/res/font/vazirmatn_regular.ttf"
+          test -s "$PWD/android/app/src/main/res/font/vazirmatn_medium.ttf"
           cat > "$PACKAGE_DIR/NativeWidgetPlugin.java" <<JAVA
           package $PACKAGE;
 
@@ -617,8 +619,16 @@ jobs:
               }
 
               private static String persianDate() {
-                  Locale locale = Locale.forLanguageTag("fa-IR-u-ca-persian");
-                  return new SimpleDateFormat("EEEE، d MMMM yyyy", locale).format(new Date());
+                  Date now = new Date();
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                      android.icu.util.ULocale locale = android.icu.util.ULocale.forLanguageTag("fa-IR-u-ca-persian-nu-arabext");
+                      android.icu.text.SimpleDateFormat formatter =
+                          new android.icu.text.SimpleDateFormat("EEEE، d MMMM yyyy", locale);
+                      formatter.setCalendar(new android.icu.util.PersianCalendar(locale));
+                      return formatter.format(now);
+                  }
+                  Locale locale = Locale.forLanguageTag("fa-IR-u-ca-persian-nu-arabext");
+                  return new SimpleDateFormat("EEEE، d MMMM yyyy", locale).format(now);
               }
 
               public static void updateAll(Context context) {
@@ -657,21 +667,21 @@ jobs:
           cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget_background.xml" <<'XML'
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
               <solid android:color="#112764"/>
-              <corners android:radius="18dp"/>
+              <corners android:radius="22dp"/>
               <stroke android:width="1.5dp" android:color="#D4AF37"/>
           </shape>
           XML
           cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget_stat_background.xml" <<'XML'
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <solid android:color="#1A3478"/>
-              <corners android:radius="12dp"/>
+              <solid android:color="#1E3267"/>
+              <corners android:radius="14dp"/>
               <stroke android:width="1dp" android:color="#8CD4AF37"/>
           </shape>
           XML
           cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget_button_background.xml" <<'XML'
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
               <solid android:color="#00112764"/>
-              <corners android:radius="11dp"/>
+              <corners android:radius="14dp"/>
               <stroke android:width="1dp" android:color="#FFFFFF"/>
           </shape>
           XML
@@ -683,11 +693,11 @@ jobs:
               android:orientation="vertical"
               android:layoutDirection="rtl"
               android:background="@drawable/seyrbook_widget_background"
-              android:padding="8dp">
+              android:padding="10dp">
               <LinearLayout
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
-                  android:minHeight="34dp"
+                  android:minHeight="42dp"
                   android:gravity="center_vertical"
                   android:orientation="horizontal"
                   android:layoutDirection="rtl">
@@ -696,10 +706,9 @@ jobs:
                       android:layout_height="wrap_content"
                       android:layout_weight="1"
                       android:text="سیربوک"
-                      android:fontFamily="@font/vazirmatn_regular"
+                      android:fontFamily="@font/vazirmatn_medium"
                       android:textColor="#FFFFFF"
-                      android:textSize="15sp"
-                      android:textStyle="bold"/>
+                      android:textSize="15sp"/>
                   <LinearLayout
                       android:layout_width="wrap_content"
                       android:layout_height="wrap_content"
@@ -710,9 +719,9 @@ jobs:
                           android:layout_width="wrap_content"
                           android:layout_height="wrap_content"
                           android:text="یکشنبه، ۱۵ آذر ۱۴۰۵"
-                          android:fontFamily="@font/vazirmatn_regular"
+                          android:fontFamily="@font/vazirmatn_medium"
                           android:textColor="#D4AF37"
-                          android:textSize="13sp"
+                          android:textSize="15sp"
                           android:gravity="end"/>
                       <TextClock
                           android:id="@+id/widget_clock"
@@ -720,20 +729,19 @@ jobs:
                           android:layout_height="wrap_content"
                           android:format24Hour="HH:mm"
                           android:format12Hour="HH:mm"
-                          android:textLocale="fa-IR"
-                          android:fontFamily="@font/vazirmatn_regular"
+                          android:textLocale="fa-IR-u-nu-arabext"
+                          android:fontFamily="@font/vazirmatn_medium"
                           android:textColor="#FFFFFF"
-                          android:textSize="23sp"
-                          android:textStyle="bold"/>
+                          android:textSize="28sp"/>
                   </LinearLayout>
               </LinearLayout>
               <LinearLayout
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
                   android:layout_weight="1"
-                  android:minHeight="30dp"
-                  android:layout_marginTop="5dp"
-                  android:layout_marginBottom="5dp"
+                  android:minHeight="58dp"
+                  android:layout_marginTop="8dp"
+                  android:layout_marginBottom="8dp"
                   android:orientation="horizontal"
                   android:layoutDirection="rtl">
                   <LinearLayout
@@ -741,95 +749,95 @@ jobs:
                       android:layout_height="match_parent"
                       android:layout_weight="1"
                       android:layout_marginEnd="4dp"
-                      android:paddingStart="7dp"
-                      android:paddingEnd="7dp"
+                      android:paddingStart="10dp"
+                      android:paddingEnd="10dp"
+                      android:paddingTop="7dp"
+                      android:paddingBottom="7dp"
                       android:gravity="center_vertical"
-                      android:orientation="horizontal"
+                      android:orientation="vertical"
                       android:layoutDirection="rtl"
                       android:background="@drawable/seyrbook_widget_stat_background">
                       <TextView
-                          android:layout_width="0dp"
+                          android:layout_width="match_parent"
                           android:layout_height="wrap_content"
-                          android:layout_weight="1"
                           android:text="سرویس‌ها تا امروز"
                           android:fontFamily="@font/vazirmatn_regular"
                           android:textColor="#FFFFFF"
-                          android:textSize="10sp"
+                          android:textSize="12sp"
                           android:gravity="end"/>
                       <TextView
                           android:id="@+id/widget_service_count"
-                          android:layout_width="wrap_content"
+                          android:layout_width="match_parent"
                           android:layout_height="wrap_content"
                           android:text="۰"
-                          android:fontFamily="@font/vazirmatn_regular"
+                          android:fontFamily="@font/vazirmatn_medium"
                           android:textColor="#FFFFFF"
-                          android:textSize="22sp"
-                          android:textStyle="bold"/>
+                          android:textSize="28sp"
+                          android:gravity="left"/>
                   </LinearLayout>
                   <LinearLayout
                       android:layout_width="0dp"
                       android:layout_height="match_parent"
                       android:layout_weight="1"
                       android:layout_marginStart="4dp"
-                      android:paddingStart="6dp"
-                      android:paddingEnd="6dp"
+                      android:paddingStart="10dp"
+                      android:paddingEnd="10dp"
+                      android:paddingTop="7dp"
+                      android:paddingBottom="7dp"
                       android:gravity="center_vertical"
-                      android:orientation="horizontal"
+                      android:orientation="vertical"
                       android:layoutDirection="rtl"
                       android:background="@drawable/seyrbook_widget_stat_background">
                       <TextView
-                          android:layout_width="0dp"
+                          android:layout_width="match_parent"
                           android:layout_height="wrap_content"
-                          android:layout_weight="1"
                           android:text="ساعت کار تا امروز"
                           android:fontFamily="@font/vazirmatn_regular"
                           android:textColor="#FFFFFF"
-                          android:textSize="10sp"
+                          android:textSize="12sp"
                           android:gravity="end"/>
                       <LinearLayout
-                          android:layout_width="wrap_content"
+                          android:layout_width="match_parent"
                           android:layout_height="wrap_content"
                           android:orientation="horizontal"
-                          android:gravity="center_vertical"
+                          android:gravity="center_vertical|left"
                           android:layoutDirection="rtl">
                           <TextView
                               android:id="@+id/widget_hours"
                               android:layout_width="wrap_content"
                               android:layout_height="wrap_content"
                               android:text="۰"
-                              android:fontFamily="@font/vazirmatn_regular"
+                              android:fontFamily="@font/vazirmatn_medium"
                               android:textColor="#FFFFFF"
-                              android:textSize="18sp"
-                              android:textStyle="bold"/>
+                              android:textSize="28sp"/>
                           <TextView
                               android:layout_width="wrap_content"
                               android:layout_height="wrap_content"
                               android:text=" ساعت "
                               android:fontFamily="@font/vazirmatn_regular"
                               android:textColor="#FFFFFF"
-                              android:textSize="8sp"/>
+                              android:textSize="12sp"/>
                           <TextView
                               android:id="@+id/widget_minutes"
                               android:layout_width="wrap_content"
                               android:layout_height="wrap_content"
                               android:text="۰"
-                              android:fontFamily="@font/vazirmatn_regular"
+                              android:fontFamily="@font/vazirmatn_medium"
                               android:textColor="#FFFFFF"
-                              android:textSize="16sp"
-                              android:textStyle="bold"/>
+                              android:textSize="20sp"/>
                           <TextView
                               android:layout_width="wrap_content"
                               android:layout_height="wrap_content"
                               android:text=" دقیقه"
                               android:fontFamily="@font/vazirmatn_regular"
                               android:textColor="#FFFFFF"
-                              android:textSize="8sp"/>
+                              android:textSize="12sp"/>
                       </LinearLayout>
                   </LinearLayout>
               </LinearLayout>
               <LinearLayout
                   android:layout_width="match_parent"
-                  android:layout_height="30dp"
+                  android:layout_height="40dp"
                   android:orientation="horizontal"
                   android:layoutDirection="rtl">
                   <TextView
@@ -841,9 +849,9 @@ jobs:
                       android:gravity="center"
                       android:background="@drawable/seyrbook_widget_button_background"
                       android:text="＋ ثبت سرویس"
-                      android:fontFamily="@font/vazirmatn_regular"
+                      android:fontFamily="@font/vazirmatn_medium"
                       android:textColor="#FFFFFF"
-                      android:textSize="11sp"/>
+                      android:textSize="14sp"/>
                   <TextView
                       android:id="@+id/widget_assistant"
                       android:layout_width="0dp"
@@ -853,9 +861,9 @@ jobs:
                       android:gravity="center"
                       android:background="@drawable/seyrbook_widget_button_background"
                       android:text="✦ دستیار سیر"
-                      android:fontFamily="@font/vazirmatn_regular"
+                      android:fontFamily="@font/vazirmatn_medium"
                       android:textColor="#FFFFFF"
-                      android:textSize="11sp"/>
+                      android:textSize="14sp"/>
               </LinearLayout>
           </LinearLayout>
           XML
