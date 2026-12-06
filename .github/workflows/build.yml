@@ -656,7 +656,7 @@ jobs:
               }
 
               private static String currentTime() {
-                  Locale locale = Locale.forLanguageTag("fa-IR-u-nu-arabext");
+                  Locale locale = Locale.US;
                   return new SimpleDateFormat("HH:mm", locale).format(new Date());
               }
 
@@ -721,7 +721,7 @@ jobs:
                       // Keep 52sp as the reference size on a 384dp-wide phone (Galaxy A36).
                       // Only the clock scales with screen width; date and bottom row stay untouched.
                       float screenWidthDp = metrics.widthPixels / metrics.density;
-                      float dynamicClockSp = Math.max(40f, Math.min(64f, 52f * screenWidthDp / 384f));
+                      float dynamicClockSp = 50f;
                       // Native TextView keeps its font metrics and text size stable between minute updates.
                       views.setTextViewText(R.id.widget_clock, currentTime());
                       views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, dynamicClockSp);
@@ -798,7 +798,7 @@ jobs:
                   android:includeFontPadding="false"
                   android:textDirection="ltr"
                   android:textColor="#FFFFFFFF"
-                  android:textSize="52sp"
+                  android:textSize="50sp"
                   android:fontFamily="@font/vazir_medium"
                   android:contentDescription="ساعت"/>
               <LinearLayout
