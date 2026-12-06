@@ -626,7 +626,8 @@ jobs:
                   super.onReceive(context, intent);
                   String event = intent == null ? null : intent.getAction();
                   if ("android.intent.action.MY_PACKAGE_REPLACED".equals(event) || Intent.ACTION_DATE_CHANGED.equals(event)
-                      || Intent.ACTION_TIME_CHANGED.equals(event) || Intent.ACTION_TIMEZONE_CHANGED.equals(event)) {
+                      || Intent.ACTION_TIME_CHANGED.equals(event) || Intent.ACTION_TIMEZONE_CHANGED.equals(event)
+                      || "com.seyrbook.widget.CLOCK_TICK".equals(event)) {
                       updateAll(context);
                   }
               }
@@ -688,6 +689,7 @@ jobs:
               }
 
               public static void updateAll(Context context) {
+                  scheduleClockUpdates(context);
                   AppWidgetManager manager = AppWidgetManager.getInstance(context);
                   ComponentName component = new ComponentName(context, SeyrbookWidgetProvider.class);
                   int[] ids = manager.getAppWidgetIds(component);
@@ -713,12 +715,26 @@ jobs:
                       // Keep 52sp as the reference size on a 384dp-wide phone (Galaxy A36).
                       // Only the clock scales with screen width; date and bottom row stay untouched.
                       float screenWidthDp = metrics.widthPixels / metrics.density;
-                      // Native TextClock follows Android system time automatically; keep the requested 55sp size.
+                      // Format with an explicit US locale so Persian system numbering cannot change clock digits.
+                      views.setTextViewText(R.id.widget_clock, new SimpleDateFormat("HH:mm", Locale.US).format(new Date()));
                       views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, 55f);
                       views.setImageViewBitmap(R.id.widget_remaining_label, renderVazirCompact(context, remainingText + " روز تا پایان کارکرد", 13f, true));
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
                       manager.updateAppWidget(id, views);
                   }
+              }
+
+              private static void scheduleClockUpdates(Context context) {
+                  android.app.AlarmManager alarm = (android.app.AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+                  if (alarm == null) return;
+                  Intent tick = new Intent(context, SeyrbookWidgetProvider.class);
+                  tick.setAction("com.seyrbook.widget.CLOCK_TICK");
+                  int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+                  PendingIntent pending = PendingIntent.getBroadcast(context, 701, tick, flags);
+                  long now = System.currentTimeMillis();
+                  long nextMinute = ((now / 60000L) + 1L) * 60000L;
+                  alarm.setInexactRepeating(android.app.AlarmManager.RTC, nextMinute, 60000L, pending);
               }
 
               private static PendingIntent action(Context context, String target, int requestCode) {
@@ -763,7 +779,7 @@ jobs:
                   android:layout_height="wrap_content"
                   android:layout_marginTop="10dp"
                   android:contentDescription="تاریخ"/>
-              <TextClock
+              <TextView
                   android:id="@+id/widget_clock"
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
@@ -774,9 +790,6 @@ jobs:
                   android:ellipsize="none"
                   android:includeFontPadding="false"
                   android:textDirection="ltr"
-                  android:textLocale="en-US"
-                  android:format24Hour="HH:mm"
-                  android:format12Hour="HH:mm"
                   android:textColor="#FFFFFFFF"
                   android:textSize="55sp"
                   android:fontFamily="sans-serif"
