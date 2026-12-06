@@ -738,7 +738,6 @@ jobs:
                       // Use the full inner card width for both text rows.
                       // The renderer draws a single line and fits text to this width.
                       int textWidthPx = Math.max(1, (int)(widgetWidthDp * metrics.density) - (int)(18 * metrics.density));
-                      views.setTextViewText(R.id.widget_clock, new SimpleDateFormat("HH:mm", Locale.US).format(new Date()));
                       views.setImageViewBitmap(R.id.widget_date, renderVazir(context, persianDate(), 16f, true, textWidthPx));
                       // Keep 52sp as the reference size on a 384dp-wide phone (Galaxy A36).
                       // Only the clock scales with screen width; date and bottom row stay untouched.
@@ -791,13 +790,15 @@ jobs:
                   android:layout_height="wrap_content"
                   android:layout_marginTop="10dp"
                   android:contentDescription="تاریخ"/>
-              <TextView
+              <TextClock
                   android:id="@+id/widget_clock"
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
                   android:layout_weight="1"
                   android:gravity="center"
                   android:fontFamily="sans-serif"
+                  android:format12Hour="hh:mm"
+                  android:format24Hour="HH:mm"
                   android:textLocale="en-US"
                   android:textColor="#FFFFFF"
                   android:textSize="55sp"
