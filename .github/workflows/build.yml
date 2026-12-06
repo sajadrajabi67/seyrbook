@@ -663,13 +663,20 @@ jobs:
               private static Bitmap renderVazir(Context context, String value, float sp, boolean medium, int widthPx) {
                   TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
                   paint.setColor(android.graphics.Color.WHITE);
-                  paint.setTextSize(sp * context.getResources().getDisplayMetrics().scaledDensity);
                   Typeface typeface = ResourcesCompat.getFont(context, medium ? R.font.vazir_medium : R.font.vazir_regular);
                   paint.setTypeface(typeface != null ? typeface : Typeface.DEFAULT);
                   int width = Math.max(1, widthPx);
-                  StaticLayout layout = new StaticLayout(value, paint, width, Layout.Alignment.ALIGN_CENTER, 1.0f, 0f, false);
-                  Bitmap bitmap = Bitmap.createBitmap(width, Math.max(1, layout.getHeight()), Bitmap.Config.ARGB_8888);
-                  layout.draw(new Canvas(bitmap));
+                  float requestedSize = sp * context.getResources().getDisplayMetrics().scaledDensity;
+                  paint.setTextSize(requestedSize);
+                  float measured = paint.measureText(value);
+                  if (measured > width - 4) {
+                      paint.setTextSize(requestedSize * (width - 4) / measured);
+                  }
+                  android.graphics.Paint.FontMetrics metrics = paint.getFontMetrics();
+                  int height = Math.max(1, (int) Math.ceil(metrics.descent - metrics.ascent) + 8);
+                  Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                  Canvas canvas = new Canvas(bitmap);
+                  canvas.drawText(value, Math.max(0f, (width - paint.measureText(value)) / 2f), 4f - metrics.ascent, paint);
                   return bitmap;
               }
 
@@ -707,10 +714,11 @@ jobs:
                       int widgetWidthDp = widgetOptions == null ? 0 :
                           widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
                       if (widgetWidthDp <= 0) widgetWidthDp = 110;
-                      int dateWidthPx = Math.max(1, (int)(widgetWidthDp * metrics.density) - (int)(18 * metrics.density));
-                      int clockWidthPx = Math.max(1, (int)(widgetWidthDp * metrics.density) - (int)(38 * metrics.density));
-                      views.setImageViewBitmap(R.id.widget_date, renderVazir(context, persianDate(), 16f, true, dateWidthPx));
-                      views.setImageViewBitmap(R.id.widget_clock, renderVazir(context, currentTime(), 47f, true, clockWidthPx));
+                      // Use the full inner card width for both text rows.
+                      // The renderer draws a single line and fits text to this width.
+                      int textWidthPx = Math.max(1, (int)(widgetWidthDp * metrics.density) - (int)(18 * metrics.density));
+                      views.setImageViewBitmap(R.id.widget_date, renderVazir(context, persianDate(), 16f, true, textWidthPx));
+                      views.setImageViewBitmap(R.id.widget_clock, renderVazir(context, currentTime(), 49f, true, textWidthPx));
                       views.setImageViewBitmap(R.id.widget_remaining_label, renderVazirCompact(context, remainingText + " روز تا پایان کارکرد", 13f, true));
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
                       manager.updateAppWidget(id, views);
@@ -777,8 +785,6 @@ jobs:
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
                   android:layout_weight="1"
-                  android:layout_marginStart="10dp"
-                  android:layout_marginEnd="10dp"
                   android:gravity="center"
                   android:contentDescription="ساعت"/>
               <LinearLayout
