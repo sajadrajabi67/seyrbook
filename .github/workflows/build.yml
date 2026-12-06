@@ -673,6 +673,21 @@ jobs:
                   return bitmap;
               }
 
+              private static Bitmap renderVazirCompact(Context context, String value, float sp, boolean medium) {
+                  TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
+                  paint.setColor(android.graphics.Color.WHITE);
+                  paint.setTextSize(sp * context.getResources().getDisplayMetrics().scaledDensity);
+                  Typeface typeface = ResourcesCompat.getFont(context, medium ? R.font.vazir_medium : R.font.vazir_regular);
+                  paint.setTypeface(typeface != null ? typeface : Typeface.DEFAULT);
+                  int width = Math.max(1, (int) Math.ceil(paint.measureText(value)) + 8);
+                  android.graphics.Paint.FontMetrics metrics = paint.getFontMetrics();
+                  int height = Math.max(1, (int) Math.ceil(metrics.descent - metrics.ascent) + 6);
+                  Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                  Canvas canvas = new Canvas(bitmap);
+                  canvas.drawText(value, 4f, 3f - metrics.ascent, paint);
+                  return bitmap;
+              }
+
               public static void updateAll(Context context) {
                   AppWidgetManager manager = AppWidgetManager.getInstance(context);
                   ComponentName component = new ComponentName(context, SeyrbookWidgetProvider.class);
@@ -686,10 +701,9 @@ jobs:
 
                   for (int id : ids) {
                       RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.seyrbook_widget);
-                      views.setImageViewBitmap(R.id.widget_date, renderVazir(context, persianDate(), 15f, true));
-                      views.setImageViewBitmap(R.id.widget_clock, renderVazir(context, currentTime(), 56f, true));
-                      views.setImageViewBitmap(R.id.widget_remaining_value, renderVazir(context, remainingText, 16f, true));
-                      views.setImageViewBitmap(R.id.widget_remaining_label, renderVazir(context, "روز تا پایان کارکرد", 13f, false));
+                      views.setImageViewBitmap(R.id.widget_date, renderVazir(context, persianDate(), 18f, true));
+                      views.setImageViewBitmap(R.id.widget_clock, renderVazir(context, currentTime(), 62f, true));
+                      views.setImageViewBitmap(R.id.widget_remaining_label, renderVazirCompact(context, remainingText + " روز تا پایان کارکرد", 15f, true));
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
                       manager.updateAppWidget(id, views);
                   }
@@ -755,6 +769,8 @@ jobs:
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
                   android:layout_weight="1"
+                  android:layout_marginStart="10dp"
+                  android:layout_marginEnd="10dp"
                   android:gravity="center"
                   android:contentDescription="ساعت"/>
               <LinearLayout
@@ -769,15 +785,9 @@ jobs:
                   android:paddingTop="6dp"
                   android:paddingBottom="6dp">
                   <ImageView
-                      android:id="@+id/widget_remaining_value"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:contentDescription="تعداد روز"/>
-                  <ImageView
                       android:id="@+id/widget_remaining_label"
                       android:layout_width="wrap_content"
                       android:layout_height="wrap_content"
-                      android:layout_marginStart="5dp"
                       android:contentDescription="روز تا پایان کارکرد"/>
               </LinearLayout>
           </LinearLayout>
