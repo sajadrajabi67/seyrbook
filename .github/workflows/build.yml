@@ -591,7 +591,6 @@ jobs:
           cat > "$PACKAGE_DIR/SeyrbookWidgetProvider.java" <<JAVA
           package $PACKAGE;
 
-          import android.app.AlarmManager;
           import android.app.PendingIntent;
           import android.appwidget.AppWidgetManager;
           import android.appwidget.AppWidgetProvider;
@@ -617,8 +616,6 @@ jobs:
           import java.util.TimeZone;
 
           public class SeyrbookWidgetProvider extends AppWidgetProvider {
-              private static final String CLOCK_TICK = "com.appbuilder.aab16a2ba.WIDGET_CLOCK_TICK";
-
               @Override
               public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
                   updateAll(context);
@@ -628,7 +625,7 @@ jobs:
               public void onReceive(Context context, Intent intent) {
                   super.onReceive(context, intent);
                   String event = intent == null ? null : intent.getAction();
-                  if ("android.intent.action.MY_PACKAGE_REPLACED".equals(event) || CLOCK_TICK.equals(event) || Intent.ACTION_DATE_CHANGED.equals(event)
+                  if ("android.intent.action.MY_PACKAGE_REPLACED".equals(event) || Intent.ACTION_DATE_CHANGED.equals(event)
                       || Intent.ACTION_TIME_CHANGED.equals(event) || Intent.ACTION_TIMEZONE_CHANGED.equals(event)) {
                       updateAll(context);
                   }
@@ -653,11 +650,6 @@ jobs:
                   }
                   Locale locale = Locale.forLanguageTag("fa-IR-u-ca-persian-nu-arabext");
                   return new SimpleDateFormat("EEEE d MMMM yyyy", locale).format(now);
-              }
-
-              private static String currentTime() {
-                  Locale locale = Locale.US;
-                  return new SimpleDateFormat("HH:mm", locale).format(new Date());
               }
 
               private static Bitmap renderVazir(Context context, String value, float sp, boolean medium, int widthPx) {
@@ -721,26 +713,11 @@ jobs:
                       // Keep 52sp as the reference size on a 384dp-wide phone (Galaxy A36).
                       // Only the clock scales with screen width; date and bottom row stay untouched.
                       float screenWidthDp = metrics.widthPixels / metrics.density;
-                      float dynamicClockSp = 50f;
-                      // Native TextView keeps its font metrics and text size stable between minute updates.
-                      views.setTextViewText(R.id.widget_clock, currentTime());
-                      views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, dynamicClockSp);
+                      // Native TextClock follows Android system time automatically; keep the requested 55sp size.
+                      views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, 55f);
                       views.setImageViewBitmap(R.id.widget_remaining_label, renderVazirCompact(context, remainingText + " روز تا پایان کارکرد", 13f, true));
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
                       manager.updateAppWidget(id, views);
-                  }
-                  scheduleClock(context);
-              }
-
-              private static void scheduleClock(Context context) {
-                  Intent tick = new Intent(context, SeyrbookWidgetProvider.class).setAction(CLOCK_TICK);
-                  int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
-                  PendingIntent pending = PendingIntent.getBroadcast(context, 103, tick, flags);
-                  AlarmManager alarm = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-                  if (alarm != null) {
-                      long nextMinute = (System.currentTimeMillis() / 60000L + 1L) * 60000L;
-                      alarm.setRepeating(AlarmManager.RTC, nextMinute, 60000L, pending);
                   }
               }
 
@@ -786,7 +763,7 @@ jobs:
                   android:layout_height="wrap_content"
                   android:layout_marginTop="10dp"
                   android:contentDescription="تاریخ"/>
-              <TextView
+              <TextClock
                   android:id="@+id/widget_clock"
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
@@ -797,8 +774,11 @@ jobs:
                   android:ellipsize="none"
                   android:includeFontPadding="false"
                   android:textDirection="ltr"
+                  android:textLocale="en-US"
+                  android:format24Hour="HH:mm"
+                  android:format12Hour="HH:mm"
                   android:textColor="#FFFFFFFF"
-                  android:textSize="50sp"
+                  android:textSize="55sp"
                   android:fontFamily="@font/vazir_medium"
                   android:contentDescription="ساعت"/>
               <LinearLayout
