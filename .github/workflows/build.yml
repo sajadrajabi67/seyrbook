@@ -591,12 +591,17 @@ jobs:
           cat > "$PACKAGE_DIR/SeyrbookWidgetProvider.java" <<JAVA
           package $PACKAGE;
 
+          import android.app.AlarmManager;
           import android.app.PendingIntent;
           import android.appwidget.AppWidgetManager;
           import android.appwidget.AppWidgetProvider;
           import android.content.ComponentName;
           import android.content.Context;
           import android.content.Intent;
+          import android.graphics.Bitmap;
+          import android.graphics.Canvas;
+          import android.graphics.Paint;
+          import android.graphics.Typeface;
           import android.net.Uri;
           import android.os.Build;
           import android.widget.RemoteViews;
@@ -605,6 +610,8 @@ jobs:
           import java.util.Locale;
 
           public class SeyrbookWidgetProvider extends AppWidgetProvider {
+              private static final String CLOCK_TICK = "com.appbuilder.aab16a2ba.WIDGET_CLOCK_TICK";
+
               @Override
               public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
                   updateAll(context);
@@ -614,8 +621,10 @@ jobs:
               public void onReceive(Context context, Intent intent) {
                   super.onReceive(context, intent);
                   String event = intent == null ? null : intent.getAction();
-                  if (Intent.ACTION_DATE_CHANGED.equals(event) || Intent.ACTION_TIME_CHANGED.equals(event)
-                      || Intent.ACTION_TIMEZONE_CHANGED.equals(event)) updateAll(context);
+                  if (CLOCK_TICK.equals(event) || Intent.ACTION_DATE_CHANGED.equals(event)
+                      || Intent.ACTION_TIME_CHANGED.equals(event) || Intent.ACTION_TIMEZONE_CHANGED.equals(event)) {
+                      updateAll(context);
+                  }
               }
 
               private static String persianDate() {
@@ -631,6 +640,37 @@ jobs:
                   return new SimpleDateFormat("EEEE، d MMMM yyyy", locale).format(now);
               }
 
+              private static String currentTime() {
+                  Locale locale = Locale.forLanguageTag("fa-IR-u-nu-arabext");
+                  return new SimpleDateFormat("HH:mm", locale).format(new Date());
+              }
+
+              private static Bitmap textBitmap(Context context, String value, float sizeSp, int color, boolean medium) {
+                  float density = context.getResources().getDisplayMetrics().scaledDensity;
+                  Typeface typeface;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      typeface = context.getResources().getFont(medium ? R.font.vazirmatn_medium : R.font.vazirmatn_regular);
+                  } else {
+                      typeface = Typeface.create("sans-serif", medium ? Typeface.BOLD : Typeface.NORMAL);
+                  }
+                  Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+                  paint.setTypeface(typeface);
+                  paint.setTextSize(sizeSp * density);
+                  paint.setColor(color);
+                  Paint.FontMetrics metrics = paint.getFontMetrics();
+                  int width = Math.max(1, (int) Math.ceil(paint.measureText(value)) + 2);
+                  int height = Math.max(1, (int) Math.ceil(metrics.descent - metrics.ascent) + 2);
+                  Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                  Canvas canvas = new Canvas(bitmap);
+                  canvas.drawText(value, 1, 1 - metrics.ascent, paint);
+                  return bitmap;
+              }
+
+              private static void setText(RemoteViews views, Context context, int id, String value,
+                                          float size, int color, boolean medium) {
+                  views.setImageViewBitmap(id, textBitmap(context, value, size, color, medium));
+              }
+
               public static void updateAll(Context context) {
                   AppWidgetManager manager = AppWidgetManager.getInstance(context);
                   ComponentName component = new ComponentName(context, SeyrbookWidgetProvider.class);
@@ -641,14 +681,35 @@ jobs:
                   String minutes = prefs.getString("minutes", "۰");
                   for (int id : ids) {
                       RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.seyrbook_widget);
-                      views.setTextViewText(R.id.widget_date, persianDate());
-                      views.setTextViewText(R.id.widget_service_count, count);
-                      views.setTextViewText(R.id.widget_hours, hours);
-                      views.setTextViewText(R.id.widget_minutes, minutes);
+                      setText(views, context, R.id.widget_title, "سیربوک", 15, 0xFFFFFFFF, true);
+                      setText(views, context, R.id.widget_date, persianDate(), 15, 0xFFD4AF37, true);
+                      setText(views, context, R.id.widget_clock, currentTime(), 28, 0xFFFFFFFF, true);
+                      setText(views, context, R.id.widget_service_label, "سرویس‌ها تا امروز", 12, 0xFFFFFFFF, false);
+                      setText(views, context, R.id.widget_service_count, count, 28, 0xFFFFFFFF, true);
+                      setText(views, context, R.id.widget_hours_label, "ساعت کار تا امروز", 12, 0xFFFFFFFF, false);
+                      setText(views, context, R.id.widget_hours, hours, 28, 0xFFFFFFFF, true);
+                      setText(views, context, R.id.widget_hours_unit, " ساعت ", 12, 0xFFFFFFFF, false);
+                      setText(views, context, R.id.widget_minutes, minutes, 20, 0xFFFFFFFF, true);
+                      setText(views, context, R.id.widget_minutes_unit, " دقیقه", 12, 0xFFFFFFFF, false);
+                      setText(views, context, R.id.widget_register, "＋ ثبت سرویس", 14, 0xFFFFFFFF, true);
+                      setText(views, context, R.id.widget_assistant, "✦ دستیار سیر", 14, 0xFFFFFFFF, true);
                       views.setOnClickPendingIntent(R.id.widget_register, action(context, "register", 101));
                       views.setOnClickPendingIntent(R.id.widget_assistant, action(context, "assistant", 102));
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
                       manager.updateAppWidget(id, views);
+                  }
+                  scheduleClock(context);
+              }
+
+              private static void scheduleClock(Context context) {
+                  Intent tick = new Intent(context, SeyrbookWidgetProvider.class).setAction(CLOCK_TICK);
+                  int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+                  PendingIntent pending = PendingIntent.getBroadcast(context, 103, tick, flags);
+                  AlarmManager alarm = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+                  if (alarm != null) {
+                      long nextMinute = (System.currentTimeMillis() / 60000L + 1L) * 60000L;
+                      alarm.setRepeating(AlarmManager.RTC, nextMinute, 60000L, pending);
                   }
               }
 
@@ -701,38 +762,29 @@ jobs:
                   android:gravity="center_vertical"
                   android:orientation="horizontal"
                   android:layoutDirection="rtl">
-                  <TextView
+                  <ImageView
+                      android:id="@+id/widget_title"
                       android:layout_width="0dp"
                       android:layout_height="wrap_content"
                       android:layout_weight="1"
-                      android:text="سیربوک"
-                      android:fontFamily="@font/vazirmatn_medium"
-                      android:textColor="#FFFFFF"
-                      android:textSize="15sp"/>
+                      android:scaleType="fitStart"
+                      android:contentDescription="سیربوک"/>
                   <LinearLayout
                       android:layout_width="wrap_content"
                       android:layout_height="wrap_content"
                       android:orientation="vertical"
                       android:gravity="end">
-                      <TextView
+                      <ImageView
                           android:id="@+id/widget_date"
                           android:layout_width="wrap_content"
                           android:layout_height="wrap_content"
-                          android:text="یکشنبه، ۱۵ آذر ۱۴۰۵"
-                          android:fontFamily="@font/vazirmatn_medium"
-                          android:textColor="#D4AF37"
-                          android:textSize="15sp"
-                          android:gravity="end"/>
-                      <TextClock
+                          android:scaleType="fitEnd"
+                          android:contentDescription="تاریخ"/>
+                      <ImageView
                           android:id="@+id/widget_clock"
                           android:layout_width="wrap_content"
                           android:layout_height="wrap_content"
-                          android:format24Hour="HH:mm"
-                          android:format12Hour="HH:mm"
-                          android:textLocale="fa-IR-u-nu-arabext"
-                          android:fontFamily="@font/vazirmatn_medium"
-                          android:textColor="#FFFFFF"
-                          android:textSize="28sp"/>
+                          android:contentDescription="ساعت"/>
                   </LinearLayout>
               </LinearLayout>
               <LinearLayout
@@ -757,23 +809,18 @@ jobs:
                       android:orientation="vertical"
                       android:layoutDirection="rtl"
                       android:background="@drawable/seyrbook_widget_stat_background">
-                      <TextView
+                      <ImageView
+                          android:id="@+id/widget_service_label"
                           android:layout_width="match_parent"
                           android:layout_height="wrap_content"
-                          android:text="سرویس‌ها تا امروز"
-                          android:fontFamily="@font/vazirmatn_regular"
-                          android:textColor="#FFFFFF"
-                          android:textSize="12sp"
-                          android:gravity="end"/>
-                      <TextView
+                          android:scaleType="fitEnd"
+                          android:contentDescription="سرویس‌ها تا امروز"/>
+                      <ImageView
                           android:id="@+id/widget_service_count"
                           android:layout_width="match_parent"
                           android:layout_height="wrap_content"
-                          android:text="۰"
-                          android:fontFamily="@font/vazirmatn_medium"
-                          android:textColor="#FFFFFF"
-                          android:textSize="28sp"
-                          android:gravity="left"/>
+                          android:scaleType="fitStart"
+                          android:contentDescription="تعداد سرویس‌ها"/>
                   </LinearLayout>
                   <LinearLayout
                       android:layout_width="0dp"
@@ -788,50 +835,38 @@ jobs:
                       android:orientation="vertical"
                       android:layoutDirection="rtl"
                       android:background="@drawable/seyrbook_widget_stat_background">
-                      <TextView
+                      <ImageView
+                          android:id="@+id/widget_hours_label"
                           android:layout_width="match_parent"
                           android:layout_height="wrap_content"
-                          android:text="ساعت کار تا امروز"
-                          android:fontFamily="@font/vazirmatn_regular"
-                          android:textColor="#FFFFFF"
-                          android:textSize="12sp"
-                          android:gravity="end"/>
+                          android:scaleType="fitEnd"
+                          android:contentDescription="ساعت کار تا امروز"/>
                       <LinearLayout
                           android:layout_width="match_parent"
                           android:layout_height="wrap_content"
                           android:orientation="horizontal"
                           android:gravity="center_vertical|left"
                           android:layoutDirection="rtl">
-                          <TextView
+                          <ImageView
                               android:id="@+id/widget_hours"
                               android:layout_width="wrap_content"
                               android:layout_height="wrap_content"
-                              android:text="۰"
-                              android:fontFamily="@font/vazirmatn_medium"
-                              android:textColor="#FFFFFF"
-                              android:textSize="28sp"/>
-                          <TextView
+                              android:contentDescription="ساعت"/>
+                          <ImageView
+                              android:id="@+id/widget_hours_unit"
                               android:layout_width="wrap_content"
                               android:layout_height="wrap_content"
-                              android:text=" ساعت "
-                              android:fontFamily="@font/vazirmatn_regular"
-                              android:textColor="#FFFFFF"
-                              android:textSize="12sp"/>
-                          <TextView
+                              android:contentDescription="واحد ساعت"/>
+                          <ImageView
                               android:id="@+id/widget_minutes"
                               android:layout_width="wrap_content"
                               android:layout_height="wrap_content"
-                              android:text="۰"
-                              android:fontFamily="@font/vazirmatn_medium"
-                              android:textColor="#FFFFFF"
-                              android:textSize="20sp"/>
-                          <TextView
+                              android:contentDescription="دقیقه"/>
+                          <ImageView
+                              android:id="@+id/widget_minutes_unit"
                               android:layout_width="wrap_content"
                               android:layout_height="wrap_content"
-                              android:text=" دقیقه"
-                              android:fontFamily="@font/vazirmatn_regular"
-                              android:textColor="#FFFFFF"
-                              android:textSize="12sp"/>
+                              android:contentDescription="واحد دقیقه"/>
                       </LinearLayout>
                   </LinearLayout>
               </LinearLayout>
@@ -840,33 +875,30 @@ jobs:
                   android:layout_height="40dp"
                   android:orientation="horizontal"
                   android:layoutDirection="rtl">
-                  <TextView
+                  <ImageView
                       android:id="@+id/widget_register"
                       android:layout_width="0dp"
                       android:layout_height="match_parent"
                       android:layout_weight="1"
                       android:layout_marginEnd="4dp"
                       android:gravity="center"
+                      android:scaleType="center"
                       android:background="@drawable/seyrbook_widget_button_background"
-                      android:text="＋ ثبت سرویس"
-                      android:fontFamily="@font/vazirmatn_medium"
-                      android:textColor="#FFFFFF"
-                      android:textSize="14sp"/>
-                  <TextView
+                      android:contentDescription="ثبت سرویس"/>
+                  <ImageView
                       android:id="@+id/widget_assistant"
                       android:layout_width="0dp"
                       android:layout_height="match_parent"
                       android:layout_weight="1"
                       android:layout_marginStart="4dp"
                       android:gravity="center"
+                      android:scaleType="center"
                       android:background="@drawable/seyrbook_widget_button_background"
-                      android:text="✦ دستیار سیر"
-                      android:fontFamily="@font/vazirmatn_medium"
-                      android:textColor="#FFFFFF"
-                      android:textSize="14sp"/>
+                      android:contentDescription="دستیار سیر"/>
               </LinearLayout>
           </LinearLayout>
           XML
+
           cat > "$PWD/android/app/src/main/res/xml/seyrbook_widget_info.xml" <<'XML'
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
               android:minWidth="250dp"
