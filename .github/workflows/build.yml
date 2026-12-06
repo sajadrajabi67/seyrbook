@@ -775,7 +775,7 @@ jobs:
                   android:ellipsize="none"
                   android:includeFontPadding="false"
                   android:textDirection="ltr"
-                  android:textLocale="en-US"
+                  android:textLocale="en-US-u-nu-latn"
                   android:format24Hour="HH:mm"
                   android:format12Hour="HH:mm"
                   android:textColor="#FFFFFFFF"
@@ -1010,8 +1010,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100013
-                  versionName "1.0.13"
+                  versionCode 100014
+                  versionName "1.0.14"
               }
               signingConfigs {
                   release {
@@ -1056,7 +1056,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100013' versionName='1.0.13'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100014' versionName='1.0.14'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
