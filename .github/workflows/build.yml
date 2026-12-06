@@ -680,6 +680,42 @@ jobs:
                   return bitmap;
               }
 
+              private static Bitmap renderClock(Context context, String value, float sp, int widthPx) {
+                  TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
+                  paint.setColor(android.graphics.Color.WHITE);
+                  Typeface typeface = ResourcesCompat.getFont(context, R.font.vazir_medium);
+                  paint.setTypeface(typeface != null ? typeface : Typeface.DEFAULT);
+                  int width = Math.max(1, widthPx);
+                  float requestedSize = sp * context.getResources().getDisplayMetrics().scaledDensity;
+                  paint.setTextSize(requestedSize);
+
+                  // Calculate one fixed horizontal scale from the widest possible
+                  // Persian-digit time. The scale never changes from minute to minute.
+                  String digits = "۰۱۲۳۴۵۶۷۸۹";
+                  float widest = 0f;
+                  for (int hour = 0; hour < 24; hour++) {
+                      for (int minute = 0; minute < 60; minute++) {
+                          String raw = String.format(Locale.US, "%02d:%02d", hour, minute);
+                          StringBuilder localized = new StringBuilder();
+                          for (int i = 0; i < raw.length(); i++) {
+                              char ch = raw.charAt(i);
+                              localized.append(ch >= '0' && ch <= '9' ? digits.charAt(ch - '0') : ch);
+                          }
+                          widest = Math.max(widest, paint.measureText(localized.toString()));
+                      }
+                  }
+                  float fixedScale = widest > width - 4 ? (width - 4f) / widest : 1f;
+                  paint.setTextScaleX(fixedScale);
+
+                  android.graphics.Paint.FontMetrics metrics = paint.getFontMetrics();
+                  int height = Math.max(1, (int) Math.ceil(metrics.descent - metrics.ascent) + 8);
+                  Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                  Canvas canvas = new Canvas(bitmap);
+                  float measured = paint.measureText(value);
+                  canvas.drawText(value, Math.max(0f, (width - measured) / 2f), 4f - metrics.ascent, paint);
+                  return bitmap;
+              }
+
               private static Bitmap renderVazirCompact(Context context, String value, float sp, boolean medium) {
                   TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
                   paint.setColor(android.graphics.Color.WHITE);
@@ -718,7 +754,7 @@ jobs:
                       // The renderer draws a single line and fits text to this width.
                       int textWidthPx = Math.max(1, (int)(widgetWidthDp * metrics.density) - (int)(18 * metrics.density));
                       views.setImageViewBitmap(R.id.widget_date, renderVazir(context, persianDate(), 16f, true, textWidthPx));
-                      views.setImageViewBitmap(R.id.widget_clock, renderVazir(context, currentTime(), 52f, true, textWidthPx));
+                      views.setImageViewBitmap(R.id.widget_clock, renderClock(context, currentTime(), 52f, textWidthPx));
                       views.setImageViewBitmap(R.id.widget_remaining_label, renderVazirCompact(context, remainingText + " روز تا پایان کارکرد", 13f, true));
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
                       manager.updateAppWidget(id, views);
