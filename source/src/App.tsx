@@ -227,7 +227,7 @@ type NativeClipboardPlugin = { readText(): Promise<{ text: string }> };
 const NativeClipboard = registerPlugin<NativeClipboardPlugin>('NativeClipboard');
 type NativeSpeechRecognitionPlugin = { listen(): Promise<{ text: string }> };
 const NativeSpeechRecognition = registerPlugin<NativeSpeechRecognitionPlugin>('NativeSpeechRecognition');
-type NativeWidgetPlugin = { updateSummary(options: { monthLabel: string; serviceCount: string; workDuration: string }): Promise<void> };
+type NativeWidgetPlugin = { updateSummary(options: { serviceCount: string; hours: string; minutes: string }): Promise<void> };
 const NativeWidget = registerPlugin<NativeWidgetPlugin>('NativeWidget');
 type WrsConnectorPlugin = {
   startLogin(options: { username: string; password: string }): Promise<{ status: string }>;
@@ -334,25 +334,40 @@ function App() {
   const confirmPendingDeletion = () => { if (!pendingDeletion) return; if (pendingDeletion.kind === 'leave') { const id = pendingDeletion.id; updateStore((current) => ({ ...current, leaves: current.leaves.filter((item) => item.id !== id) })); if (editingLeaveId === id) { setEditingLeaveId(null); setLeaveDate(''); } setNotice('مرخصی حذف شد.', 'success'); } else { const field = pendingDeletion.field; try { localStorage.setItem(field === 'fullName' ? REPORT_NAME_KEY : REPORT_CODE_KEY, ''); if (field === 'fullName') setSavedName(''); else setSavedCode(''); setReportInfo((current) => ({ ...current, [field]: '' })); setNotice(field === 'fullName' ? 'نام حذف شد.' : 'کد انحصاری حذف شد.', 'success'); } catch { setNotice('حذف اطلاعات ذخیره‌شده در این دستگاه ممکن نشد.', 'error'); } } setPendingDeletion(null); setModal(null); };
   useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(store)), [store]);
   useEffect(() => {
-    const parts = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: 'long' }).formatToParts(new Date());
-    const monthName = parts.find((part) => part.type === 'month')?.value || 'ماه جاری';
-    const year = parts.find((part) => part.type === 'year')?.value || '';
-    const monthLabel = `${monthName} ${year}`.trim();
-    const normalizedMonth = normalizeSearch(monthName);
-    const normalizedYear = normalizeSearch(year);
-    const currentMonth = store.months.find((item) => normalizeSearch(item.name).includes(normalizedMonth) && normalizeSearch(item.name).includes(normalizedYear));
-    const services = currentMonth ? store.services.filter((item) => item.monthId === currentMonth.id) : [];
-    const leaves = currentMonth ? store.leaves.filter((item) => item.monthId === currentMonth.id) : [];
-    const summary = getStats(services, leaves);
-    void NativeWidget.updateSummary({ monthLabel, serviceCount: toFa(summary.count), workDuration: summary.work }).catch((error) => console.warn('به‌روزرسانی ویجت سیربوک انجام نشد:', error));
+    const today = todayJalali();
+    const todayNumber = jalaliDayNumber(today.year, today.month, today.day);
+    // Widget figures are derived from the existing service records only.
+    // Do not create or modify a second service store or change service calculations.
+    const completedServices = store.services.filter((service) => {
+      const date = parseJalaliDate(service.startDate);
+      return !!date && jalaliDayNumber(date.year, date.month, date.day) <= todayNumber;
+    });
+    const totalMinutes = completedServices.reduce((sum, service) => sum + parseDuration(service.workDuration), 0);
+    void NativeWidget.updateSummary({
+      serviceCount: toFa(completedServices.length),
+      hours: toFa(Math.floor(totalMinutes / 60)),
+      minutes: toFa(totalMinutes % 60)
+    }).catch((error) => console.warn('به‌روزرسانی ویجت سیربوک انجام نشد:', error));
   }, [store, todayTick]);
   useEffect(() => {
     let active = true;
     const handleWidgetUrl = (url: string) => {
       try {
         const target = new URL(url).searchParams.get('target');
-        if (target === 'register') { setMonthAction('new'); setPage('months'); }
-        else if (target === 'assistant') setPage('seer');
+        if (target === 'register') {
+          setMonthAction('new');
+          const parts = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: 'long' }).formatToParts(new Date());
+          const monthName = parts.find((part) => part.type === 'month')?.value || '';
+          const year = parts.find((part) => part.type === 'year')?.value || '';
+          const currentMonth = loadStore().months.find((item) => normalizeSearch(item.name).includes(normalizeSearch(monthName)) && normalizeSearch(item.name).includes(normalizeSearch(year)));
+          if (currentMonth) {
+            setMonthId(currentMonth.id);
+            setChooserFromList(false);
+            setPage('choose-service');
+          } else {
+            setPage('months');
+          }
+        } else if (target === 'assistant') setPage('seer');
       } catch (error) { console.warn('نشانی ویجت سیربوک معتبر نیست:', error); }
     };
     void CapacitorApp.getLaunchUrl().then((launch) => { if (active && launch?.url) handleWidgetUrl(launch.url); }).catch(() => undefined);
