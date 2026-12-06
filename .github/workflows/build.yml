@@ -657,19 +657,22 @@ jobs:
           cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget_background.xml" <<'XML'
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
               <solid android:color="#112764"/>
-              <corners android:radius="22dp"/>
+              <corners android:radius="18dp"/>
+              <stroke android:width="1.5dp" android:color="#D4AF37"/>
           </shape>
           XML
           cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget_stat_background.xml" <<'XML'
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <solid android:color="#263D78"/>
-              <corners android:radius="14dp"/>
+              <solid android:color="#1A3478"/>
+              <corners android:radius="12dp"/>
+              <stroke android:width="1dp" android:color="#8CD4AF37"/>
           </shape>
           XML
           cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget_button_background.xml" <<'XML'
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <solid android:color="#FFFFFF"/>
-              <corners android:radius="12dp"/>
+              <solid android:color="#00112764"/>
+              <corners android:radius="11dp"/>
+              <stroke android:width="1dp" android:color="#FFFFFF"/>
           </shape>
           XML
           cat > "$PWD/android/app/src/main/res/layout/seyrbook_widget.xml" <<'XML'
