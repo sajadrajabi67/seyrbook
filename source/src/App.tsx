@@ -810,6 +810,8 @@ function App() {
         </div>
         {hasDateMismatch && <div className="mb-3 rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-sm font-bold leading-6 text-amber-900"><span className="block">⚠️ احتمال اشتباه در تاریخ ثبت سرویس</span><span>تاریخ ثبت‌شده در سیربوک: {wrsDisplayDate(item.date || '')} · تاریخ WRS: {row.date || '—'}</span></div>}
         {hasNumberMismatch && <div className="mb-3 rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-sm font-bold leading-6 text-amber-900"><span className="block">⚠️ احتمال اشتباه در شماره قطار</span><span>شماره ثبت‌شده در سیربوک: {item.code} · شماره WRS: {row.trainNumber}</span><span className="block">تاریخ و مسیر یکسان است؛ شماره‌ها را بررسی کنید.</span></div>}
+        {!hasSeyrbook && <div data-testid="wrs-missing-seyrbook" className="mb-3 rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-sm font-bold leading-6 text-amber-900">⚠️ این مورد در سیربوک ثبت نشده است.</div>}
+        {!hasWrs && <div data-testid="wrs-missing-system" className="mb-3 rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-sm font-bold leading-6 text-amber-900">⚠️ اطلاعات این مورد در سامانه WRS پیدا نشد.</div>}
         <div className="space-y-3 text-center text-sm">
           <div className="flex flex-col items-center gap-2">
             <b className="text-base text-[#112764]">سیربوک</b>
