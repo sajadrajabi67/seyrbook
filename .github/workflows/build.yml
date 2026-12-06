@@ -1,5 +1,5 @@
 name: Build Seyrbook Release APK
-# Trigger a fresh release build with the bitmap-rendered Vazir widget.
+# Build the Seyrbook release with a native Vazir TextView clock widget.
 # Build release APK for approved source updates (manual approval retained)
 
 on:
@@ -680,50 +680,6 @@ jobs:
                   return bitmap;
               }
 
-              private static Bitmap renderClock(Context context, String value, float sp, int widthPx) {
-                  TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
-                  paint.setColor(android.graphics.Color.WHITE);
-                  Typeface typeface = ResourcesCompat.getFont(context, R.font.vazir_medium);
-                  paint.setTypeface(typeface != null ? typeface : Typeface.DEFAULT);
-                  int width = Math.max(1, widthPx);
-                  float requestedSize = sp * context.getResources().getDisplayMetrics().scaledDensity;
-                  paint.setTextSize(requestedSize);
-
-                  // Reserve identical-width cells for every digit so the clock's
-                  // overall visual size never changes when the minute changes.
-                  String digits = "۰۱۲۳۴۵۶۷۸۹";
-                  float digitCell = 0f;
-                  for (int i = 0; i < digits.length(); i++) {
-                      digitCell = Math.max(digitCell, paint.measureText(digits.substring(i, i + 1)));
-                  }
-                  float colonWidth = paint.measureText(":");
-                  float fixedTextWidth = digitCell * 4f + colonWidth;
-                  if (fixedTextWidth > width - 4f) {
-                      paint.setTextSize(requestedSize * (width - 4f) / fixedTextWidth);
-                      digitCell = 0f;
-                      for (int i = 0; i < digits.length(); i++) {
-                          digitCell = Math.max(digitCell, paint.measureText(digits.substring(i, i + 1)));
-                      }
-                      colonWidth = paint.measureText(":");
-                      fixedTextWidth = digitCell * 4f + colonWidth;
-                  }
-
-                  android.graphics.Paint.FontMetrics metrics = paint.getFontMetrics();
-                  int height = Math.max(1, (int) Math.ceil(metrics.descent - metrics.ascent) + 8);
-                  Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-                  Canvas canvas = new Canvas(bitmap);
-                  float x = (width - fixedTextWidth) / 2f;
-                  float baseline = 4f - metrics.ascent;
-                  for (int i = 0; i < value.length() && i < 5; i++) {
-                      String glyph = value.substring(i, i + 1);
-                      float cellWidth = glyph.equals(":") ? colonWidth : digitCell;
-                      float glyphWidth = paint.measureText(glyph);
-                      canvas.drawText(glyph, x + (cellWidth - glyphWidth) / 2f, baseline, paint);
-                      x += cellWidth;
-                  }
-                  return bitmap;
-              }
-
               private static Bitmap renderVazirCompact(Context context, String value, float sp, boolean medium) {
                   TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
                   paint.setColor(android.graphics.Color.WHITE);
@@ -766,7 +722,9 @@ jobs:
                       // Only the clock scales with screen width; date and bottom row stay untouched.
                       float screenWidthDp = metrics.widthPixels / metrics.density;
                       float dynamicClockSp = Math.max(40f, Math.min(64f, 52f * screenWidthDp / 384f));
-                      views.setImageViewBitmap(R.id.widget_clock, renderClock(context, currentTime(), dynamicClockSp, textWidthPx));
+                      // Native TextView keeps its font metrics and text size stable between minute updates.
+                      views.setTextViewText(R.id.widget_clock, currentTime());
+                      views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, dynamicClockSp);
                       views.setImageViewBitmap(R.id.widget_remaining_label, renderVazirCompact(context, remainingText + " روز تا پایان کارکرد", 13f, true));
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
                       manager.updateAppWidget(id, views);
@@ -828,12 +786,20 @@ jobs:
                   android:layout_height="wrap_content"
                   android:layout_marginTop="10dp"
                   android:contentDescription="تاریخ"/>
-              <ImageView
+              <TextView
                   android:id="@+id/widget_clock"
                   android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
+                  android:layout_height="0dp"
                   android:layout_weight="1"
                   android:gravity="center"
+                  android:singleLine="true"
+                  android:maxLines="1"
+                  android:ellipsize="none"
+                  android:includeFontPadding="false"
+                  android:textDirection="ltr"
+                  android:textColor="#FFFFFFFF"
+                  android:textSize="52sp"
+                  android:fontFamily="@font/vazir_medium"
                   android:contentDescription="ساعت"/>
               <LinearLayout
                   android:layout_width="wrap_content"
@@ -873,7 +839,7 @@ jobs:
           </resources>
           XML
 
-          echo "Native 2x2 Seyrbook calendar and clock widget resources created."
+          echo "Native 2x2 Seyrbook calendar and clock widget resources created with a bundled Vazir TextView clock."
 
                     python3 - <<'PY'
           from pathlib import Path
