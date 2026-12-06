@@ -800,16 +800,14 @@ jobs:
           XML
           cat > "$PWD/android/app/src/main/res/xml/seyrbook_widget_info.xml" <<'XML'
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-              android:minWidth="180dp"
-              android:minHeight="180dp"
-              android:minResizeWidth="180dp"
-              android:minResizeHeight="150dp"
-              android:initialLayout="@layout/seyrbook_widget"
-              android:resizeMode="horizontal|vertical"
-              android:widgetCategory="home_screen"
-              android:targetCellWidth="2"
+              android:minWidth="250dp"
+              android:minHeight="110dp"
+              android:targetCellWidth="4"
               android:targetCellHeight="2"
-              android:updatePeriodMillis="0"/>
+              android:resizeMode="none"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/seyrbook_widget"
+              android:widgetCategory="home_screen"/>
           XML
           cat > "$PWD/android/app/src/main/res/values/seyrbook_widget_strings.xml" <<'XML'
           <resources>
