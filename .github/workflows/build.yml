@@ -628,9 +628,16 @@ jobs:
                   if ("android.intent.action.MY_PACKAGE_REPLACED".equals(event) || Intent.ACTION_DATE_CHANGED.equals(event)
                       || Intent.ACTION_TIME_CHANGED.equals(event) || Intent.ACTION_TIMEZONE_CHANGED.equals(event)
                       || Intent.ACTION_BOOT_COMPLETED.equals(event)
+                      || android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(event)
                       || "com.seyrbook.widget.CLOCK_TICK".equals(event)) {
                       updateAll(context);
                   }
+              }
+
+              @Override
+              public void onDisabled(Context context) {
+                  cancelClockUpdate(context);
+                  super.onDisabled(context);
               }
 
               public static long todayDayNumber() {
@@ -690,7 +697,7 @@ jobs:
               }
 
               public static void updateAll(Context context) {
-                  scheduleClockUpdates(context);
+                  scheduleNextClockUpdate(context);
                   AppWidgetManager manager = AppWidgetManager.getInstance(context);
                   ComponentName component = new ComponentName(context, SeyrbookWidgetProvider.class);
                   int[] ids = manager.getAppWidgetIds(component);
@@ -725,17 +732,41 @@ jobs:
                   }
               }
 
-              private static void scheduleClockUpdates(Context context) {
-                  android.app.AlarmManager alarm = (android.app.AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-                  if (alarm == null) return;
+              private static PendingIntent clockTickPendingIntent(Context context) {
                   Intent tick = new Intent(context, SeyrbookWidgetProvider.class);
                   tick.setAction("com.seyrbook.widget.CLOCK_TICK");
                   int flags = PendingIntent.FLAG_UPDATE_CURRENT;
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
-                  PendingIntent pending = PendingIntent.getBroadcast(context, 701, tick, flags);
+                  return PendingIntent.getBroadcast(context, 701, tick, flags);
+              }
+
+              // One-shot chained alarm: every tick updates the widget, then schedules
+              // only the next minute. This also recreates the alarm after app updates.
+              private static void scheduleNextClockUpdate(Context context) {
+                  android.app.AlarmManager alarm =
+                      (android.app.AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+                  if (alarm == null) return;
                   long now = System.currentTimeMillis();
                   long nextMinute = ((now / 60000L) + 1L) * 60000L;
-                  alarm.setInexactRepeating(android.app.AlarmManager.RTC, nextMinute, 60000L, pending);
+                  PendingIntent pending = clockTickPendingIntent(context);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                      if (alarm.canScheduleExactAlarms()) {
+                          alarm.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, nextMinute, pending);
+                      } else {
+                          // Fallback when the user has not granted exact-alarm access.
+                          alarm.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, nextMinute, pending);
+                      }
+                  } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                      alarm.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, nextMinute, pending);
+                  } else {
+                      alarm.setExact(android.app.AlarmManager.RTC_WAKEUP, nextMinute, pending);
+                  }
+              }
+
+              private static void cancelClockUpdate(Context context) {
+                  android.app.AlarmManager alarm =
+                      (android.app.AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+                  if (alarm != null) alarm.cancel(clockTickPendingIntent(context));
               }
 
               private static PendingIntent action(Context context, String target, int requestCode) {
@@ -852,6 +883,7 @@ jobs:
                           <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                           <action android:name="android.intent.action.BOOT_COMPLETED" />
                           <action android:name="com.seyrbook.widget.CLOCK_TICK" />
+                          <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
                       </intent-filter>
                       <meta-data
                           android:name="android.appwidget.provider"
@@ -866,6 +898,8 @@ jobs:
               content = content.replace("<application", '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application', 1)
           if "android.permission.RECEIVE_BOOT_COMPLETED" not in content:
               content = content.replace("<application", '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <application', 1)
+          if "android.permission.SCHEDULE_EXACT_ALARM" not in content:
+              content = content.replace("<application", '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <application', 1)
           if "SeyrbookWidgetProvider" not in content:
               content = content.replace("</application>", receiver + "\n    </application>")
           manifest.write_text(content, encoding="utf-8")
@@ -1022,8 +1056,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100011
-                  versionName "1.0.11"
+                  versionCode 100012
+                  versionName "1.0.12"
               }
               signingConfigs {
                   release {
@@ -1068,7 +1102,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100011' versionName='1.0.11'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100012' versionName='1.0.12'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
