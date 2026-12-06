@@ -227,7 +227,7 @@ type NativeClipboardPlugin = { readText(): Promise<{ text: string }> };
 const NativeClipboard = registerPlugin<NativeClipboardPlugin>('NativeClipboard');
 type NativeSpeechRecognitionPlugin = { listen(): Promise<{ text: string }> };
 const NativeSpeechRecognition = registerPlugin<NativeSpeechRecognitionPlugin>('NativeSpeechRecognition');
-type NativeWidgetPlugin = { updateSummary(options: { serviceCount: string; hours: string; minutes: string }): Promise<void> };
+type NativeWidgetPlugin = { updateRemainingDays(options: { remainingDays: number }): Promise<void> };
 const NativeWidget = registerPlugin<NativeWidgetPlugin>('NativeWidget');
 type WrsConnectorPlugin = {
   startLogin(options: { username: string; password: string }): Promise<{ status: string }>;
@@ -334,21 +334,10 @@ function App() {
   const confirmPendingDeletion = () => { if (!pendingDeletion) return; if (pendingDeletion.kind === 'leave') { const id = pendingDeletion.id; updateStore((current) => ({ ...current, leaves: current.leaves.filter((item) => item.id !== id) })); if (editingLeaveId === id) { setEditingLeaveId(null); setLeaveDate(''); } setNotice('مرخصی حذف شد.', 'success'); } else { const field = pendingDeletion.field; try { localStorage.setItem(field === 'fullName' ? REPORT_NAME_KEY : REPORT_CODE_KEY, ''); if (field === 'fullName') setSavedName(''); else setSavedCode(''); setReportInfo((current) => ({ ...current, [field]: '' })); setNotice(field === 'fullName' ? 'نام حذف شد.' : 'کد انحصاری حذف شد.', 'success'); } catch { setNotice('حذف اطلاعات ذخیره‌شده در این دستگاه ممکن نشد.', 'error'); } } setPendingDeletion(null); setModal(null); };
   useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(store)), [store]);
   useEffect(() => {
-    const today = todayJalali();
-    const todayNumber = jalaliDayNumber(today.year, today.month, today.day);
-    // Widget figures are derived from the existing service records only.
-    // Do not create or modify a second service store or change service calculations.
-    const completedServices = store.services.filter((service) => {
-      const date = parseJalaliDate(service.startDate);
-      return !!date && jalaliDayNumber(date.year, date.month, date.day) <= todayNumber;
-    });
-    const totalMinutes = completedServices.reduce((sum, service) => sum + parseDuration(service.workDuration), 0);
-    void NativeWidget.updateSummary({
-      serviceCount: toFa(completedServices.length),
-      hours: toFa(Math.floor(totalMinutes / 60)),
-      minutes: toFa(totalMinutes % 60)
+    void NativeWidget.updateRemainingDays({
+      remainingDays: homeCalendar.remainingDays
     }).catch((error) => console.warn('به‌روزرسانی ویجت سیربوک انجام نشد:', error));
-  }, [store, todayTick]);
+  }, [homeCalendar.remainingDays, todayTick]);
   useEffect(() => {
     let active = true;
     const handleWidgetUrl = (url: string) => {
@@ -647,17 +636,6 @@ function App() {
         </div>
       </div>
       <div className="flex items-center justify-center gap-3 pt-1"><button type="button" aria-label="کارت قبلی" data-testid="home-card-prev" onClick={() => setHomeCardIndex((current) => (current + 2) % 3)} className="grid h-8 w-8 place-items-center rounded-full border border-[#dbe3f1] bg-white text-[#12296b] shadow-sm transition hover:-translate-x-0.5 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button><div className="flex items-center gap-1 rounded-full border border-[#e1e7f2] bg-white p-1 shadow-[0_3px_10px_rgba(18,41,107,.06)]">{[0,1,2].map((index) => <button key={index} type="button" aria-label={'رفتن به کارت ' + toFa(index + 1)} onClick={() => setHomeCardIndex(index)} className={'h-2 rounded-full transition-all duration-300 ' + (homeCardIndex === index ? 'w-9 bg-[#d2a33b]' : 'w-2 bg-[#c5cfe6]')} />)}</div><button type="button" aria-label="کارت بعدی" data-testid="home-card-next" onClick={() => setHomeCardIndex((current) => (current + 1) % 3)} className="grid h-8 w-8 place-items-center rounded-full border border-[#dbe3f1] bg-white text-[#12296b] shadow-sm transition hover:translate-x-0.5 disabled:opacity-30"><ChevronLeft className="h-4 w-4" /></button></div>
-      <div data-testid="widget-preview-section" className="flex flex-col items-center gap-2 pt-2">
-        <p className="text-xs font-bold text-[#5b6788]">پیش‌نمایش ویجت ۲×۲</p>
-        <div data-testid="widget-preview-2x2" dir="rtl" className="flex h-[210px] w-[210px] flex-col items-center justify-between rounded-[28px] bg-[#112764] px-3 py-3.5 text-center text-white shadow-none">
-          <p className="w-full whitespace-nowrap text-[11px] font-semibold leading-5 text-white">{todayLabel.weekday} {todayLabel.day} {todayLabel.month} {toFa(new Intl.DateTimeFormat('en-US-u-ca-persian', { year: 'numeric' }).format(new Date(todayTick)))}</p>
-          <p className="w-full whitespace-nowrap text-[56px] font-black leading-none tracking-tight text-white tabular-nums">{toFa(`${String(new Date(todayTick).getHours()).padStart(2, '0')}:${String(new Date(todayTick).getMinutes()).padStart(2, '0')}`)}</p>
-          <div className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 text-white">
-            <b className="text-[17px] font-black leading-none">{toFa(homeCalendar.remainingDays)}</b>
-            <span className="text-[10px] font-semibold leading-none">روز تا پایان کارکرد</span>
-          </div>
-        </div>
-      </div>
       <button type="button" data-testid="new-home" onClick={() => { setMonthAction('new'); setPage('months'); }} className="flex min-h-[88px] w-full items-center gap-3 rounded-[26px] bg-gradient-to-br from-[#1e3a8a] to-[#12296b] p-[18px] text-right text-white shadow-[0_10px_24px_rgba(18,41,107,.25)] transition active:scale-[.985]"><span className="grid h-[52px] w-[52px] shrink-0 place-items-center rounded-2xl bg-white/15"><Plus className="h-7 w-7" /></span><span><b className="block text-[17px] font-black">ثبت کارکرد جدید</b><small className="mt-1 block text-[13px] opacity-85">افزودن سرویس و کشیک</small></span></button>
       <div className="grid grid-cols-2 gap-3">
         <button type="button" data-testid="edit-home" onClick={() => { setMonthAction('list'); setPage('months'); }} className="flex min-h-[72px] items-center gap-3 rounded-[20px] border border-[#e3e9f4] bg-white p-3.5 text-right text-sm font-semibold text-[#12296b]"><span className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-[14px] bg-[#e9effa]"><ClipboardList className="h-[18px] w-[18px]" /></span><span>سرویس‌ها</span></button>
