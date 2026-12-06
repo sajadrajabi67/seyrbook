@@ -554,8 +554,13 @@ jobs:
 
           # Add the first native Android 2x2 home-screen widget.
           mkdir -p "$PWD/android/app/src/main/res/layout" "$PWD/android/app/src/main/res/xml" "$PWD/android/app/src/main/res/drawable" "$PWD/android/app/src/main/res/values" "$PWD/android/app/src/main/res/font"
-          curl -L --fail --retry 3 "https://rastikerdar.github.io/vazir-font/dist/Vazir-Regular.ttf" -o "$PWD/android/app/src/main/res/font/vazir_regular.ttf"
-          curl -L --fail --retry 3 "https://rastikerdar.github.io/vazir-font/dist/Vazir-Medium.ttf" -o "$PWD/android/app/src/main/res/font/vazir_medium.ttf"
+          # Install the original Vazir font package and bundle its TTF files locally.
+          npm install --no-save --ignore-scripts vazir-font
+          VAZIR_REGULAR="$(find node_modules/vazir-font -type f \\( -name 'Vazir-Regular.ttf' -o -name 'Vazir.ttf' \\) -print -quit)"
+          test -n "$VAZIR_REGULAR"
+          cp "$VAZIR_REGULAR" "$PWD/android/app/src/main/res/font/vazir_regular.ttf"
+          VAZIR_MEDIUM="$(find node_modules/vazir-font -type f -name 'Vazir-Medium.ttf' -print -quit)"
+          if [ -n "$VAZIR_MEDIUM" ]; then cp "$VAZIR_MEDIUM" "$PWD/android/app/src/main/res/font/vazir_medium.ttf"; else cp "$VAZIR_REGULAR" "$PWD/android/app/src/main/res/font/vazir_medium.ttf"; fi
           test -s "$PWD/android/app/src/main/res/font/vazir_regular.ttf"
           test -s "$PWD/android/app/src/main/res/font/vazir_medium.ttf"
 
