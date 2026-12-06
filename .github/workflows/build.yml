@@ -669,21 +669,6 @@ jobs:
                       .replace('9', '۹');
               }
 
-              private static Bitmap renderClock(Context context) {
-              String value = new SimpleDateFormat("HH:mm", Locale.US).format(new Date());
-              TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
-              paint.setColor(android.graphics.Color.WHITE);
-              paint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-              paint.setTextSize(55f * context.getResources().getDisplayMetrics().scaledDensity);
-              android.graphics.Paint.FontMetrics metrics = paint.getFontMetrics();
-              int width = Math.max(1, (int) Math.ceil(paint.measureText("00:00")) + 16);
-              int height = Math.max(1, (int) Math.ceil(metrics.descent - metrics.ascent) + 10);
-              Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-              Canvas canvas = new Canvas(bitmap);
-              canvas.drawText(value, (width - paint.measureText(value)) / 2f, 5f - metrics.ascent, paint);
-              return bitmap;
-          }
-
           private static void scheduleMinuteUpdates(Context context) {
               AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
               if (alarmManager == null) return;
@@ -753,7 +738,7 @@ jobs:
                       // Use the full inner card width for both text rows.
                       // The renderer draws a single line and fits text to this width.
                       int textWidthPx = Math.max(1, (int)(widgetWidthDp * metrics.density) - (int)(18 * metrics.density));
-                      views.setImageViewBitmap(R.id.widget_clock, renderClock(context));
+                      views.setTextViewText(R.id.widget_clock, new SimpleDateFormat("HH:mm", Locale.US).format(new Date()));
                       views.setImageViewBitmap(R.id.widget_date, renderVazir(context, persianDate(), 16f, true, textWidthPx));
                       // Keep 52sp as the reference size on a 384dp-wide phone (Galaxy A36).
                       // Only the clock scales with screen width; date and bottom row stay untouched.
@@ -806,12 +791,18 @@ jobs:
                   android:layout_height="wrap_content"
                   android:layout_marginTop="10dp"
                   android:contentDescription="تاریخ"/>
-              <ImageView
+              <TextView
                   android:id="@+id/widget_clock"
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
                   android:layout_weight="1"
-                  android:scaleType="center"
+                  android:gravity="center"
+                  android:fontFamily="sans-serif"
+                  android:textColor="#FFFFFF"
+                  android:textSize="55sp"
+                  android:textStyle="normal"
+                  android:textDirection="ltr"
+                  android:includeFontPadding="false"
                   android:contentDescription="ساعت"/>
               <LinearLayout
                   android:layout_width="wrap_content"
@@ -1040,8 +1031,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100022
-                  versionName "1.0.22"
+                  versionCode 100023
+                  versionName "1.0.23"
               }
               signingConfigs {
                   release {
@@ -1086,7 +1077,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100022' versionName='1.0.22'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100023' versionName='1.0.23'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
