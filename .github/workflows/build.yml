@@ -588,6 +588,50 @@ jobs:
           }
           JAVA
 
+          cat > "$PACKAGE_DIR/LatinTextClock.java" <<JAVA
+          package $PACKAGE;
+
+          import android.content.Context;
+          import android.util.AttributeSet;
+          import android.widget.RemoteViews;
+          import android.widget.TextClock;
+          import android.widget.TextView;
+
+          // Keep Android's native live clock updates while converting all localized digits to ASCII.
+          @RemoteViews.RemoteView
+          public class LatinTextClock extends TextClock {
+              public LatinTextClock(Context context) { super(context); }
+              public LatinTextClock(Context context, AttributeSet attrs) { super(context, attrs); }
+              public LatinTextClock(Context context, AttributeSet attrs, int defStyleAttr) { super(context, attrs, defStyleAttr); }
+
+              private static CharSequence latinDigits(CharSequence input) {
+                  if (input == null) return null;
+                  StringBuilder output = new StringBuilder(input.length());
+                  for (int i = 0; i < input.length(); i++) {
+                      char ch = input.charAt(i);
+                      if (ch >= '\\u06F0' && ch <= '\\u06F9') {
+                          output.append((char) ('0' + ch - '\\u06F0'));
+                      } else if (ch >= '\\u0660' && ch <= '\\u0669') {
+                          output.append((char) ('0' + ch - '\\u0660'));
+                      } else {
+                          output.append(ch);
+                      }
+                  }
+                  return output;
+              }
+
+              @Override
+              public void setText(CharSequence text) {
+                  super.setText(latinDigits(text));
+              }
+
+              @Override
+              public void setText(CharSequence text, TextView.BufferType type) {
+                  super.setText(latinDigits(text), type);
+              }
+          }
+          JAVA
+
           cat > "$PACKAGE_DIR/SeyrbookWidgetProvider.java" <<JAVA
           package $PACKAGE;
 
@@ -772,7 +816,7 @@ jobs:
                   android:layout_height="wrap_content"
                   android:layout_marginTop="10dp"
                   android:contentDescription="تاریخ"/>
-              <TextClock
+              <com.appbuilder.aab16a2ba.LatinTextClock
                   android:id="@+id/widget_clock"
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
@@ -1013,8 +1057,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100020
-                  versionName "1.0.20"
+                  versionCode 100021
+                  versionName "1.0.21"
               }
               signingConfigs {
                   release {
@@ -1059,7 +1103,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100020' versionName='1.0.20'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100021' versionName='1.0.21'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
