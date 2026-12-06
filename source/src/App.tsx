@@ -334,11 +334,6 @@ function App() {
   const confirmPendingDeletion = () => { if (!pendingDeletion) return; if (pendingDeletion.kind === 'leave') { const id = pendingDeletion.id; updateStore((current) => ({ ...current, leaves: current.leaves.filter((item) => item.id !== id) })); if (editingLeaveId === id) { setEditingLeaveId(null); setLeaveDate(''); } setNotice('مرخصی حذف شد.', 'success'); } else { const field = pendingDeletion.field; try { localStorage.setItem(field === 'fullName' ? REPORT_NAME_KEY : REPORT_CODE_KEY, ''); if (field === 'fullName') setSavedName(''); else setSavedCode(''); setReportInfo((current) => ({ ...current, [field]: '' })); setNotice(field === 'fullName' ? 'نام حذف شد.' : 'کد انحصاری حذف شد.', 'success'); } catch { setNotice('حذف اطلاعات ذخیره‌شده در این دستگاه ممکن نشد.', 'error'); } } setPendingDeletion(null); setModal(null); };
   useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(store)), [store]);
   useEffect(() => {
-    void NativeWidget.updateRemainingDays({
-      remainingDays: homeCalendar.remainingDays
-    }).catch((error) => console.warn('به‌روزرسانی ویجت سیربوک انجام نشد:', error));
-  }, [homeCalendar.remainingDays, todayTick]);
-  useEffect(() => {
     let active = true;
     const handleWidgetUrl = (url: string) => {
       try {
@@ -433,6 +428,11 @@ function App() {
     const progress = monthLength ? Math.min(100, Math.round(elapsedDays / monthLength * 100)) : 0;
     return { year: workYear, month: workMonth, day, monthName, currentRecord, previousRecord, currentServices, previousServices, currentStats, previousStats, comparisonCurrentStats, comparisonPreviousStats, comparisonElapsedDays, monthLength, remainingDays, progress };
   }, [store, todayTick, todayLabel.month]);
+  useEffect(() => {
+    void NativeWidget.updateRemainingDays({
+      remainingDays: homeCalendar.remainingDays
+    }).catch((error) => console.warn('به‌روزرسانی ویجت سیربوک انجام نشد:', error));
+  }, [homeCalendar.remainingDays, todayTick]);
   const previousPassengerCount = homeCalendar.previousStats.passengerCount; const currentPassengerCount = homeCalendar.currentStats.passengerCount; const trainBoardX = previousPassengerCount === 0 ? 310 : Math.max(54, 310 - previousPassengerCount * 8); const trainFrontX = Math.max(-55, previousPassengerCount > 0 ? 354 + (trainBoardX - 354) * (currentPassengerCount / previousPassengerCount) : 354 - currentPassengerCount * 8);
    const monthServices = useMemo(() => store.services.filter((item) => item.monthId === monthId).sort(compareServices), [store.services, monthId]);
   const filteredServices = useMemo(() => { const query = normalizeSearch(search); const visible = query ? monthServices.filter((service) => normalizeSearch([service.colleague, service.startDate, service.endDate, service.startTrain, service.endTrain, service.dutyType].join(' ')).includes(query)) : monthServices; return [...visible].sort((a, b) => b.number - a.number || a.id.localeCompare(b.id)); }, [monthServices, search]);
