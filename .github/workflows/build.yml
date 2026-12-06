@@ -591,7 +591,6 @@ jobs:
           cat > "$PACKAGE_DIR/SeyrbookWidgetProvider.java" <<JAVA
           package $PACKAGE;
 
-          import android.app.AlarmManager;
           import android.app.PendingIntent;
           import android.appwidget.AppWidgetManager;
           import android.appwidget.AppWidgetProvider;
@@ -619,75 +618,20 @@ jobs:
           public class SeyrbookWidgetProvider extends AppWidgetProvider {
               @Override
               public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-                  scheduleMinuteUpdates(context);
                   updateAll(context);
-              }
-
-              @Override
-              public void onEnabled(Context context) {
-                  scheduleMinuteUpdates(context);
-              }
-
-              @Override
-              public void onDisabled(Context context) {
-                  cancelMinuteUpdates(context);
               }
 
               @Override
               public void onReceive(Context context, Intent intent) {
                   super.onReceive(context, intent);
                   String event = intent == null ? null : intent.getAction();
-                  if ("com.appbuilder.aab16a2ba.WIDGET_MINUTE_TICK".equals(event)) {
-                      updateAll(context);
-                      scheduleMinuteUpdates(context);
-                  } else if ("android.intent.action.MY_PACKAGE_REPLACED".equals(event) || Intent.ACTION_DATE_CHANGED.equals(event)
-                      || Intent.ACTION_TIME_CHANGED.equals(event) || Intent.ACTION_TIMEZONE_CHANGED.equals(event)
+                  if ("android.intent.action.MY_PACKAGE_REPLACED".equals(event)
+                      || Intent.ACTION_DATE_CHANGED.equals(event)
+                      || Intent.ACTION_TIME_CHANGED.equals(event)
+                      || Intent.ACTION_TIMEZONE_CHANGED.equals(event)
                       || Intent.ACTION_BOOT_COMPLETED.equals(event)) {
-                      scheduleMinuteUpdates(context);
                       updateAll(context);
                   }
-              }
-
-              private static void scheduleMinuteUpdates(Context context) {
-                  AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-                  if (alarmManager == null) return;
-                  Intent intent = new Intent(context, SeyrbookWidgetProvider.class);
-                  intent.setAction("com.appbuilder.aab16a2ba.WIDGET_MINUTE_TICK");
-                  int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
-                  PendingIntent pendingIntent = PendingIntent.getBroadcast(context, 701, intent, flags);
-                  // Schedule a one-shot alarm at the next wall-clock minute boundary.
-                  // Re-arm after each tick; setRepeating() is inexact on modern Android
-                  // and can drift to one minute after the displayed clock has changed.
-                  long now = System.currentTimeMillis();
-                  long nextMinute = ((now / 60000L) + 1L) * 60000L;
-                  alarmManager.cancel(pendingIntent);
-                  try {
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-                          // Exact alarms are not allowed; use the best-effort fallback.
-                          alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pendingIntent);
-                      } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-                          // Do not use setExactAndAllowWhileIdle for a per-minute clock:
-                          // Android rate-limits allow-while-idle alarms and can defer them.
-                          // setExact keeps minute updates aligned while the device is active.
-                          alarmManager.setExact(AlarmManager.RTC_WAKEUP, nextMinute, pendingIntent);
-                      } else {
-                          alarmManager.set(AlarmManager.RTC_WAKEUP, nextMinute, pendingIntent);
-                      }
-                  } catch (SecurityException exception) {
-                      // Keep the widget updating if exact-alarm access is unavailable.
-                      alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pendingIntent);
-                  }
-              }
-
-              private static void cancelMinuteUpdates(Context context) {
-                  AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-                  if (alarmManager == null) return;
-                  Intent intent = new Intent(context, SeyrbookWidgetProvider.class);
-                  intent.setAction("com.appbuilder.aab16a2ba.WIDGET_MINUTE_TICK");
-                  int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
-                  alarmManager.cancel(PendingIntent.getBroadcast(context, 701, intent, flags));
               }
 
               public static long todayDayNumber() {
@@ -780,10 +724,6 @@ jobs:
                       // Keep 52sp as the reference size on a 384dp-wide phone (Galaxy A36).
                       // Only the clock scales with screen width; date and bottom row stay untouched.
                       float screenWidthDp = metrics.widthPixels / metrics.density;
-                      // Render the clock with the bundled Vazir font as a bitmap so launchers
-                      // cannot replace its typeface. AlarmManager refreshes it once per minute.
-                      String clockText = persianDigits(new SimpleDateFormat("HH:mm", Locale.US).format(new Date()));
-                      views.setImageViewBitmap(R.id.widget_clock, renderVazirCompact(context, clockText, 55f, false));
                       views.setImageViewBitmap(R.id.widget_remaining_label, renderVazirCompact(context, remainingText + " روز تا پایان کارکرد", 13f, true));
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
                       manager.updateAppWidget(id, views);
@@ -832,13 +772,20 @@ jobs:
                   android:layout_height="wrap_content"
                   android:layout_marginTop="10dp"
                   android:contentDescription="تاریخ"/>
-              <ImageView
+              <TextClock
                   android:id="@+id/widget_clock"
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
                   android:layout_weight="1"
                   android:gravity="center"
-                  android:scaleType="center"
+                  android:fontFamily="sans-serif"
+                  android:textColor="#FFFFFF"
+                  android:textSize="55sp"
+                  android:textStyle="normal"
+                  android:textDirection="ltr"
+                  android:textLocale="en-US-u-nu-latn"
+                  android:format24Hour="HH:mm"
+                  android:format12Hour="HH:mm"
                   android:contentDescription="ساعت"/>
               <LinearLayout
                   android:layout_width="wrap_content"
@@ -910,8 +857,6 @@ jobs:
               content = content.replace("<application", '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application', 1)
           if "android.permission.RECEIVE_BOOT_COMPLETED" not in content:
               content = content.replace("<application", '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <application', 1)
-          if "android.permission.SCHEDULE_EXACT_ALARM" not in content:
-              content = content.replace("<application", '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <application', 1)
           if "SeyrbookWidgetProvider" not in content:
               content = content.replace("</application>", receiver + "\n    </application>")
           manifest.write_text(content, encoding="utf-8")
@@ -1068,8 +1013,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100018
-                  versionName "1.0.18"
+                  versionCode 100019
+                  versionName "1.0.19"
               }
               signingConfigs {
                   release {
@@ -1114,7 +1059,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100018' versionName='1.0.18'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100019' versionName='1.0.19'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
