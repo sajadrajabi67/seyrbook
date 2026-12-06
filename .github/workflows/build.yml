@@ -598,6 +598,9 @@ jobs:
           import android.net.Uri;
           import android.os.Build;
           import android.widget.RemoteViews;
+          import java.text.SimpleDateFormat;
+          import java.util.Date;
+          import java.util.Locale;
 
           public class SeyrbookWidgetProvider extends AppWidgetProvider {
               @Override
@@ -605,19 +608,33 @@ jobs:
                   updateAll(context);
               }
 
+              @Override
+              public void onReceive(Context context, Intent intent) {
+                  super.onReceive(context, intent);
+                  String event = intent == null ? null : intent.getAction();
+                  if (Intent.ACTION_DATE_CHANGED.equals(event) || Intent.ACTION_TIME_CHANGED.equals(event)
+                      || Intent.ACTION_TIMEZONE_CHANGED.equals(event)) updateAll(context);
+              }
+
+              private static String persianDate() {
+                  Locale locale = Locale.forLanguageTag("fa-IR-u-ca-persian");
+                  return new SimpleDateFormat("EEEE، d MMMM yyyy", locale).format(new Date());
+              }
+
               public static void updateAll(Context context) {
                   AppWidgetManager manager = AppWidgetManager.getInstance(context);
                   ComponentName component = new ComponentName(context, SeyrbookWidgetProvider.class);
                   int[] ids = manager.getAppWidgetIds(component);
                   android.content.SharedPreferences prefs = context.getSharedPreferences("seyrbook_widget", 0);
-                  String month = prefs.getString("monthLabel", "ماه جاری");
                   String count = prefs.getString("serviceCount", "۰");
-                  String work = prefs.getString("workDuration", "۰۰:۰۰");
+                  String hours = prefs.getString("hours", "۰");
+                  String minutes = prefs.getString("minutes", "۰");
                   for (int id : ids) {
                       RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.seyrbook_widget);
-                      views.setTextViewText(R.id.widget_month, month);
+                      views.setTextViewText(R.id.widget_date, persianDate());
                       views.setTextViewText(R.id.widget_service_count, count);
-                      views.setTextViewText(R.id.widget_work_duration, work);
+                      views.setTextViewText(R.id.widget_hours, hours);
+                      views.setTextViewText(R.id.widget_minutes, minutes);
                       views.setOnClickPendingIntent(R.id.widget_register, action(context, "register", 101));
                       views.setOnClickPendingIntent(R.id.widget_assistant, action(context, "assistant", 102));
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
