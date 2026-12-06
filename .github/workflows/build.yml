@@ -601,6 +601,13 @@ jobs:
           import android.os.Build;
           import android.util.TypedValue;
           import android.widget.RemoteViews;
+          import android.graphics.Bitmap;
+          import android.graphics.Canvas;
+          import android.text.Layout;
+          import android.text.StaticLayout;
+          import android.text.TextPaint;
+          import android.graphics.Typeface;
+          import androidx.core.content.res.ResourcesCompat;
           import java.text.NumberFormat;
           import java.text.SimpleDateFormat;
           import java.util.Calendar;
@@ -652,6 +659,19 @@ jobs:
                   return new SimpleDateFormat("HH:mm", locale).format(new Date());
               }
 
+              private static Bitmap renderVazir(Context context, String value, float sp, boolean medium) {
+                  TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
+                  paint.setColor(android.graphics.Color.WHITE);
+                  paint.setTextSize(sp * context.getResources().getDisplayMetrics().scaledDensity);
+                  Typeface typeface = ResourcesCompat.getFont(context, medium ? R.font.vazir_medium : R.font.vazir_regular);
+                  paint.setTypeface(typeface != null ? typeface : Typeface.DEFAULT);
+                  int width = Math.max(1, context.getResources().getDisplayMetrics().widthPixels - (int)(36 * context.getResources().getDisplayMetrics().density));
+                  StaticLayout layout = new StaticLayout(value, paint, width, Layout.Alignment.ALIGN_CENTER, 1.0f, 0f, false);
+                  Bitmap bitmap = Bitmap.createBitmap(width, Math.max(1, layout.getHeight()), Bitmap.Config.ARGB_8888);
+                  layout.draw(new Canvas(bitmap));
+                  return bitmap;
+              }
+
               public static void updateAll(Context context) {
                   AppWidgetManager manager = AppWidgetManager.getInstance(context);
                   ComponentName component = new ComponentName(context, SeyrbookWidgetProvider.class);
@@ -665,14 +685,10 @@ jobs:
 
                   for (int id : ids) {
                       RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.seyrbook_widget);
-                      views.setTextViewText(R.id.widget_date, persianDate());
-                      views.setTextViewText(R.id.widget_clock, currentTime());
-                      views.setTextViewText(R.id.widget_remaining_value, remainingText);
-                      views.setTextViewText(R.id.widget_remaining_label, "روز تا پایان کارکرد");
-                      views.setTextViewTextSize(R.id.widget_date, TypedValue.COMPLEX_UNIT_SP, 15f);
-                      views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, 56f);
-                      views.setTextViewTextSize(R.id.widget_remaining_value, TypedValue.COMPLEX_UNIT_SP, 16f);
-                      views.setTextViewTextSize(R.id.widget_remaining_label, TypedValue.COMPLEX_UNIT_SP, 13f);
+                      views.setImageViewBitmap(R.id.widget_date, renderVazir(context, persianDate(), 15f, true));
+                      views.setImageViewBitmap(R.id.widget_clock, renderVazir(context, currentTime(), 56f, true));
+                      views.setImageViewBitmap(R.id.widget_remaining_value, renderVazir(context, remainingText, 16f, true));
+                      views.setImageViewBitmap(R.id.widget_remaining_label, renderVazir(context, "روز تا پایان کارکرد", 13f, false));
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
                       manager.updateAppWidget(id, views);
                   }
@@ -727,31 +743,19 @@ jobs:
               android:layoutDirection="rtl"
               android:background="@drawable/seyrbook_widget_background"
               android:padding="9dp">
-              <TextView
+              <ImageView
                   android:id="@+id/widget_date"
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
-                  android:gravity="center"
                   android:layout_marginTop="10dp"
-                  android:singleLine="true"
-                  android:includeFontPadding="false"
-                  android:text="یکشنبه ۱۸ مهر ۴۰۵"
-                  android:textColor="#FFFFFF"
-                  android:textSize="15sp"
-                  android:fontFamily="@font/vazir_medium"/>
-              <TextView
+                  android:contentDescription="تاریخ"/>
+              <ImageView
                   android:id="@+id/widget_clock"
                   android:layout_width="match_parent"
-                  android:layout_height="0dp"
+                  android:layout_height="wrap_content"
                   android:layout_weight="1"
                   android:gravity="center"
-                  android:singleLine="true"
-                  android:includeFontPadding="false"
-                  android:text="۱۹:۳۰"
-                  android:textColor="#FFFFFF"
-                  android:textSize="56sp"
-                  android:textStyle="bold"
-                  android:fontFamily="@font/vazir_medium"/>
+                  android:contentDescription="ساعت"/>
               <LinearLayout
                   android:layout_width="wrap_content"
                   android:layout_height="wrap_content"
@@ -763,26 +767,17 @@ jobs:
                   android:paddingEnd="10dp"
                   android:paddingTop="6dp"
                   android:paddingBottom="6dp">
-                  <TextView
+                  <ImageView
                       android:id="@+id/widget_remaining_value"
                       android:layout_width="wrap_content"
                       android:layout_height="wrap_content"
-                      android:includeFontPadding="false"
-                      android:text="۱۵"
-                      android:textColor="#FFFFFF"
-                      android:textSize="16sp"
-                      android:textStyle="bold"
-                      android:fontFamily="@font/vazir_medium"/>
-                  <TextView
+                      android:contentDescription="تعداد روز"/>
+                  <ImageView
                       android:id="@+id/widget_remaining_label"
                       android:layout_width="wrap_content"
                       android:layout_height="wrap_content"
                       android:layout_marginStart="5dp"
-                      android:includeFontPadding="false"
-                      android:text="روز تا پایان کارکرد"
-                      android:textColor="#FFFFFF"
-                      android:textSize="13sp"
-                      android:fontFamily="@font/vazir_regular"/>
+                      android:contentDescription="روز تا پایان کارکرد"/>
               </LinearLayout>
           </LinearLayout>
           XML
