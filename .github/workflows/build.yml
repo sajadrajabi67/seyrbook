@@ -712,7 +712,7 @@ jobs:
                           android:text="یکشنبه، ۱۵ آذر ۱۴۰۵"
                           android:fontFamily="@font/vazirmatn_regular"
                           android:textColor="#D4AF37"
-                          android:textSize="11sp"
+                          android:textSize="12sp"
                           android:gravity="end"/>
                       <TextClock
                           android:id="@+id/widget_clock"
@@ -720,7 +720,7 @@ jobs:
                           android:layout_height="wrap_content"
                           android:format24Hour="HH:mm"
                           android:format12Hour="HH:mm"
-                          android:textLocale="fa_IR"
+                          android:textLocale="fa-IR"
                           android:fontFamily="@font/vazirmatn_regular"
                           android:textColor="#FFFFFF"
                           android:textSize="22sp"
