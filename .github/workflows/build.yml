@@ -779,7 +779,7 @@ jobs:
                   android:format12Hour="HH:mm"
                   android:textColor="#FFFFFFFF"
                   android:textSize="55sp"
-                  android:fontFamily="@font/vazir_medium"
+                  android:fontFamily="sans-serif"
                   android:contentDescription="ساعت"/>
               <LinearLayout
                   android:layout_width="wrap_content"
