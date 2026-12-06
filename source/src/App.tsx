@@ -227,7 +227,7 @@ type NativeClipboardPlugin = { readText(): Promise<{ text: string }> };
 const NativeClipboard = registerPlugin<NativeClipboardPlugin>('NativeClipboard');
 type NativeSpeechRecognitionPlugin = { listen(): Promise<{ text: string }> };
 const NativeSpeechRecognition = registerPlugin<NativeSpeechRecognitionPlugin>('NativeSpeechRecognition');
-type NativeWidgetPlugin = { updateSummary(options: { dateLabel: string; serviceCount: string; hours: string; minutes: string }): Promise<void> };
+type NativeWidgetPlugin = { updateSummary(options: { serviceCount: string; hours: string; minutes: string }): Promise<void> };
 const NativeWidget = registerPlugin<NativeWidgetPlugin>('NativeWidget');
 type WrsConnectorPlugin = {
   startLogin(options: { username: string; password: string }): Promise<{ status: string }>;
@@ -334,12 +334,8 @@ function App() {
   const confirmPendingDeletion = () => { if (!pendingDeletion) return; if (pendingDeletion.kind === 'leave') { const id = pendingDeletion.id; updateStore((current) => ({ ...current, leaves: current.leaves.filter((item) => item.id !== id) })); if (editingLeaveId === id) { setEditingLeaveId(null); setLeaveDate(''); } setNotice('مرخصی حذف شد.', 'success'); } else { const field = pendingDeletion.field; try { localStorage.setItem(field === 'fullName' ? REPORT_NAME_KEY : REPORT_CODE_KEY, ''); if (field === 'fullName') setSavedName(''); else setSavedCode(''); setReportInfo((current) => ({ ...current, [field]: '' })); setNotice(field === 'fullName' ? 'نام حذف شد.' : 'کد انحصاری حذف شد.', 'success'); } catch { setNotice('حذف اطلاعات ذخیره‌شده در این دستگاه ممکن نشد.', 'error'); } } setPendingDeletion(null); setModal(null); };
   useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(store)), [store]);
   useEffect(() => {
-    const now = new Date();
     const today = todayJalali();
     const todayNumber = jalaliDayNumber(today.year, today.month, today.day);
-    const dateLabel = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
-      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
-    }).format(now);
     // Widget figures are derived from the existing service records only.
     // Do not create or modify a second service store or change service calculations.
     const completedServices = store.services.filter((service) => {
@@ -348,7 +344,6 @@ function App() {
     });
     const totalMinutes = completedServices.reduce((sum, service) => sum + parseDuration(service.workDuration), 0);
     void NativeWidget.updateSummary({
-      dateLabel,
       serviceCount: toFa(completedServices.length),
       hours: toFa(Math.floor(totalMinutes / 60)),
       minutes: toFa(totalMinutes % 60)
