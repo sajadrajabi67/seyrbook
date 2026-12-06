@@ -689,31 +689,38 @@ jobs:
                   float requestedSize = sp * context.getResources().getDisplayMetrics().scaledDensity;
                   paint.setTextSize(requestedSize);
 
-                  // Find the widest possible time once, then fit by changing font size only.
-                  // Never scale the X axis: Persian digits must keep their natural proportions.
+                  // Reserve identical-width cells for every digit so the clock's
+                  // overall visual size never changes when the minute changes.
                   String digits = "۰۱۲۳۴۵۶۷۸۹";
-                  float widest = 0f;
-                  for (int hour = 0; hour < 24; hour++) {
-                      for (int minute = 0; minute < 60; minute++) {
-                          String raw = String.format(Locale.US, "%02d:%02d", hour, minute);
-                          StringBuilder localized = new StringBuilder();
-                          for (int i = 0; i < raw.length(); i++) {
-                              char ch = raw.charAt(i);
-                              localized.append(ch >= '0' && ch <= '9' ? digits.charAt(ch - '0') : ch);
-                          }
-                          widest = Math.max(widest, paint.measureText(localized.toString()));
-                      }
+                  float digitCell = 0f;
+                  for (int i = 0; i < digits.length(); i++) {
+                      digitCell = Math.max(digitCell, paint.measureText(digits.substring(i, i + 1)));
                   }
-                  if (widest > width - 4) {
-                      paint.setTextSize(requestedSize * (width - 4f) / widest);
+                  float colonWidth = paint.measureText(":");
+                  float fixedTextWidth = digitCell * 4f + colonWidth;
+                  if (fixedTextWidth > width - 4f) {
+                      paint.setTextSize(requestedSize * (width - 4f) / fixedTextWidth);
+                      digitCell = 0f;
+                      for (int i = 0; i < digits.length(); i++) {
+                          digitCell = Math.max(digitCell, paint.measureText(digits.substring(i, i + 1)));
+                      }
+                      colonWidth = paint.measureText(":");
+                      fixedTextWidth = digitCell * 4f + colonWidth;
                   }
 
                   android.graphics.Paint.FontMetrics metrics = paint.getFontMetrics();
                   int height = Math.max(1, (int) Math.ceil(metrics.descent - metrics.ascent) + 8);
                   Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
                   Canvas canvas = new Canvas(bitmap);
-                  float measured = paint.measureText(value);
-                  canvas.drawText(value, Math.max(0f, (width - measured) / 2f), 4f - metrics.ascent, paint);
+                  float x = (width - fixedTextWidth) / 2f;
+                  float baseline = 4f - metrics.ascent;
+                  for (int i = 0; i < value.length() && i < 5; i++) {
+                      String glyph = value.substring(i, i + 1);
+                      float cellWidth = glyph.equals(":") ? colonWidth : digitCell;
+                      float glyphWidth = paint.measureText(glyph);
+                      canvas.drawText(glyph, x + (cellWidth - glyphWidth) / 2f, baseline, paint);
+                      x += cellWidth;
+                  }
                   return bitmap;
               }
 
