@@ -754,7 +754,11 @@ jobs:
                       // The renderer draws a single line and fits text to this width.
                       int textWidthPx = Math.max(1, (int)(widgetWidthDp * metrics.density) - (int)(18 * metrics.density));
                       views.setImageViewBitmap(R.id.widget_date, renderVazir(context, persianDate(), 16f, true, textWidthPx));
-                      views.setImageViewBitmap(R.id.widget_clock, renderClock(context, currentTime(), 52f, textWidthPx));
+                      // Keep 52sp as the reference size on a 384dp-wide phone (Galaxy A36).
+                      // Only the clock scales with screen width; date and bottom row stay untouched.
+                      float screenWidthDp = metrics.widthPixels / metrics.density;
+                      float dynamicClockSp = Math.max(40f, Math.min(64f, 52f * screenWidthDp / 384f));
+                      views.setImageViewBitmap(R.id.widget_clock, renderClock(context, currentTime(), dynamicClockSp, textWidthPx));
                       views.setImageViewBitmap(R.id.widget_remaining_label, renderVazirCompact(context, remainingText + " روز تا پایان کارکرد", 13f, true));
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
                       manager.updateAppWidget(id, views);
