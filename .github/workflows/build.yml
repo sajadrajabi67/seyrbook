@@ -628,7 +628,7 @@ jobs:
               public void onReceive(Context context, Intent intent) {
                   super.onReceive(context, intent);
                   String event = intent == null ? null : intent.getAction();
-                  if (CLOCK_TICK.equals(event) || Intent.ACTION_DATE_CHANGED.equals(event)
+                  if ("android.intent.action.MY_PACKAGE_REPLACED".equals(event) || CLOCK_TICK.equals(event) || Intent.ACTION_DATE_CHANGED.equals(event)
                       || Intent.ACTION_TIME_CHANGED.equals(event) || Intent.ACTION_TIMEZONE_CHANGED.equals(event)) {
                       updateAll(context);
                   }
@@ -660,13 +660,13 @@ jobs:
                   return new SimpleDateFormat("HH:mm", locale).format(new Date());
               }
 
-              private static Bitmap renderVazir(Context context, String value, float sp, boolean medium) {
+              private static Bitmap renderVazir(Context context, String value, float sp, boolean medium, int widthPx) {
                   TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
                   paint.setColor(android.graphics.Color.WHITE);
                   paint.setTextSize(sp * context.getResources().getDisplayMetrics().scaledDensity);
                   Typeface typeface = ResourcesCompat.getFont(context, medium ? R.font.vazir_medium : R.font.vazir_regular);
                   paint.setTypeface(typeface != null ? typeface : Typeface.DEFAULT);
-                  int width = Math.max(1, context.getResources().getDisplayMetrics().widthPixels - (int)(36 * context.getResources().getDisplayMetrics().density));
+                  int width = Math.max(1, widthPx);
                   StaticLayout layout = new StaticLayout(value, paint, width, Layout.Alignment.ALIGN_CENTER, 1.0f, 0f, false);
                   Bitmap bitmap = Bitmap.createBitmap(width, Math.max(1, layout.getHeight()), Bitmap.Config.ARGB_8888);
                   layout.draw(new Canvas(bitmap));
@@ -701,9 +701,17 @@ jobs:
 
                   for (int id : ids) {
                       RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.seyrbook_widget);
-                      views.setImageViewBitmap(R.id.widget_date, renderVazir(context, persianDate(), 18f, true));
-                      views.setImageViewBitmap(R.id.widget_clock, renderVazir(context, currentTime(), 62f, true));
-                      views.setImageViewBitmap(R.id.widget_remaining_label, renderVazirCompact(context, remainingText + " روز تا پایان کارکرد", 15f, true));
+                      android.util.SparseIntArray options = new android.util.SparseIntArray();
+                      android.os.Bundle widgetOptions = manager.getAppWidgetOptions(id);
+                      android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+                      int widgetWidthDp = widgetOptions == null ? 0 :
+                          widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+                      if (widgetWidthDp <= 0) widgetWidthDp = 110;
+                      int dateWidthPx = Math.max(1, (int)(widgetWidthDp * metrics.density) - (int)(18 * metrics.density));
+                      int clockWidthPx = Math.max(1, (int)(widgetWidthDp * metrics.density) - (int)(38 * metrics.density));
+                      views.setImageViewBitmap(R.id.widget_date, renderVazir(context, persianDate(), 16f, true, dateWidthPx));
+                      views.setImageViewBitmap(R.id.widget_clock, renderVazir(context, currentTime(), 44f, true, clockWidthPx));
+                      views.setImageViewBitmap(R.id.widget_remaining_label, renderVazirCompact(context, remainingText + " روز تا پایان کارکرد", 13f, true));
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
                       manager.updateAppWidget(id, views);
                   }
@@ -827,6 +835,7 @@ jobs:
                           <action android:name="android.intent.action.DATE_CHANGED" />
                           <action android:name="android.intent.action.TIME_SET" />
                           <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                       </intent-filter>
                       <meta-data
                           android:name="android.appwidget.provider"
