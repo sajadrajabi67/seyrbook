@@ -592,42 +592,53 @@ jobs:
           package $PACKAGE;
 
           import android.content.Context;
+          import android.text.InputFilter;
+          import android.text.Spanned;
           import android.util.AttributeSet;
           import android.widget.RemoteViews;
           import android.widget.TextClock;
-          import android.widget.TextView;
 
-          // Keep Android's native live clock updates while converting all localized digits to ASCII.
+          // Keep native TextClock scheduling and normalize localized digits before display.
           @RemoteViews.RemoteView
           public class LatinTextClock extends TextClock {
-              public LatinTextClock(Context context) { super(context); }
-              public LatinTextClock(Context context, AttributeSet attrs) { super(context, attrs); }
-              public LatinTextClock(Context context, AttributeSet attrs, int defStyleAttr) { super(context, attrs, defStyleAttr); }
+              public LatinTextClock(Context context) {
+                  super(context);
+                  installLatinDigitFilter();
+              }
 
-              private static CharSequence latinDigits(CharSequence input) {
-                  if (input == null) return null;
-                  StringBuilder output = new StringBuilder(input.length());
-                  for (int i = 0; i < input.length(); i++) {
-                      char ch = input.charAt(i);
-                      if (ch >= '\\u06F0' && ch <= '\\u06F9') {
-                          output.append((char) ('0' + ch - '\\u06F0'));
-                      } else if (ch >= '\\u0660' && ch <= '\\u0669') {
-                          output.append((char) ('0' + ch - '\\u0660'));
-                      } else {
-                          output.append(ch);
+              public LatinTextClock(Context context, AttributeSet attrs) {
+                  super(context, attrs);
+                  installLatinDigitFilter();
+              }
+
+              public LatinTextClock(Context context, AttributeSet attrs, int defStyleAttr) {
+                  super(context, attrs, defStyleAttr);
+                  installLatinDigitFilter();
+              }
+
+              private void installLatinDigitFilter() {
+                  setFilters(new InputFilter[] { new InputFilter() {
+                      @Override
+                      public CharSequence filter(CharSequence source, int start, int end,
+                                                 Spanned dest, int dstart, int dend) {
+                          if (source == null) return null;
+                          StringBuilder output = new StringBuilder(end - start);
+                          boolean changed = false;
+                          for (int i = start; i < end; i++) {
+                              char ch = source.charAt(i);
+                              if (ch >= '\\u06F0' && ch <= '\\u06F9') {
+                                  output.append((char) ('0' + ch - '\\u06F0'));
+                                  changed = true;
+                              } else if (ch >= '\\u0660' && ch <= '\\u0669') {
+                                  output.append((char) ('0' + ch - '\\u0660'));
+                                  changed = true;
+                              } else {
+                                  output.append(ch);
+                              }
+                          }
+                          return changed ? output.toString() : null;
                       }
-                  }
-                  return output;
-              }
-
-              @Override
-              public void setText(CharSequence text) {
-                  super.setText(latinDigits(text));
-              }
-
-              @Override
-              public void setText(CharSequence text, TextView.BufferType type) {
-                  super.setText(latinDigits(text), type);
+                  } });
               }
           }
           JAVA
