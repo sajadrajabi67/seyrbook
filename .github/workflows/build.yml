@@ -627,6 +627,7 @@ jobs:
                   String event = intent == null ? null : intent.getAction();
                   if ("android.intent.action.MY_PACKAGE_REPLACED".equals(event) || Intent.ACTION_DATE_CHANGED.equals(event)
                       || Intent.ACTION_TIME_CHANGED.equals(event) || Intent.ACTION_TIMEZONE_CHANGED.equals(event)
+                      || Intent.ACTION_BOOT_COMPLETED.equals(event)
                       || "com.seyrbook.widget.CLOCK_TICK".equals(event)) {
                       updateAll(context);
                   }
@@ -849,6 +850,8 @@ jobs:
                           <action android:name="android.intent.action.TIME_SET" />
                           <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                           <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="com.seyrbook.widget.CLOCK_TICK" />
                       </intent-filter>
                       <meta-data
                           android:name="android.appwidget.provider"
@@ -861,6 +864,8 @@ jobs:
               content = content.replace("<application", '    <queries>\n        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>\n        <intent>\n            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />\n        </intent>\n    </queries>\n    <application', 1)
           if "android.permission.RECORD_AUDIO" not in content:
               content = content.replace("<application", '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application', 1)
+          if "android.permission.RECEIVE_BOOT_COMPLETED" not in content:
+              content = content.replace("<application", '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <application', 1)
           if "SeyrbookWidgetProvider" not in content:
               content = content.replace("</application>", receiver + "\n    </application>")
           manifest.write_text(content, encoding="utf-8")
@@ -1017,8 +1022,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100010
-                  versionName "1.0.10"
+                  versionCode 100011
+                  versionName "1.0.11"
               }
               signingConfigs {
                   release {
@@ -1063,7 +1068,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100010' versionName='1.0.10'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100011' versionName='1.0.11'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
