@@ -672,10 +672,10 @@ jobs:
                       views.setTextViewText(R.id.widget_clock, currentTime());
                       views.setTextViewText(R.id.widget_remaining_value, remainingText);
                       views.setTextViewText(R.id.widget_remaining_label, "روز تا پایان کارکرد");
-                      views.setTextViewTextSize(R.id.widget_date, TypedValue.COMPLEX_UNIT_SP, 11f);
-                      views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, 46f);
+                      views.setTextViewTextSize(R.id.widget_date, TypedValue.COMPLEX_UNIT_SP, 15f);
+                      views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, 56f);
                       views.setTextViewTextSize(R.id.widget_remaining_value, TypedValue.COMPLEX_UNIT_SP, 16f);
-                      views.setTextViewTextSize(R.id.widget_remaining_label, TypedValue.COMPLEX_UNIT_SP, 10f);
+                      views.setTextViewTextSize(R.id.widget_remaining_label, TypedValue.COMPLEX_UNIT_SP, 13f);
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
                       manager.updateAppWidget(id, views);
                   }
@@ -735,12 +735,12 @@ jobs:
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
                   android:gravity="center"
-                  android:layout_marginTop="3dp"
+                  android:layout_marginTop="10dp"
                   android:singleLine="true"
                   android:includeFontPadding="false"
                   android:text="یکشنبه ۱۸ مهر ۴۰۵"
                   android:textColor="#FFFFFF"
-                  android:textSize="11sp"
+                  android:textSize="15sp"
                   android:fontFamily="@font/vazir_medium"/>
               <TextView
                   android:id="@+id/widget_clock"
@@ -752,7 +752,7 @@ jobs:
                   android:includeFontPadding="false"
                   android:text="۱۹:۳۰"
                   android:textColor="#FFFFFF"
-                  android:textSize="46sp"
+                  android:textSize="56sp"
                   android:textStyle="bold"
                   android:fontFamily="@font/vazir_medium"/>
               <LinearLayout
@@ -784,7 +784,7 @@ jobs:
                       android:includeFontPadding="false"
                       android:text="روز تا پایان کارکرد"
                       android:textColor="#FFFFFF"
-                      android:textSize="10sp"
+                      android:textSize="13sp"
                       android:fontFamily="@font/vazir_regular"/>
               </LinearLayout>
           </LinearLayout>
