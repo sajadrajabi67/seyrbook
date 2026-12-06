@@ -588,65 +588,13 @@ jobs:
           }
           JAVA
 
-          cat > "$PACKAGE_DIR/LatinTextClock.java" <<JAVA
-          package $PACKAGE;
 
-          import android.content.Context;
-          import android.text.InputFilter;
-          import android.text.Spanned;
-          import android.util.AttributeSet;
-          import android.widget.RemoteViews;
-          import android.widget.TextClock;
-
-          // Keep native TextClock scheduling and normalize localized digits before display.
-          @RemoteViews.RemoteView
-          public class LatinTextClock extends TextClock {
-              public LatinTextClock(Context context) {
-                  super(context);
-                  installLatinDigitFilter();
-              }
-
-              public LatinTextClock(Context context, AttributeSet attrs) {
-                  super(context, attrs);
-                  installLatinDigitFilter();
-              }
-
-              public LatinTextClock(Context context, AttributeSet attrs, int defStyleAttr) {
-                  super(context, attrs, defStyleAttr);
-                  installLatinDigitFilter();
-              }
-
-              private void installLatinDigitFilter() {
-                  setFilters(new InputFilter[] { new InputFilter() {
-                      @Override
-                      public CharSequence filter(CharSequence source, int start, int end,
-                                                 Spanned dest, int dstart, int dend) {
-                          if (source == null) return null;
-                          StringBuilder output = new StringBuilder(end - start);
-                          boolean changed = false;
-                          for (int i = start; i < end; i++) {
-                              char ch = source.charAt(i);
-                              if (ch >= '\\u06F0' && ch <= '\\u06F9') {
-                                  output.append((char) ('0' + ch - '\\u06F0'));
-                                  changed = true;
-                              } else if (ch >= '\\u0660' && ch <= '\\u0669') {
-                                  output.append((char) ('0' + ch - '\\u0660'));
-                                  changed = true;
-                              } else {
-                                  output.append(ch);
-                              }
-                          }
-                          return changed ? output.toString() : null;
-                      }
-                  } });
-              }
-          }
-          JAVA
 
           cat > "$PACKAGE_DIR/SeyrbookWidgetProvider.java" <<JAVA
           package $PACKAGE;
 
           import android.app.PendingIntent;
+          import android.app.AlarmManager;
           import android.appwidget.AppWidgetManager;
           import android.appwidget.AppWidgetProvider;
           import android.content.ComponentName;
@@ -674,6 +622,7 @@ jobs:
               @Override
               public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
                   updateAll(context);
+                  scheduleMinuteUpdates(context);
               }
 
               @Override
@@ -684,8 +633,10 @@ jobs:
                       || Intent.ACTION_DATE_CHANGED.equals(event)
                       || Intent.ACTION_TIME_CHANGED.equals(event)
                       || Intent.ACTION_TIMEZONE_CHANGED.equals(event)
-                      || Intent.ACTION_BOOT_COMPLETED.equals(event)) {
+                      || Intent.ACTION_BOOT_COMPLETED.equals(event)
+                      || "com.appbuilder.aab16a2ba.WIDGET_MINUTE_TICK".equals(event)) {
                       updateAll(context);
+                      scheduleMinuteUpdates(context);
                   }
               }
 
@@ -718,7 +669,34 @@ jobs:
                       .replace('9', '۹');
               }
 
-              private static Bitmap renderVazir(Context context, String value, float sp, boolean medium, int widthPx) {
+              private static Bitmap renderClock(Context context) {
+              String value = new SimpleDateFormat("HH:mm", Locale.US).format(new Date());
+              TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
+              paint.setColor(android.graphics.Color.WHITE);
+              paint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+              paint.setTextSize(55f * context.getResources().getDisplayMetrics().scaledDensity);
+              android.graphics.Paint.FontMetrics metrics = paint.getFontMetrics();
+              int width = Math.max(1, (int) Math.ceil(paint.measureText("00:00")) + 16);
+              int height = Math.max(1, (int) Math.ceil(metrics.descent - metrics.ascent) + 10);
+              Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+              Canvas canvas = new Canvas(bitmap);
+              canvas.drawText(value, (width - paint.measureText(value)) / 2f, 5f - metrics.ascent, paint);
+              return bitmap;
+          }
+
+          private static void scheduleMinuteUpdates(Context context) {
+              AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+              if (alarmManager == null) return;
+              Intent tick = new Intent(context, SeyrbookWidgetProvider.class);
+              tick.setAction("com.appbuilder.aab16a2ba.WIDGET_MINUTE_TICK");
+              int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+              PendingIntent pending = PendingIntent.getBroadcast(context, 701, tick, flags);
+              long nextMinute = (System.currentTimeMillis() / 60000L + 1L) * 60000L;
+              alarmManager.setRepeating(AlarmManager.RTC_WAKEUP, nextMinute, 60000L, pending);
+          }
+
+          private static Bitmap renderVazir(Context context, String value, float sp, boolean medium, int widthPx) {
                   TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
                   paint.setColor(android.graphics.Color.WHITE);
                   Typeface typeface = ResourcesCompat.getFont(context, medium ? R.font.vazir_medium : R.font.vazir_regular);
@@ -775,6 +753,7 @@ jobs:
                       // Use the full inner card width for both text rows.
                       // The renderer draws a single line and fits text to this width.
                       int textWidthPx = Math.max(1, (int)(widgetWidthDp * metrics.density) - (int)(18 * metrics.density));
+                      views.setImageViewBitmap(R.id.widget_clock, renderClock(context));
                       views.setImageViewBitmap(R.id.widget_date, renderVazir(context, persianDate(), 16f, true, textWidthPx));
                       // Keep 52sp as the reference size on a 384dp-wide phone (Galaxy A36).
                       // Only the clock scales with screen width; date and bottom row stay untouched.
@@ -827,20 +806,12 @@ jobs:
                   android:layout_height="wrap_content"
                   android:layout_marginTop="10dp"
                   android:contentDescription="تاریخ"/>
-              <com.appbuilder.aab16a2ba.LatinTextClock
+              <ImageView
                   android:id="@+id/widget_clock"
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
                   android:layout_weight="1"
-                  android:gravity="center"
-                  android:fontFamily="sans-serif"
-                  android:textColor="#FFFFFF"
-                  android:textSize="55sp"
-                  android:textStyle="normal"
-                  android:textDirection="ltr"
-                  android:textLocale="en-US"
-                  android:format24Hour="HH:mm"
-                  android:format12Hour="HH:mm"
+                  android:scaleType="center"
                   android:contentDescription="ساعت"/>
               <LinearLayout
                   android:layout_width="wrap_content"
@@ -1068,8 +1039,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100021
-                  versionName "1.0.21"
+                  versionCode 100022
+                  versionName "1.0.22"
               }
               signingConfigs {
                   release {
@@ -1114,7 +1085,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100021' versionName='1.0.21'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100022' versionName='1.0.22'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
