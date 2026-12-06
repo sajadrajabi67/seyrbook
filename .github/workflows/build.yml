@@ -569,13 +569,14 @@ jobs:
           public class NativeWidgetPlugin extends Plugin {
               @PluginMethod
               public void updateSummary(PluginCall call) {
-                  String monthLabel = call.getString("monthLabel", "ماه جاری");
                   String serviceCount = call.getString("serviceCount", "۰");
-                  String workDuration = call.getString("workDuration", "۰۰:۰۰");
+                  String hours = call.getString("hours", "۰");
+                  String minutes = call.getString("minutes", "۰");
+                  // Presentation cache only; service records remain in the existing app store.
                   getContext().getSharedPreferences("seyrbook_widget", 0).edit()
-                      .putString("monthLabel", monthLabel)
                       .putString("serviceCount", serviceCount)
-                      .putString("workDuration", workDuration)
+                      .putString("hours", hours)
+                      .putString("minutes", minutes)
                       .apply();
                   SeyrbookWidgetProvider.updateAll(getContext());
                   JSObject result = new JSObject();
