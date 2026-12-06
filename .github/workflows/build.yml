@@ -718,7 +718,7 @@ jobs:
                       // The renderer draws a single line and fits text to this width.
                       int textWidthPx = Math.max(1, (int)(widgetWidthDp * metrics.density) - (int)(18 * metrics.density));
                       views.setImageViewBitmap(R.id.widget_date, renderVazir(context, persianDate(), 16f, true, textWidthPx));
-                      views.setImageViewBitmap(R.id.widget_clock, renderVazir(context, currentTime(), 49f, true, textWidthPx));
+                      views.setImageViewBitmap(R.id.widget_clock, renderVazir(context, currentTime(), 52f, true, textWidthPx));
                       views.setImageViewBitmap(R.id.widget_remaining_label, renderVazirCompact(context, remainingText + " روز تا پایان کارکرد", 13f, true));
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
                       manager.updateAppWidget(id, views);
