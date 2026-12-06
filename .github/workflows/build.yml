@@ -624,7 +624,7 @@ jobs:
                       android.icu.util.ULocale locale = android.icu.util.ULocale.forLanguageTag("fa-IR-u-ca-persian-nu-arabext");
                       android.icu.text.SimpleDateFormat formatter =
                           new android.icu.text.SimpleDateFormat("EEEE، d MMMM yyyy", locale);
-                      formatter.setCalendar(new android.icu.util.PersianCalendar(locale));
+                      formatter.setCalendar(android.icu.util.Calendar.getInstance(locale));
                       return formatter.format(now);
                   }
                   Locale locale = Locale.forLanguageTag("fa-IR-u-ca-persian-nu-arabext");
