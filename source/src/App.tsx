@@ -354,8 +354,20 @@ function App() {
     const handleWidgetUrl = (url: string) => {
       try {
         const target = new URL(url).searchParams.get('target');
-        if (target === 'register') { setMonthAction('new'); setPage('months'); }
-        else if (target === 'assistant') setPage('seer');
+        if (target === 'register') {
+          setMonthAction('new');
+          const parts = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: 'long' }).formatToParts(new Date());
+          const monthName = parts.find((part) => part.type === 'month')?.value || '';
+          const year = parts.find((part) => part.type === 'year')?.value || '';
+          const currentMonth = loadStore().months.find((item) => normalizeSearch(item.name).includes(normalizeSearch(monthName)) && normalizeSearch(item.name).includes(normalizeSearch(year)));
+          if (currentMonth) {
+            setMonthId(currentMonth.id);
+            setChooserFromList(false);
+            setPage('choose-service');
+          } else {
+            setPage('months');
+          }
+        } else if (target === 'assistant') setPage('seer');
       } catch (error) { console.warn('نشانی ویجت سیربوک معتبر نیست:', error); }
     };
     void CapacitorApp.getLaunchUrl().then((launch) => { if (active && launch?.url) handleWidgetUrl(launch.url); }).catch(() => undefined);
