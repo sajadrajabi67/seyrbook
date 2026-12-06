@@ -798,6 +798,7 @@ jobs:
                   android:layout_weight="1"
                   android:gravity="center"
                   android:fontFamily="sans-serif"
+                  android:textLocale="en-US"
                   android:textColor="#FFFFFF"
                   android:textSize="55sp"
                   android:textStyle="normal"
@@ -1031,8 +1032,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100023
-                  versionName "1.0.23"
+                  versionCode 100024
+                  versionName "1.0.24"
               }
               signingConfigs {
                   release {
