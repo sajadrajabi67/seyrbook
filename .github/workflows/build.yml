@@ -554,15 +554,12 @@ jobs:
 
           # Add the first native Android 2x2 home-screen widget.
           mkdir -p "$PWD/android/app/src/main/res/layout" "$PWD/android/app/src/main/res/xml" "$PWD/android/app/src/main/res/drawable" "$PWD/android/app/src/main/res/values" "$PWD/android/app/src/main/res/font"
-          # Install the original Vazir font package and bundle its TTF files locally.
-          npm install --no-save --ignore-scripts vazir-font
-          VAZIR_REGULAR="$(find node_modules/vazir-font -type f \( -name 'Vazir-Regular.ttf' -o -name 'Vazir.ttf' \) -print -quit)"
-          test -n "$VAZIR_REGULAR"
-          cp "$VAZIR_REGULAR" "$PWD/android/app/src/main/res/font/vazir_regular.ttf"
-          VAZIR_MEDIUM="$(find node_modules/vazir-font -type f -name 'Vazir-Medium.ttf' -print -quit)"
-          if [ -n "$VAZIR_MEDIUM" ]; then cp "$VAZIR_MEDIUM" "$PWD/android/app/src/main/res/font/vazir_medium.ttf"; else cp "$VAZIR_REGULAR" "$PWD/android/app/src/main/res/font/vazir_medium.ttf"; fi
+          # Bundle the exact original Vazir 30.1.0 TTF files (not Vazirmatn or a system fallback).
+          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/npm/vazir-font@30.1.0/dist/Vazir-Regular.ttf" -o "$PWD/android/app/src/main/res/font/vazir_regular.ttf"
+          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/npm/vazir-font@30.1.0/dist/Vazir-Medium.ttf" -o "$PWD/android/app/src/main/res/font/vazir_medium.ttf"
           test -s "$PWD/android/app/src/main/res/font/vazir_regular.ttf"
           test -s "$PWD/android/app/src/main/res/font/vazir_medium.ttf"
+          file "$PWD/android/app/src/main/res/font/vazir_regular.ttf" "$PWD/android/app/src/main/res/font/vazir_medium.ttf"
 
           cat > "$PACKAGE_DIR/NativeWidgetPlugin.java" <<JAVA
           package $PACKAGE;
