@@ -869,6 +869,7 @@ jobs:
                           <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                           <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                           <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="com.appbuilder.aab16a2ba.WIDGET_MINUTE_TICK" />
                       </intent-filter>
                       <meta-data
                           android:name="android.appwidget.provider"
