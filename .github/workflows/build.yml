@@ -663,13 +663,13 @@ jobs:
                   long nextMinute = ((now / 60000L) + 1L) * 60000L;
                   alarmManager.cancel(pendingIntent);
                   try {
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-                              alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pendingIntent);
-                          } else {
-                              alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pendingIntent);
-                          }
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                          // Exact alarms are not allowed; use the best-effort fallback.
+                          alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pendingIntent);
                       } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                          // Do not use setExactAndAllowWhileIdle for a per-minute clock:
+                          // Android rate-limits allow-while-idle alarms and can defer them.
+                          // setExact keeps minute updates aligned while the device is active.
                           alarmManager.setExact(AlarmManager.RTC_WAKEUP, nextMinute, pendingIntent);
                       } else {
                           alarmManager.set(AlarmManager.RTC_WAKEUP, nextMinute, pendingIntent);
@@ -1068,8 +1068,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100017
-                  versionName "1.0.17"
+                  versionCode 100018
+                  versionName "1.0.18"
               }
               signingConfigs {
                   release {
@@ -1114,7 +1114,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100017' versionName='1.0.17'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100018' versionName='1.0.18'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
