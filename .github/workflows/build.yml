@@ -554,10 +554,10 @@ jobs:
 
           # Add the first native Android 2x2 home-screen widget.
           mkdir -p "$PWD/android/app/src/main/res/layout" "$PWD/android/app/src/main/res/xml" "$PWD/android/app/src/main/res/drawable" "$PWD/android/app/src/main/res/values" "$PWD/android/app/src/main/res/font"
-          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-Regular.ttf" -o "$PWD/android/app/src/main/res/font/vazirmatn_regular.ttf"
-          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-Medium.ttf" -o "$PWD/android/app/src/main/res/font/vazirmatn_medium.ttf"
-          test -s "$PWD/android/app/src/main/res/font/vazirmatn_regular.ttf"
-          test -s "$PWD/android/app/src/main/res/font/vazirmatn_medium.ttf"
+          curl -L --fail --retry 3 "https://rastikerdar.github.io/vazir-font/dist/Vazir-Regular.ttf" -o "$PWD/android/app/src/main/res/font/vazir_regular.ttf"
+          curl -L --fail --retry 3 "https://rastikerdar.github.io/vazir-font/dist/Vazir-Medium.ttf" -o "$PWD/android/app/src/main/res/font/vazir_medium.ttf"
+          test -s "$PWD/android/app/src/main/res/font/vazir_regular.ttf"
+          test -s "$PWD/android/app/src/main/res/font/vazir_medium.ttf"
 
           cat > "$PACKAGE_DIR/NativeWidgetPlugin.java" <<JAVA
           package $PACKAGE;
@@ -667,8 +667,8 @@ jobs:
                       views.setTextViewText(R.id.widget_clock, currentTime());
                       views.setTextViewText(R.id.widget_remaining_value, remainingText);
                       views.setTextViewText(R.id.widget_remaining_label, "روز تا پایان کارکرد");
-                      views.setTextViewTextSize(R.id.widget_date, TypedValue.COMPLEX_UNIT_SP, 10f);
-                      views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, 44f);
+                      views.setTextViewTextSize(R.id.widget_date, TypedValue.COMPLEX_UNIT_SP, 11f);
+                      views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, 46f);
                       views.setTextViewTextSize(R.id.widget_remaining_value, TypedValue.COMPLEX_UNIT_SP, 16f);
                       views.setTextViewTextSize(R.id.widget_remaining_label, TypedValue.COMPLEX_UNIT_SP, 10f);
                       views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
@@ -730,12 +730,13 @@ jobs:
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
                   android:gravity="center"
+                  android:layout_marginTop="3dp"
                   android:singleLine="true"
                   android:includeFontPadding="false"
                   android:text="یکشنبه ۱۸ مهر ۴۰۵"
                   android:textColor="#FFFFFF"
-                  android:textSize="10sp"
-                  android:fontFamily="@font/vazirmatn_medium"/>
+                  android:textSize="11sp"
+                  android:fontFamily="@font/vazir_medium"/>
               <TextView
                   android:id="@+id/widget_clock"
                   android:layout_width="match_parent"
@@ -746,9 +747,9 @@ jobs:
                   android:includeFontPadding="false"
                   android:text="۱۹:۳۰"
                   android:textColor="#FFFFFF"
-                  android:textSize="44sp"
+                  android:textSize="46sp"
                   android:textStyle="bold"
-                  android:fontFamily="@font/vazirmatn_medium"/>
+                  android:fontFamily="@font/vazir_medium"/>
               <LinearLayout
                   android:layout_width="wrap_content"
                   android:layout_height="wrap_content"
@@ -769,7 +770,7 @@ jobs:
                       android:textColor="#FFFFFF"
                       android:textSize="16sp"
                       android:textStyle="bold"
-                      android:fontFamily="@font/vazirmatn_medium"/>
+                      android:fontFamily="@font/vazir_medium"/>
                   <TextView
                       android:id="@+id/widget_remaining_label"
                       android:layout_width="wrap_content"
@@ -779,7 +780,7 @@ jobs:
                       android:text="روز تا پایان کارکرد"
                       android:textColor="#FFFFFF"
                       android:textSize="10sp"
-                      android:fontFamily="@font/vazirmatn_regular"/>
+                      android:fontFamily="@font/vazir_regular"/>
               </LinearLayout>
           </LinearLayout>
           XML
