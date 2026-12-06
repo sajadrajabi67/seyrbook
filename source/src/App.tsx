@@ -561,7 +561,7 @@ function App() {
         <div className="shrink-0 rounded-[18px] bg-white px-3 py-2 text-right shadow-[0_4px_14px_rgba(18,41,107,.08)]"><p data-testid="home-greeting" className="text-sm font-bold">{savedName.trim() ? savedName.trim().split(/\s+/)[0] + ' جان، سلام' : 'جان، سلام'}</p><p className="mt-0.5 text-xs text-[#5b6788]">تلاشت پربرکت 🌱</p></div>
       </header>
       <div data-testid="home-card-stack" className="relative h-[174px] touch-pan-y select-none" onPointerDown={(event) => { homeTouchStart.current = event.clientX; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerUp={(event) => { if (homeTouchStart.current !== null) { const delta = event.clientX - homeTouchStart.current; if (Math.abs(delta) > 32) setHomeCardIndex((current) => (current + (delta > 0 ? 1 : 2)) % 3); } homeTouchStart.current = null; }} onPointerCancel={() => { homeTouchStart.current = null; }}>
-        <div data-testid="home-card-1" className="absolute inset-x-0 top-0 flex h-[170px] flex-col rounded-[22px] border border-white/70 bg-white/55 backdrop-blur-xl p-3 shadow-[0_8px_32px_rgba(17,39,100,.18),inset_0_1px_0_rgba(255,255,255,.75)] transition-opacity duration-300 ease-in-out will-change-[opacity]" style={{ opacity: homeCardIndex === 0 ? 1 : 0, zIndex: homeCardIndex === 0 ? 10 : 0, pointerEvents: homeCardIndex === 0 ? 'auto' : 'none' }}>
+        <div data-testid="home-card-1" className="absolute inset-x-0 top-0 flex h-[170px] flex-col rounded-[22px] border-2 border-[#12296b] bg-white p-3 shadow-[0_0_0_1px_rgba(18,41,107,.10),0_0_14px_rgba(18,41,107,.24),0_6px_18px_rgba(18,41,107,.10)] transition-opacity duration-300 ease-in-out will-change-[opacity]" style={{ opacity: homeCardIndex === 0 ? 1 : 0, zIndex: homeCardIndex === 0 ? 10 : 0, pointerEvents: homeCardIndex === 0 ? 'auto' : 'none' }}>
           <div className="flex h-full items-center justify-between gap-2">
             <div className="flex min-w-0 flex-col items-start gap-3">
               <p className="text-[16px] font-bold text-[#12296b]">امروز {todayLabel.weekday}</p>
@@ -579,8 +579,8 @@ function App() {
             </div>
           </div>
         </div>
-        <div data-testid="home-card-2" className="absolute inset-x-0 top-0 flex h-[170px] flex-col rounded-[22px] border border-white/70 bg-white/55 backdrop-blur-xl p-3 shadow-[0_8px_32px_rgba(17,39,100,.18),inset_0_1px_0_rgba(255,255,255,.75)] transition-opacity duration-300 ease-in-out will-change-[opacity]" style={{ opacity: homeCardIndex === 1 ? 1 : 0, zIndex: homeCardIndex === 1 ? 10 : 0, pointerEvents: homeCardIndex === 1 ? 'auto' : 'none' }}>
-           <div aria-hidden="true" className="pointer-events-none absolute -inset-[2px] z-20 rounded-[22px] border border-white/85" />
+        <div data-testid="home-card-2" className="absolute inset-x-0 top-0 flex h-[170px] flex-col rounded-[22px] border-2 border-transparent bg-white p-3 shadow-[0_0_0_1px_rgba(18,41,107,.10),0_0_14px_rgba(18,41,107,.24),0_6px_18px_rgba(18,41,107,.10)] transition-opacity duration-300 ease-in-out will-change-[opacity]" style={{ opacity: homeCardIndex === 1 ? 1 : 0, zIndex: homeCardIndex === 1 ? 10 : 0, pointerEvents: homeCardIndex === 1 ? 'auto' : 'none' }}>
+           <div aria-hidden="true" className="pointer-events-none absolute -inset-[2px] z-20 rounded-[22px] border-2 border-[#12296b]" />
            <div className="flex items-center justify-between gap-2"><p className="text-[13px] font-black">سرویس‌های مسافری</p><div className="rounded-lg bg-[#edf2fa] px-3 py-1.5 text-center"><span className="block text-[10px] text-[#7b87a4]">ماه جاری</span><b className="mt-0.5 block text-base font-black">{toFa(currentPassengerCount)}</b></div></div>
            <div className="-mx-[14px] relative mt-0.5 flex min-h-0 flex-1 w-[calc(100%+28px)]">
             <svg aria-hidden="true" viewBox="0 0 500 112" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
@@ -622,8 +622,8 @@ function App() {
           </svg>
           </div>
         </div>
-        <div data-testid="home-card-3" className="absolute inset-x-0 top-0 flex h-[170px] flex-col rounded-[22px] border border-white/70 bg-white/55 backdrop-blur-xl p-3 shadow-[0_8px_32px_rgba(17,39,100,.18),inset_0_1px_0_rgba(255,255,255,.75)] transition-opacity duration-300 ease-in-out will-change-[opacity]" style={{ opacity: homeCardIndex === 2 ? 1 : 0, zIndex: homeCardIndex === 2 ? 10 : 0, pointerEvents: homeCardIndex === 2 ? 'auto' : 'none' }}>
-          <div aria-hidden="true" className="pointer-events-none absolute -inset-[2px] z-20 rounded-[22px] border border-white/85" />
+        <div data-testid="home-card-3" className="absolute inset-x-0 top-0 flex h-[170px] flex-col rounded-[22px] border-2 border-transparent bg-white p-3 shadow-[0_0_0_1px_rgba(18,41,107,.10),0_0_14px_rgba(18,41,107,.24),0_6px_18px_rgba(18,41,107,.10)] transition-opacity duration-300 ease-in-out will-change-[opacity]" style={{ opacity: homeCardIndex === 2 ? 1 : 0, zIndex: homeCardIndex === 2 ? 10 : 0, pointerEvents: homeCardIndex === 2 ? 'auto' : 'none' }}>
+          <div aria-hidden="true" className="pointer-events-none absolute -inset-[2px] z-20 rounded-[22px] border-2 border-[#12296b]" />
           <div className="flex items-center justify-between gap-2">
             <p className="text-[13px] font-black text-[#12296b]">مقایسه ماه جاری با ماه قبل</p>
             <span className="rounded-lg bg-[#fdf3d9] px-2 py-1 text-[10px] font-bold text-[#8a6410]">روز {toFa(homeCalendar.comparisonElapsedDays)} دوره</span>
