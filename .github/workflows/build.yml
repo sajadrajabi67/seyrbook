@@ -669,6 +669,11 @@ jobs:
                       .replace('9', '۹');
               }
 
+          public static void refreshWidgetSchedule(Context context) {
+              updateAll(context);
+              scheduleMinuteUpdates(context);
+          }
+
           private static void scheduleMinuteUpdates(Context context) {
               AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
               if (alarmManager == null) return;
@@ -680,7 +685,11 @@ jobs:
               long nextMinute = (System.currentTimeMillis() / 60000L + 1L) * 60000L;
               // Use a one-shot, minute-aligned wake-up and re-align after every tick to prevent cumulative drift.
               // This does not require the user's exact-alarm special access.
-              alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending);
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarmManager.canScheduleExactAlarms()) {
+                  alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending);
+              } else {
+                  alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending);
+              }
           }
 
           private static Bitmap renderVazir(Context context, String value, float sp, boolean medium, int widthPx) {
@@ -885,6 +894,8 @@ jobs:
               content = content.replace("<application", '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application', 1)
           if "android.permission.RECEIVE_BOOT_COMPLETED" not in content:
               content = content.replace("<application", '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <application', 1)
+          if "android.permission.SCHEDULE_EXACT_ALARM" not in content:
+              content = content.replace("<application", '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <application', 1)
           if "SeyrbookWidgetProvider" not in content:
               content = content.replace("</application>", receiver + "\n    </application>")
           manifest.write_text(content, encoding="utf-8")
@@ -895,6 +906,10 @@ jobs:
           package $PACKAGE;
 
           import android.graphics.Color;
+          import android.app.AlarmManager;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.provider.Settings;
           import android.os.Build;
           import android.os.Bundle;
           import android.view.View;
@@ -905,6 +920,17 @@ jobs:
 
           public class MainActivity extends BridgeActivity {
               @Override
+              protected void onResume() {
+                  super.onResume();
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                      AlarmManager alarmManager = getSystemService(AlarmManager.class);
+                      if (alarmManager != null && alarmManager.canScheduleExactAlarms()) {
+                          SeyrbookWidgetProvider.refreshWidgetSchedule(this);
+                      }
+                  }
+              }
+
+              @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(NativeDownloadsPlugin.class);
                   registerPlugin(NativeClipboardPlugin.class);
@@ -913,6 +939,19 @@ jobs:
                   registerPlugin(WrsConnectorPlugin.class);
                   // Diagnostics are exposed by the existing WrsConnector plugin.
                   super.onCreate(savedInstanceState);
+
+                  // Ask once for exact-alarm access so the widget clock can tick on the minute.
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                      AlarmManager alarmManager = getSystemService(AlarmManager.class);
+                      android.content.SharedPreferences prefs = getSharedPreferences("seyrbook_widget", MODE_PRIVATE);
+                      if (alarmManager != null && !alarmManager.canScheduleExactAlarms()
+                          && !prefs.getBoolean("exact_alarm_request_shown", false)) {
+                          prefs.edit().putBoolean("exact_alarm_request_shown", true).apply();
+                          Intent request = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                              Uri.parse("package:" + getPackageName()));
+                          startActivity(request);
+                      }
+                  }
 
                   // Resize the Android WebView when the software keyboard opens.
                   // This keeps time-entry dialogs and their action buttons above Gboard.
@@ -1041,8 +1080,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100027
-                  versionName "1.0.27"
+                  versionCode 100028
+                  versionName "1.0.28"
               }
               signingConfigs {
                   release {
@@ -1087,7 +1126,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100027' versionName='1.0.27'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100028' versionName='1.0.28'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
