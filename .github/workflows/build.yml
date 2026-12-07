@@ -799,8 +799,7 @@ jobs:
               android:gravity="center"
               android:layoutDirection="rtl"
               android:background="@drawable/seyrbook_widget_background"
-              android:padding="9dp"
-              android:paddingBottom="15dp">
+              android:padding="9dp">
               <ImageView
                   android:id="@+id/widget_date"
                   android:layout_width="match_parent"
@@ -830,6 +829,7 @@ jobs:
                   android:gravity="center"
                   android:layoutDirection="rtl"
                   android:background="@drawable/seyrbook_widget_remaining_background"
+                  android:layout_marginBottom="6dp"
                   android:paddingStart="10dp"
                   android:paddingEnd="10dp"
                   android:paddingTop="6dp"
@@ -1080,8 +1080,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100030
-                  versionName "1.0.30"
+                  versionCode 100031
+                  versionName "1.0.31"
               }
               signingConfigs {
                   release {
@@ -1126,7 +1126,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100030' versionName='1.0.30'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100031' versionName='1.0.31'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
