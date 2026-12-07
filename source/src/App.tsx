@@ -227,7 +227,10 @@ type NativeClipboardPlugin = { readText(): Promise<{ text: string }> };
 const NativeClipboard = registerPlugin<NativeClipboardPlugin>('NativeClipboard');
 type NativeSpeechRecognitionPlugin = { listen(): Promise<{ text: string }> };
 const NativeSpeechRecognition = registerPlugin<NativeSpeechRecognitionPlugin>('NativeSpeechRecognition');
-type NativeWidgetPlugin = { updateRemainingDays(options: { remainingDays: number }): Promise<void> };
+type NativeWidgetPlugin = {
+  updateRemainingDays(options: { remainingDays: number }): Promise<void>;
+  updateSummary(options: { passengerCount: number; workMinutes: number }): Promise<void>;
+};
 const NativeWidget = registerPlugin<NativeWidgetPlugin>('NativeWidget');
 type WrsConnectorPlugin = {
   startLogin(options: { username: string; password: string }): Promise<{ status: string }>;
@@ -433,6 +436,22 @@ function App() {
       remainingDays: homeCalendar.remainingDays
     }).catch((error) => console.warn('به‌روزرسانی ویجت سیربوک انجام نشد:', error));
   }, [homeCalendar.remainingDays, todayTick]);
+  useEffect(() => {
+    const latestMonth = sortMonthsNewestFirst(store.months).find((month) =>
+      store.services.some((service) => service.monthId === month.id)
+    );
+    const latestServices = latestMonth
+      ? store.services.filter((service) => service.monthId === latestMonth.id)
+      : [];
+    const latestLeaves = latestMonth
+      ? store.leaves.filter((leave) => leave.monthId === latestMonth.id)
+      : [];
+    const summary = getStats(latestServices, latestLeaves);
+    void NativeWidget.updateSummary({
+      passengerCount: summary.passengerCount,
+      workMinutes: parseDuration(summary.work)
+    }).catch((error) => console.warn('به‌روزرسانی آمار ویجت دوم سیربوک انجام نشد:', error));
+  }, [store]);
   const previousPassengerCount = homeCalendar.previousStats.passengerCount; const currentPassengerCount = homeCalendar.currentStats.passengerCount; const trainBoardX = previousPassengerCount === 0 ? 310 : Math.max(54, 310 - previousPassengerCount * 8); const trainFrontX = Math.max(-55, previousPassengerCount > 0 ? 354 + (trainBoardX - 354) * (currentPassengerCount / previousPassengerCount) : 354 - currentPassengerCount * 8);
    const monthServices = useMemo(() => store.services.filter((item) => item.monthId === monthId).sort(compareServices), [store.services, monthId]);
   const filteredServices = useMemo(() => { const query = normalizeSearch(search); const visible = query ? monthServices.filter((service) => normalizeSearch([service.colleague, service.startDate, service.endDate, service.startTrain, service.endTrain, service.dutyType].join(' ')).includes(query)) : monthServices; return [...visible].sort((a, b) => b.number - a.number || a.id.localeCompare(b.id)); }, [monthServices, search]);
