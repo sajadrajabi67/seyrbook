@@ -1015,12 +1015,13 @@ jobs:
                   android:layout_height="25dp"
                   android:layout_marginBottom="7dp"
                   android:background="@drawable/seyrbook_widget2_topbar">
-                  <View
+                  <ImageView
                       android:layout_width="22dp"
                       android:layout_height="22dp"
                       android:layout_gravity="right|center_vertical"
                       android:layout_marginRight="3dp"
-                      android:background="@drawable/seyrbook_widget2_dot"/>
+                      android:src="@drawable/seyrbook_widget2_dot"
+                      android:contentDescription=""/>
               </FrameLayout>
               <FrameLayout
                   android:layout_width="match_parent"
