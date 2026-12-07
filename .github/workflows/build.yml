@@ -679,8 +679,8 @@ jobs:
               PendingIntent pending = PendingIntent.getBroadcast(context, 701, tick, flags);
               long nextMinute = (System.currentTimeMillis() / 60000L + 1L) * 60000L;
               // Use a one-shot, minute-aligned wake-up and re-align after every tick to prevent cumulative drift.
-        // This does not require the user's exact-alarm special access.
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending);
+              // This does not require the user's exact-alarm special access.
+              alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending);
           }
 
           private static Bitmap renderVazir(Context context, String value, float sp, boolean medium, int widthPx) {
