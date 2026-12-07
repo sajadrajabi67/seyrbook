@@ -585,6 +585,20 @@ jobs:
                   result.put("updated", true);
                   call.resolve(result);
               }
+
+              @PluginMethod
+              public void updateSummary(PluginCall call) {
+                  int passengerCount = Math.max(0, call.getInt("passengerCount", 0));
+                  long workMinutes = Math.max(0L, call.getLong("workMinutes", 0L));
+                  getContext().getSharedPreferences("seyrbook_widget", 0).edit()
+                      .putInt("summaryPassengerCount", passengerCount)
+                      .putLong("summaryWorkMinutes", workMinutes)
+                      .apply();
+                  SeyrbookSummaryWidgetProvider.updateAll(getContext());
+                  JSObject result = new JSObject();
+                  result.put("updated", true);
+                  call.resolve(result);
+              }
           }
           JAVA
 
@@ -861,6 +875,235 @@ jobs:
           </resources>
           XML
 
+          cat > "$PACKAGE_DIR/SeyrbookSummaryWidgetProvider.java" <<JAVA
+          package $PACKAGE;
+
+          import android.app.PendingIntent;
+          import android.appwidget.AppWidgetManager;
+          import android.appwidget.AppWidgetProvider;
+          import android.content.ComponentName;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.widget.RemoteViews;
+          import java.util.Locale;
+
+          public class SeyrbookSummaryWidgetProvider extends AppWidgetProvider {
+              @Override
+              public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
+                  updateAll(context);
+              }
+
+              @Override
+              public void onReceive(Context context, Intent intent) {
+                  super.onReceive(context, intent);
+                  if (intent != null && ("android.intent.action.MY_PACKAGE_REPLACED".equals(intent.getAction())
+                      || AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(intent.getAction()))) {
+                      updateAll(context);
+                  }
+              }
+
+              private static String faDigits(String value) {
+                  return value.replace('0','۰').replace('1','۱').replace('2','۲')
+                      .replace('3','۳').replace('4','۴').replace('5','۵')
+                      .replace('6','۶').replace('7','۷').replace('8','۸').replace('9','۹');
+              }
+
+              public static void updateAll(Context context) {
+                  AppWidgetManager manager = AppWidgetManager.getInstance(context);
+                  ComponentName component = new ComponentName(context, SeyrbookSummaryWidgetProvider.class);
+                  int[] ids = manager.getAppWidgetIds(component);
+                  android.content.SharedPreferences prefs = context.getSharedPreferences("seyrbook_widget", 0);
+                  int passengerCount = Math.max(0, prefs.getInt("summaryPassengerCount", 0));
+                  long workMinutes = Math.max(0L, prefs.getLong("summaryWorkMinutes", 0L));
+                  String passengerText = faDigits(String.format(Locale.US, "%d", passengerCount));
+                  String workText = faDigits(String.format(Locale.US, "%d:%02d", workMinutes / 60L, workMinutes % 60L));
+
+                  for (int id : ids) {
+                      RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.seyrbook_summary_widget);
+                      views.setTextViewText(R.id.widget2_passenger_count, passengerText);
+                      views.setTextViewText(R.id.widget2_work_total, workText);
+                      views.setOnClickPendingIntent(R.id.widget2_register, registerAction(context));
+                      manager.updateAppWidget(id, views);
+                  }
+              }
+
+              private static PendingIntent registerAction(Context context) {
+                  Intent intent = new Intent(context, MainActivity.class);
+                  intent.setAction(Intent.ACTION_VIEW);
+                  intent.setData(Uri.parse("seyrbook://widget?target=register"));
+                  intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                  int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+                  return PendingIntent.getActivity(context, 702, intent, flags);
+              }
+          }
+          JAVA
+
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_card.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#1D3268"/>
+              <corners android:radius="22dp"/>
+          </shape>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_topbar.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#1D3268"/>
+              <corners android:radius="100dp"/>
+          </shape>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_dot.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+              <solid android:color="#53658D"/>
+          </shape>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_plus.xml" <<'XML'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="28dp" android:height="28dp" android:viewportWidth="48" android:viewportHeight="48">
+              <path android:fillColor="#1D3268" android:pathData="M21,5h6v16h16v6H27v16h-6V27H5v-6h16z"/>
+          </vector>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_train.xml" <<'XML'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="84dp" android:height="60dp" android:viewportWidth="168" android:viewportHeight="120">
+              <path android:fillColor="#80502D" android:pathData="M17,100h14v8H17zM48,104h14v8H48zM80,104h14v8H80zM112,101h14v8h-14zM143,96h12v8h-12z"/>
+              <path android:fillColor="#9AA6B5" android:pathData="M8,94L150,77l9,8L17,106z"/>
+              <path android:fillColor="#4A596B" android:pathData="M15,89L150,72l5,7L18,98z"/>
+              <path android:fillColor="#6D7C8D" android:pathData="M20,34C31,16 56,9 89,9h39c13,0 23,10 24,22l4,39c1,10 -7,18 -17,19L34,107C16,109 3,96 4,79l2,-23c1,-9 6,-16 14,-22z"/>
+              <path android:fillColor="#F4F6F8" android:pathData="M20,30C34,15 59,8 91,8h36c14,0 24,10 25,24l3,31c1,13 -7,22 -20,24L34,105C15,108 3,95 5,77l2,-23c1,-10 5,-18 13,-24z"/>
+              <path android:fillColor="#C7D1DC" android:pathData="M23,29C40,17 62,13 91,13h34c9,0 17,6 19,15l-1,4H17z"/>
+              <path android:fillColor="#27313D" android:pathData="M29,31C41,20 57,17 76,17c10,0 14,5 10,12L70,51c-5,8 -16,12 -28,12H13c2,-12 7,-23 16,-32z"/>
+              <path android:fillColor="#159DDA" android:pathData="M7,69c16,11 35,12 56,8l89,-16 2,12c1,8 -7,14 -17,16L34,106C15,108 3,95 5,77z"/>
+              <path android:fillColor="#F6D17A" android:pathData="M18,69c7,-6 17,-8 27,-7 3,0 4,3 2,6l-9,8c-6,5 -17,5 -24,1z"/>
+              <path android:fillColor="#465365" android:pathData="M42,99h12v9H42zM67,96h12v9H67zM92,92h12v9H92zM117,88h12v9h-12z"/>
+              <path android:fillColor="#E6EDF4" android:pathData="M96,19h3v47h-3zM106,19h3v45h-3zM116,19h3v43h-3zM126,19h3v41h-3z"/>
+          </vector>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_clock.xml" <<'XML'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="66dp" android:height="66dp" android:viewportWidth="132" android:viewportHeight="132">
+              <path android:fillColor="#B95A00" android:pathData="M66,5a61,61 0,1 0,0 122a61,61 0,1 0,0 -122"/>
+              <path android:fillColor="#FF9D16" android:pathData="M66,3a59,59 0,1 0,0 118a59,59 0,1 0,0 -118"/>
+              <path android:fillColor="#F9B64B" android:pathData="M66,11a51,51 0,1 0,0 102a51,51 0,1 0,0 -102"/>
+              <path android:fillColor="#6B7FE1" android:pathData="M66,20a42,42 0,1 0,0 84a42,42 0,1 0,0 -84"/>
+              <path android:fillColor="#4E63C3" android:pathData="M66,25a37,37 0,1 0,0 74a37,37 0,1 0,0 -74"/>
+              <path android:fillColor="#F8F3E9" android:pathData="M62,29h8v36h-8zM64,63l6,5 -29,27 -6,-7z"/>
+              <path android:fillColor="#F8F3E9" android:pathData="M23,62h13v8H23zM96,62h13v8H96zM62,96h8v12h-8z"/>
+              <path android:fillColor="#E77A08" android:pathData="M66,56a10,10 0,1 0,0 20a10,10 0,1 0,0 -20"/>
+              <path android:fillColor="#FFB23E" android:pathData="M66,59a7,7 0,1 0,0 14a7,7 0,1 0,0 -14"/>
+          </vector>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/layout/seyrbook_summary_widget.xml" <<'XML'
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/widget2_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="vertical"
+              android:gravity="center_horizontal"
+              android:layoutDirection="ltr"
+              android:background="#FFFFFF"
+              android:padding="7dp">
+              <FrameLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="25dp"
+                  android:layout_marginBottom="7dp"
+                  android:background="@drawable/seyrbook_widget2_topbar">
+                  <View
+                      android:layout_width="22dp"
+                      android:layout_height="22dp"
+                      android:layout_gravity="right|center_vertical"
+                      android:layout_marginRight="3dp"
+                      android:background="@drawable/seyrbook_widget2_dot"/>
+              </FrameLayout>
+              <FrameLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:layout_marginBottom="7dp"
+                  android:background="@drawable/seyrbook_widget2_card">
+                  <TextView
+                      android:id="@+id/widget2_passenger_count"
+                      android:layout_width="wrap_content"
+                      android:layout_height="match_parent"
+                      android:layout_gravity="left|center_vertical"
+                      android:gravity="center_vertical"
+                      android:paddingLeft="14dp"
+                      android:fontFamily="@font/vazir_medium"
+                      android:textColor="#FFFFFF"
+                      android:textSize="26sp"
+                      android:textStyle="bold"
+                      android:text="۰"/>
+                  <ImageView
+                      android:layout_width="82dp"
+                      android:layout_height="58dp"
+                      android:layout_gravity="right|center_vertical"
+                      android:layout_marginRight="10dp"
+                      android:src="@drawable/seyrbook_widget2_train"
+                      android:contentDescription="قطار"/>
+              </FrameLayout>
+              <FrameLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:layout_marginBottom="5dp"
+                  android:background="@drawable/seyrbook_widget2_card">
+                  <TextView
+                      android:id="@+id/widget2_work_total"
+                      android:layout_width="wrap_content"
+                      android:layout_height="match_parent"
+                      android:layout_gravity="left|center_vertical"
+                      android:gravity="center_vertical"
+                      android:paddingLeft="14dp"
+                      android:fontFamily="@font/vazir_medium"
+                      android:textColor="#FFFFFF"
+                      android:textSize="23sp"
+                      android:textStyle="bold"
+                      android:text="۰۰:۰۰"/>
+                  <ImageView
+                      android:layout_width="64dp"
+                      android:layout_height="64dp"
+                      android:layout_gravity="right|center_vertical"
+                      android:layout_marginRight="11dp"
+                      android:src="@drawable/seyrbook_widget2_clock"
+                      android:contentDescription="ساعت"/>
+              </FrameLayout>
+              <ImageView
+                  android:id="@+id/widget2_register"
+                  android:layout_width="26dp"
+                  android:layout_height="23dp"
+                  android:layout_gravity="center_horizontal"
+                  android:src="@drawable/seyrbook_widget2_plus"
+                  android:contentDescription="ثبت سرویس"/>
+          </LinearLayout>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/xml/seyrbook_summary_widget_info.xml" <<'XML'
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="110dp"
+              android:minHeight="110dp"
+              android:targetCellWidth="2"
+              android:targetCellHeight="2"
+              android:resizeMode="none"
+              android:updatePeriodMillis="0"
+              android:initialLayout="@layout/seyrbook_summary_widget"
+              android:widgetCategory="home_screen"/>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/values/seyrbook_summary_widget_strings.xml" <<'XML'
+          <resources>
+              <string name="seyrbook_summary_widget_name">سیربوک - آمار سرویس و ساعت کار</string>
+          </resources>
+          XML
+
+          echo "Second native 2x2 Seyrbook summary widget resources created."
+
           echo "Native 2x2 Seyrbook calendar and clock widget resources created with a native TextClock using bundled Roboto at 65sp."
 
                     python3 - <<'PY'
@@ -898,6 +1141,22 @@ jobs:
               content = content.replace("<application", '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <application', 1)
           if "SeyrbookWidgetProvider" not in content:
               content = content.replace("</application>", receiver + "\n    </application>")
+          summary_receiver = '''
+                  <receiver
+                      android:name=".SeyrbookSummaryWidgetProvider"
+                      android:exported="true"
+                      android:label="@string/seyrbook_summary_widget_name">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.appwidget.provider"
+                          android:resource="@xml/seyrbook_summary_widget_info" />
+                  </receiver>
+          '''
+          if "SeyrbookSummaryWidgetProvider" not in content:
+              content = content.replace("</application>", summary_receiver + "\n    </application>")
           manifest.write_text(content, encoding="utf-8")
           PY
           echo "Native Seyrbook home-screen widget resources and receiver created."
@@ -1080,8 +1339,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100031
-                  versionName "1.0.31"
+                  versionCode 100032
+                  versionName "1.0.32"
               }
               signingConfigs {
                   release {
@@ -1126,7 +1385,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100031' versionName='1.0.31'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100032' versionName='1.0.32'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
