@@ -1,5 +1,5 @@
 name: Build Seyrbook Release APK
-# Build the Seyrbook release with a native TextClock widget at 65sp.
+# Build the Seyrbook release with native clock and service-summary home-screen widgets.
 # Build release APK for approved source updates (manual approval retained)
 
 on:
@@ -589,7 +589,7 @@ jobs:
               @PluginMethod
               public void updateSummary(PluginCall call) {
                   int passengerCount = Math.max(0, call.getInt("passengerCount", 0));
-                  long workMinutes = Math.max(0L, call.getLong("workMinutes", 0L));
+                  long workMinutes = Math.max(0, call.getInt("workMinutes", 0));
                   getContext().getSharedPreferences("seyrbook_widget", 0).edit()
                       .putInt("summaryPassengerCount", passengerCount)
                       .putLong("summaryWorkMinutes", workMinutes)
