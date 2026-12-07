@@ -1,5 +1,5 @@
 name: Build Seyrbook Release APK
-# Build the Seyrbook release with a bundled Roboto TextView clock widget.
+# Build the Seyrbook release with a native TextClock widget at 65sp.
 # Build release APK for approved source updates (manual approval retained)
 
 on:
@@ -729,8 +729,6 @@ jobs:
 
               public static void updateAll(Context context) {
                   AppWidgetManager manager = AppWidgetManager.getInstance(context);
-                  // Build Latin digits independently of the phone's Persian locale.
-                  String clockText = new SimpleDateFormat("HH:mm", Locale.ENGLISH).format(new Date());
                   ComponentName component = new ComponentName(context, SeyrbookWidgetProvider.class);
                   int[] ids = manager.getAppWidgetIds(component);
                   android.content.SharedPreferences prefs = context.getSharedPreferences("seyrbook_widget", 0);
@@ -742,7 +740,6 @@ jobs:
 
                   for (int id : ids) {
                       RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.seyrbook_widget);
-                      views.setTextViewText(R.id.widget_clock, clockText);
                       android.util.SparseIntArray options = new android.util.SparseIntArray();
                       android.os.Bundle widgetOptions = manager.getAppWidgetOptions(id);
                       android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
@@ -809,18 +806,20 @@ jobs:
                   android:layout_height="wrap_content"
                   android:layout_marginTop="10dp"
                   android:contentDescription="تاریخ"/>
-              <TextView
+              <TextClock
                   android:id="@+id/widget_clock"
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
                   android:layout_weight="1"
                   android:gravity="center"
                   android:fontFamily="@font/roboto_regular"
-                  android:typeface="sans"
                   android:textColor="#FFFFFF"
-                  android:textSize="55sp"
+                  android:textSize="65sp"
                   android:textStyle="normal"
                   android:textDirection="ltr"
+                  android:textLocale="en-US"
+                  android:format24Hour="HH:mm"
+                  android:format12Hour="h:mm a"
                   android:includeFontPadding="false"
                   android:contentDescription="ساعت"/>
               <LinearLayout
@@ -861,7 +860,7 @@ jobs:
           </resources>
           XML
 
-          echo "Native 2x2 Seyrbook calendar and clock widget resources created with a bundled Roboto TextView clock."
+          echo "Native 2x2 Seyrbook calendar and clock widget resources created with a native TextClock using bundled Roboto at 65sp."
 
                     python3 - <<'PY'
           from pathlib import Path
@@ -1080,8 +1079,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100028
-                  versionName "1.0.28"
+                  versionCode 100029
+                  versionName "1.0.29"
               }
               signingConfigs {
                   release {
@@ -1126,7 +1125,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100028' versionName='1.0.28'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100029' versionName='1.0.29'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
