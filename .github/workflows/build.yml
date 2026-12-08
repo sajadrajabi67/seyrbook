@@ -770,7 +770,6 @@ jobs:
                       // Only the clock scales with screen width; date and bottom row stay untouched.
                       float screenWidthDp = metrics.widthPixels / metrics.density;
                       views.setImageViewBitmap(R.id.widget_remaining_label, renderVazirCompact(context, remainingText + " روز تا پایان کارکرد", 13f, true));
-                      views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 100));
                       manager.updateAppWidget(id, views);
                   }
               }
@@ -862,9 +861,9 @@ jobs:
           cat > "$PWD/android/app/src/main/res/xml/seyrbook_widget_info.xml" <<'XML'
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
               android:minWidth="110dp"
-              android:minHeight="110dp"
+              android:minHeight="150dp"
               android:targetCellWidth="2"
-              android:targetCellHeight="2"
+              android:targetCellHeight="3"
               android:resizeMode="none"
               android:updatePeriodMillis="1800000"
               android:initialLayout="@layout/seyrbook_widget"
@@ -929,6 +928,7 @@ jobs:
                   text.setGravity(gravity);
                   text.setSingleLine(true);
                   text.setIncludeFontPadding(false);
+                  text.setAutoSizeTextTypeUniformWithConfiguration(8, (int) sizeSp, 1, TypedValue.COMPLEX_UNIT_SP);
                   int width = Math.max(1, (int) (widthDp * context.getResources().getDisplayMetrics().density));
                   int height = Math.max(1, (int) (heightDp * context.getResources().getDisplayMetrics().density));
                   text.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
@@ -952,9 +952,12 @@ jobs:
 
                   for (int id : ids) {
                       RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.seyrbook_summary_widget);
+                      android.os.Bundle options = manager.getAppWidgetOptions(id);
+                      int widgetWidthDp = options == null ? 110 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110);
+                      int monthTextWidthDp = Math.max(70, widgetWidthDp - 18);
                       views.setImageViewBitmap(R.id.widget2_passenger_count, renderVazirText(context, passengerText, 40f, 115, 62, Gravity.LEFT | Gravity.CENTER_VERTICAL));
                       views.setImageViewBitmap(R.id.widget2_work_total, renderVazirText(context, workText, 40f, 155, 62, Gravity.LEFT | Gravity.CENTER_VERTICAL));
-                      views.setImageViewBitmap(R.id.widget2_month_name, renderVazirText(context, monthName, 14f, 230, 25, Gravity.CENTER));
+                      views.setImageViewBitmap(R.id.widget2_month_name, renderVazirText(context, monthName, 14f, monthTextWidthDp, 40, Gravity.CENTER));
                       views.setOnClickPendingIntent(R.id.widget2_register, registerAction(context));
                       manager.updateAppWidget(id, views);
                   }
@@ -1022,8 +1025,9 @@ jobs:
               android:padding="7dp">
               <FrameLayout
                   android:layout_width="match_parent"
-                  android:layout_height="25dp"
-                  android:layout_marginBottom="7dp"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:layout_marginBottom="4dp"
                   android:background="@drawable/seyrbook_widget2_topbar">
                   <ImageView
                       android:id="@+id/widget2_month_name"
@@ -1035,7 +1039,7 @@ jobs:
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
                   android:layout_weight="1"
-                  android:layout_marginBottom="7dp"
+                  android:layout_marginBottom="4dp"
                   android:background="@drawable/seyrbook_widget2_card">
                   <ImageView
                       android:id="@+id/widget2_passenger_count"
@@ -1045,8 +1049,8 @@ jobs:
                       android:layout_marginLeft="14dp"
                       android:contentDescription="تعداد سرویس"/>
                   <ImageView
-                      android:layout_width="40dp"
-                      android:layout_height="29dp"
+                      android:layout_width="80dp"
+                      android:layout_height="58dp"
                       android:layout_gravity="right|center_vertical"
                       android:layout_marginRight="10dp"
                       android:src="@drawable/seyrbook_widget2_train"
@@ -1056,7 +1060,7 @@ jobs:
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
                   android:layout_weight="1"
-                  android:layout_marginBottom="5dp"
+                  android:layout_marginBottom="4dp"
                   android:background="@drawable/seyrbook_widget2_card">
                   <ImageView
                       android:id="@+id/widget2_work_total"
@@ -1066,8 +1070,8 @@ jobs:
                       android:layout_marginLeft="14dp"
                       android:contentDescription="مدت کارکرد"/>
                   <ImageView
-                      android:layout_width="30dp"
-                      android:layout_height="31dp"
+                      android:layout_width="60dp"
+                      android:layout_height="62dp"
                       android:layout_gravity="right|center_vertical"
                       android:layout_marginRight="11dp"
                       android:src="@drawable/seyrbook_widget2_clock"
