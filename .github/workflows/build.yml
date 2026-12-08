@@ -1062,7 +1062,7 @@ jobs:
                       android:contentDescription="تعداد سرویس"/>
                   <ImageView
                       android:layout_width="38dp"
-                      android:layout_height="18dp"
+                      android:layout_height="26dp"
                       android:layout_gravity="right|center_vertical"
                       android:layout_marginRight="4dp"
                       android:src="@drawable/seyrbook_widget2_train"
@@ -1077,13 +1077,13 @@ jobs:
                   <ImageView
                       android:id="@+id/widget2_work_total"
                       android:layout_width="60dp"
-                      android:layout_height="18dp"
+                      android:layout_height="26dp"
                       android:layout_gravity="left|center_vertical"
                       android:layout_marginLeft="14dp"
                       android:contentDescription="مدت کارکرد"/>
                   <ImageView
                       android:layout_width="26dp"
-                      android:layout_height="18dp"
+                      android:layout_height="26dp"
                       android:layout_gravity="right|center_vertical"
                       android:layout_marginRight="4dp"
                       android:src="@drawable/seyrbook_widget2_clock"
