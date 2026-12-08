@@ -923,7 +923,7 @@ jobs:
                   android.text.TextPaint paint = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.SUBPIXEL_TEXT_FLAG);
                   paint.setColor(Color.WHITE);
                   Typeface vazir = ResourcesCompat.getFont(context, R.font.vazir_medium);
-                  paint.setTypeface(vazir != null ? vazir : Typeface.DEFAULT);
+                  paint.setTypeface(vazir != null ? vazir : android.graphics.Typeface.DEFAULT);
                   float density = context.getResources().getDisplayMetrics().density;
                   int width = Math.max(1, (int) (widthDp * density));
                   int height = Math.max(1, (int) (heightDp * density));
