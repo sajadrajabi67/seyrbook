@@ -343,12 +343,9 @@ function App() {
         const target = new URL(url).searchParams.get('target');
         if (target === 'register') {
           setMonthAction('new');
-          const parts = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { year: 'numeric', month: 'long' }).formatToParts(new Date());
-          const monthName = parts.find((part) => part.type === 'month')?.value || '';
-          const year = parts.find((part) => part.type === 'year')?.value || '';
-          const currentMonth = loadStore().months.find((item) => normalizeSearch(item.name).includes(normalizeSearch(monthName)) && normalizeSearch(item.name).includes(normalizeSearch(year)));
-          if (currentMonth) {
-            setMonthId(currentMonth.id);
+          const latestMonth = loadStore().months.slice().sort((a, b) => b.createdAt - a.createdAt || b.order - a.order)[0];
+          if (latestMonth) {
+            setMonthId(latestMonth.id);
             setChooserFromList(false);
             setPage('choose-service');
           } else {
