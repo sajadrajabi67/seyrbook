@@ -958,6 +958,8 @@ jobs:
                       views.setImageViewBitmap(R.id.widget2_passenger_count, renderVazirText(context, passengerText, 24f, 50, 26, Gravity.LEFT | Gravity.CENTER_VERTICAL));
                       views.setImageViewBitmap(R.id.widget2_work_total, renderVazirText(context, workText, 23f, 60, 26, Gravity.LEFT | Gravity.CENTER_VERTICAL));
                       views.setImageViewBitmap(R.id.widget2_month_name, renderVazirText(context, monthName, 13f, monthTextWidthDp, 28, Gravity.CENTER));
+                      // Widget 2: tapping anywhere opens service registration; widget 1 remains non-clickable.
+                      views.setOnClickPendingIntent(R.id.widget2_root, registerAction(context));
                       views.setOnClickPendingIntent(R.id.widget2_register, registerAction(context));
                       manager.updateAppWidget(id, views);
                   }
