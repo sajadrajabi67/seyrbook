@@ -342,6 +342,7 @@ jobs:
                     import android.annotation.SuppressLint;
                     import android.app.Dialog;
                     import android.graphics.Color;
+          import android.graphics.Typeface;
                     import android.net.Uri;
                     import android.net.http.SslError;
                     import android.os.Handler;
