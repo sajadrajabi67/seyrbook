@@ -436,6 +436,7 @@ function App() {
       remainingDays: homeCalendar.remainingDays
     }).catch((error) => console.warn('به‌روزرسانی ویجت سیربوک انجام نشد:', error));
   }, [homeCalendar.remainingDays, todayTick]);
+  // Keep Widget 2 statistics synchronized with the currently selected month.
   useEffect(() => {
     const activeMonth = store.months.find((month) => month.id === monthId)
       || sortMonthsNewestFirst(store.months).find((month) => store.services.some((service) => service.monthId === month.id));
