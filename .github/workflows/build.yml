@@ -922,7 +922,7 @@ jobs:
               private static Bitmap renderVazirText(Context context, String value, float sizeSp, int widthDp, int heightDp, int gravity) {
                   TextView text = new TextView(context);
                   text.setText(value);
-                  text.setTextColor(Color.WHITE);
+                  text.setTextColor(Color.parseColor("#112764"));
                   text.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
                   text.setTypeface(ResourcesCompat.getFont(context, R.font.vazir_medium));
                   text.setGravity(gravity);
@@ -955,9 +955,9 @@ jobs:
                       android.os.Bundle options = manager.getAppWidgetOptions(id);
                       int widgetWidthDp = options == null ? 110 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110);
                       int monthTextWidthDp = Math.max(70, widgetWidthDp - 18);
-                      views.setImageViewBitmap(R.id.widget2_passenger_count, renderVazirText(context, passengerText, 24f, 50, 26, Gravity.LEFT | Gravity.CENTER_VERTICAL));
-                      views.setImageViewBitmap(R.id.widget2_work_total, renderVazirText(context, workText, 23f, 60, 26, Gravity.LEFT | Gravity.CENTER_VERTICAL));
-                      views.setImageViewBitmap(R.id.widget2_month_name, renderVazirText(context, monthName, 13f, monthTextWidthDp, 28, Gravity.CENTER));
+                      views.setImageViewBitmap(R.id.widget2_passenger_count, renderVazirText(context, passengerText, 38f, 56, 36, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+                      views.setImageViewBitmap(R.id.widget2_work_total, renderVazirText(context, workText, 38f, 64, 36, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+                      views.setImageViewBitmap(R.id.widget2_month_name, renderVazirText(context, monthName, 16f, monthTextWidthDp, 30, Gravity.CENTER));
                       // Only the plus icon opens service registration; tapping widget backgrounds does nothing.
                       views.setOnClickPendingIntent(R.id.widget2_register, registerAction(context));
                       manager.updateAppWidget(id, views);
@@ -978,15 +978,15 @@ jobs:
 
           cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_card.xml" <<'XML'
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <solid android:color="#1E2B5B"/>
+              <solid android:color="#FFFFFF"/>
               <corners android:radius="22dp"/>
           </shape>
           XML
 
           cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_topbar.xml" <<'XML'
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <solid android:color="#1D3268"/>
-              <corners android:radius="100dp"/>
+              <solid android:color="#FFFFFF"/>
+              <corners android:radius="22dp"/>
           </shape>
           XML
 
@@ -999,7 +999,7 @@ jobs:
           cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_plus.xml" <<'XML'
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="28dp" android:height="28dp" android:viewportWidth="48" android:viewportHeight="48">
-              <path android:fillColor="#1D3268" android:pathData="M21,5h6v16h16v6H27v16h-6V27H5v-6h16z"/>
+              <path android:fillColor="#FFFFFF" android:pathData="M21,5h6v16h16v6H27v16h-6V27H5v-6h16z"/>
           </vector>
           XML
 
@@ -1022,7 +1022,7 @@ jobs:
               android:orientation="vertical"
               android:gravity="center_horizontal"
               android:layoutDirection="ltr"
-              android:background="#FFFFFF"
+              android:background="#112764"
               android:padding="4dp">
               <FrameLayout
                   android:layout_width="match_parent"
@@ -1343,8 +1343,8 @@ jobs:
 
           android {
               defaultConfig {
-                  versionCode 100032
-                  versionName "1.0.32"
+                  versionCode 100033
+                  versionName "1.0.33"
               }
               signingConfigs {
                   release {
@@ -1389,7 +1389,7 @@ jobs:
           test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100032' versionName='1.0.32'"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='100033' versionName='1.0.33'"
           echo "APK signature, package ID, and version verified."
 
       - name: Upload signed release APK
