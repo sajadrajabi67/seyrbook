@@ -1079,8 +1079,8 @@ jobs:
                       android:layout_marginLeft="8dp"
                       android:contentDescription="مدت کارکرد"/>
                   <ImageView
-                      android:layout_width="28dp"
-                      android:layout_height="28dp"
+                      android:layout_width="36dp"
+                      android:layout_height="36dp"
                       android:layout_gravity="right|center_vertical"
                       android:layout_marginRight="4dp"
                       android:src="@drawable/seyrbook_widget2_clock"
