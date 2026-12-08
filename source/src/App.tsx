@@ -428,7 +428,7 @@ function App() {
       remainingDays: homeCalendar.remainingDays
     }).catch((error) => console.warn('به‌روزرسانی ویجت سیربوک انجام نشد:', error));
   }, [homeCalendar.remainingDays, todayTick]);
-  // Widget 2 always shows statistics for the most recently created month, regardless of the month currently selected in the app.
+  // Widget 2 always shows the newest created month, independent of the month selected in the app.
   useEffect(() => {
     const activeMonth = sortMonthsNewestFirst(store.months)[0];
     const monthServices = activeMonth
@@ -436,12 +436,16 @@ function App() {
       : [];
     const passengerCount = monthServices.filter((service) => service.kind === 'passenger').length;
     const workMinutes = monthServices.reduce((total, service) => total + parseDuration(service.workDuration), 0);
+    const monthName = activeMonth?.name?.trim()
+      || (activeMonth?.startMonth
+        ? (MONTH_NAMES[activeMonth.startMonth - 1] || '') + ' ' + toFa(activeMonth.startYear || '')
+        : '');
     void NativeWidget.updateSummary({
       passengerCount,
       workMinutes,
-      monthName: activeMonth?.name || ''
+      monthName
     }).catch((error) => console.warn('به‌روزرسانی آمار ویجت دوم سیربوک انجام نشد:', error));
-  }, [store]);
+  }, [store.months, store.services]);
   const previousPassengerCount = homeCalendar.previousStats.passengerCount; const currentPassengerCount = homeCalendar.currentStats.passengerCount; const trainBoardX = previousPassengerCount === 0 ? 310 : Math.max(54, 310 - previousPassengerCount * 8); const trainFrontX = Math.max(-55, previousPassengerCount > 0 ? 354 + (trainBoardX - 354) * (currentPassengerCount / previousPassengerCount) : 354 - currentPassengerCount * 8);
    const monthServices = useMemo(() => store.services.filter((item) => item.monthId === monthId).sort(compareServices), [store.services, monthId]);
   const filteredServices = useMemo(() => { const query = normalizeSearch(search); const visible = query ? monthServices.filter((service) => normalizeSearch([service.colleague, service.startDate, service.endDate, service.startTrain, service.endTrain, service.dutyType].join(' ')).includes(query)) : monthServices; return [...visible].sort((a, b) => b.number - a.number || a.id.localeCompare(b.id)); }, [monthServices, search]);
