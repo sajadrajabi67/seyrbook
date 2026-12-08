@@ -955,9 +955,9 @@ jobs:
                       android.os.Bundle options = manager.getAppWidgetOptions(id);
                       int widgetWidthDp = options == null ? 110 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110);
                       int monthTextWidthDp = Math.max(70, widgetWidthDp - 18);
-                      views.setImageViewBitmap(R.id.widget2_passenger_count, renderVazirText(context, passengerText, 40f, 110, 62, Gravity.LEFT | Gravity.CENTER_VERTICAL));
-                      views.setImageViewBitmap(R.id.widget2_work_total, renderVazirText(context, workText, 40f, 130, 62, Gravity.LEFT | Gravity.CENTER_VERTICAL));
-                      views.setImageViewBitmap(R.id.widget2_month_name, renderVazirText(context, monthName, 14f, monthTextWidthDp, 40, Gravity.CENTER));
+                      views.setImageViewBitmap(R.id.widget2_passenger_count, renderVazirText(context, passengerText, 24f, 50, 26, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+                      views.setImageViewBitmap(R.id.widget2_work_total, renderVazirText(context, workText, 23f, 60, 26, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+                      views.setImageViewBitmap(R.id.widget2_month_name, renderVazirText(context, monthName, 13f, monthTextWidthDp, 28, Gravity.CENTER));
                       views.setOnClickPendingIntent(R.id.widget2_register, registerAction(context));
                       manager.updateAppWidget(id, views);
                   }
@@ -1022,12 +1022,12 @@ jobs:
               android:gravity="center_horizontal"
               android:layoutDirection="ltr"
               android:background="#FFFFFF"
-              android:padding="7dp">
+              android:padding="4dp">
               <FrameLayout
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
                   android:layout_weight="1"
-                  android:layout_marginBottom="4dp"
+                  android:layout_marginBottom="1dp"
                   android:background="@drawable/seyrbook_widget2_topbar">
                   <ImageView
                       android:id="@+id/widget2_month_name"
@@ -1039,20 +1039,20 @@ jobs:
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
                   android:layout_weight="1"
-                  android:layout_marginBottom="4dp"
+                  android:layout_marginBottom="1dp"
                   android:background="@drawable/seyrbook_widget2_card">
                   <ImageView
                       android:id="@+id/widget2_passenger_count"
-                      android:layout_width="110dp"
-                      android:layout_height="62dp"
+                      android:layout_width="50dp"
+                      android:layout_height="26dp"
                       android:layout_gravity="left|center_vertical"
                       android:layout_marginLeft="14dp"
                       android:contentDescription="تعداد سرویس"/>
                   <ImageView
-                      android:layout_width="80dp"
-                      android:layout_height="58dp"
+                      android:layout_width="38dp"
+                      android:layout_height="26dp"
                       android:layout_gravity="right|center_vertical"
-                      android:layout_marginRight="10dp"
+                      android:layout_marginRight="4dp"
                       android:src="@drawable/seyrbook_widget2_train"
                       android:contentDescription="قطار"/>
               </FrameLayout>
@@ -1060,27 +1060,27 @@ jobs:
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
                   android:layout_weight="1"
-                  android:layout_marginBottom="4dp"
+                  android:layout_marginBottom="1dp"
                   android:background="@drawable/seyrbook_widget2_card">
                   <ImageView
                       android:id="@+id/widget2_work_total"
-                      android:layout_width="130dp"
-                      android:layout_height="62dp"
+                      android:layout_width="60dp"
+                      android:layout_height="26dp"
                       android:layout_gravity="left|center_vertical"
                       android:layout_marginLeft="14dp"
                       android:contentDescription="مدت کارکرد"/>
                   <ImageView
-                      android:layout_width="60dp"
-                      android:layout_height="62dp"
+                      android:layout_width="26dp"
+                      android:layout_height="26dp"
                       android:layout_gravity="right|center_vertical"
-                      android:layout_marginRight="11dp"
+                      android:layout_marginRight="4dp"
                       android:src="@drawable/seyrbook_widget2_clock"
                       android:contentDescription="ساعت"/>
               </FrameLayout>
               <ImageView
                   android:id="@+id/widget2_register"
-                  android:layout_width="26dp"
-                  android:layout_height="23dp"
+                  android:layout_width="18dp"
+                  android:layout_height="16dp"
                   android:layout_gravity="center_horizontal"
                   android:src="@drawable/seyrbook_widget2_plus"
                   android:contentDescription="ثبت سرویس"/>
@@ -1089,10 +1089,10 @@ jobs:
 
           cat > "$PWD/android/app/src/main/res/xml/seyrbook_summary_widget_info.xml" <<'XML'
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-              android:minWidth="230dp"
-              android:minHeight="240dp"
-              android:targetCellWidth="4"
-              android:targetCellHeight="4"
+              android:minWidth="110dp"
+              android:minHeight="110dp"
+              android:targetCellWidth="2"
+              android:targetCellHeight="2"
               android:resizeMode="none"
               android:updatePeriodMillis="0"
               android:initialLayout="@layout/seyrbook_summary_widget"
@@ -1105,7 +1105,7 @@ jobs:
           </resources>
           XML
 
-          echo "Second native 4x4 Seyrbook summary widget resources created."
+          echo "Second native 2x2 Seyrbook summary widget resources created."
 
           echo "Native 2x2 Seyrbook calendar and clock widget resources created with a native TextClock using bundled Roboto at 65sp."
 
