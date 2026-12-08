@@ -921,7 +921,7 @@ jobs:
                       .replace('6','۶').replace('7','۷').replace('8','۸').replace('9','۹');
               }
 
-              private static Bitmap renderVazirText(Context context, String value, float sizeSp, int widthDp, int heightDp, int gravity) {
+              private static Bitmap renderVazirText(Context context, String value, float sizeSp, int widthDp, int heightDp, int gravity, boolean shrinkToFit) {
                   android.text.TextPaint paint = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.SUBPIXEL_TEXT_FLAG);
                   paint.setColor(Color.WHITE);
                   Typeface vazir = ResourcesCompat.getFont(context, R.font.vazir_medium);
@@ -932,7 +932,7 @@ jobs:
                   paint.setTextSize(sizeSp * context.getResources().getDisplayMetrics().scaledDensity);
                   float measuredWidth = paint.measureText(value);
                   float availableWidth = Math.max(1, width - (4f * density));
-                  if (measuredWidth > availableWidth) {
+                  if (shrinkToFit && measuredWidth > availableWidth) {
                       paint.setTextSize(paint.getTextSize() * availableWidth / measuredWidth);
                       measuredWidth = paint.measureText(value);
                   }
@@ -962,9 +962,9 @@ jobs:
                       android.os.Bundle options = manager.getAppWidgetOptions(id);
                       int widgetWidthDp = options == null ? 110 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110);
                       int monthTextWidthDp = Math.max(70, widgetWidthDp - 18);
-                      views.setImageViewBitmap(R.id.widget2_passenger_count, renderVazirText(context, passengerText, 38f, 56, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
-                      views.setImageViewBitmap(R.id.widget2_work_total, renderVazirText(context, workText, 38f, 68, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
-                      views.setImageViewBitmap(R.id.widget2_month_name, renderVazirText(context, monthName == null ? "" : monthName.trim(), 18f, monthTextWidthDp, 48, Gravity.CENTER));
+                      views.setImageViewBitmap(R.id.widget2_passenger_count, renderVazirText(context, passengerText, 38f, 56, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL, true));
+                      views.setImageViewBitmap(R.id.widget2_work_total, renderVazirText(context, workText, 38f, 112, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL, false));
+                      views.setImageViewBitmap(R.id.widget2_month_name, renderVazirText(context, monthName == null ? "" : monthName.trim(), 18f, monthTextWidthDp, 48, Gravity.CENTER, true));
                       // Only the plus icon opens service registration; tapping widget backgrounds does nothing.
                       views.setOnClickPendingIntent(R.id.widget2_register, registerAction(context));
                       manager.updateAppWidget(id, views);
@@ -1073,10 +1073,10 @@ jobs:
                   android:background="@drawable/seyrbook_widget2_card">
                   <ImageView
                       android:id="@+id/widget2_work_total"
-                      android:layout_width="68dp"
-                      android:layout_height="32dp"
+                      android:layout_width="112dp"
+                      android:layout_height="48dp"
                       android:layout_gravity="left|center_vertical"
-                      android:layout_marginLeft="14dp"
+                      android:layout_marginLeft="8dp"
                       android:contentDescription="مدت کارکرد"/>
                   <ImageView
                       android:layout_width="28dp"
