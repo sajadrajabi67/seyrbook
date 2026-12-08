@@ -590,9 +590,11 @@ jobs:
               public void updateSummary(PluginCall call) {
                   int passengerCount = Math.max(0, call.getInt("passengerCount", 0));
                   long workMinutes = Math.max(0, call.getInt("workMinutes", 0));
+                  String monthName = call.getString("monthName", "");
                   getContext().getSharedPreferences("seyrbook_widget", 0).edit()
                       .putInt("summaryPassengerCount", passengerCount)
                       .putLong("summaryWorkMinutes", workMinutes)
+                      .putString("summaryMonthName", monthName == null ? "" : monthName)
                       .apply();
                   SeyrbookSummaryWidgetProvider.updateAll(getContext());
                   JSObject result = new JSObject();
@@ -919,11 +921,13 @@ jobs:
                   long workMinutes = Math.max(0L, prefs.getLong("summaryWorkMinutes", 0L));
                   String passengerText = faDigits(String.format(Locale.US, "%d", passengerCount));
                   String workText = faDigits(String.format(Locale.US, "%d:%02d", workMinutes / 60L, workMinutes % 60L));
+                  String monthName = prefs.getString("summaryMonthName", "");
 
                   for (int id : ids) {
                       RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.seyrbook_summary_widget);
                       views.setTextViewText(R.id.widget2_passenger_count, passengerText);
                       views.setTextViewText(R.id.widget2_work_total, workText);
+                      views.setTextViewText(R.id.widget2_month_name, monthName);
                       views.setOnClickPendingIntent(R.id.widget2_register, registerAction(context));
                       manager.updateAppWidget(id, views);
                   }
@@ -943,7 +947,7 @@ jobs:
 
           cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_card.xml" <<'XML'
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <solid android:color="#1D3268"/>
+              <solid android:color="#1E2B5B"/>
               <corners android:radius="22dp"/>
           </shape>
           XML
@@ -957,7 +961,7 @@ jobs:
 
           cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_dot.xml" <<'XML'
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-              <solid android:color="#53658D"/>
+              <solid android:color="#1E2B5B"/>
           </shape>
           XML
 
@@ -968,35 +972,14 @@ jobs:
           </vector>
           XML
 
-          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_train.xml" <<'XML'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="84dp" android:height="60dp" android:viewportWidth="168" android:viewportHeight="120">
-              <path android:fillColor="#80502D" android:pathData="M17,100h14v8H17zM48,104h14v8H48zM80,104h14v8H80zM112,101h14v8h-14zM143,96h12v8h-12z"/>
-              <path android:fillColor="#9AA6B5" android:pathData="M8,94L150,77l9,8L17,106z"/>
-              <path android:fillColor="#4A596B" android:pathData="M15,89L150,72l5,7L18,98z"/>
-              <path android:fillColor="#6D7C8D" android:pathData="M20,34C31,16 56,9 89,9h39c13,0 23,10 24,22l4,39c1,10 -7,18 -17,19L34,107C16,109 3,96 4,79l2,-23c1,-9 6,-16 14,-22z"/>
-              <path android:fillColor="#F4F6F8" android:pathData="M20,30C34,15 59,8 91,8h36c14,0 24,10 25,24l3,31c1,13 -7,22 -20,24L34,105C15,108 3,95 5,77l2,-23c1,-10 5,-18 13,-24z"/>
-              <path android:fillColor="#C7D1DC" android:pathData="M23,29C40,17 62,13 91,13h34c9,0 17,6 19,15l-1,4H17z"/>
-              <path android:fillColor="#27313D" android:pathData="M29,31C41,20 57,17 76,17c10,0 14,5 10,12L70,51c-5,8 -16,12 -28,12H13c2,-12 7,-23 16,-32z"/>
-              <path android:fillColor="#159DDA" android:pathData="M7,69c16,11 35,12 56,8l89,-16 2,12c1,8 -7,14 -17,16L34,106C15,108 3,95 5,77z"/>
-              <path android:fillColor="#F6D17A" android:pathData="M18,69c7,-6 17,-8 27,-7 3,0 4,3 2,6l-9,8c-6,5 -17,5 -24,1z"/>
-              <path android:fillColor="#465365" android:pathData="M42,99h12v9H42zM67,96h12v9H67zM92,92h12v9H92zM117,88h12v9h-12z"/>
-              <path android:fillColor="#E6EDF4" android:pathData="M96,19h3v47h-3zM106,19h3v45h-3zM116,19h3v43h-3zM126,19h3v41h-3z"/>
-          </vector>
-          XML
+          mkdir -p "$PWD/android/app/src/main/res/drawable-nodpi"
+          printf '%s' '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' | base64 -d > "$PWD/android/app/src/main/res/drawable-nodpi/seyrbook_widget2_train.jpg"
+          printf '%s' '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' | base64 -d > "$PWD/android/app/src/main/res/drawable-nodpi/seyrbook_widget2_clock.jpg"
 
-          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_clock.xml" <<'XML'
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_plus.xml" <<'XML'
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="66dp" android:height="66dp" android:viewportWidth="132" android:viewportHeight="132">
-              <path android:fillColor="#B95A00" android:pathData="M66,5a61,61 0,1 0,0 122a61,61 0,1 0,0 -122"/>
-              <path android:fillColor="#FF9D16" android:pathData="M66,3a59,59 0,1 0,0 118a59,59 0,1 0,0 -118"/>
-              <path android:fillColor="#F9B64B" android:pathData="M66,11a51,51 0,1 0,0 102a51,51 0,1 0,0 -102"/>
-              <path android:fillColor="#6B7FE1" android:pathData="M66,20a42,42 0,1 0,0 84a42,42 0,1 0,0 -84"/>
-              <path android:fillColor="#4E63C3" android:pathData="M66,25a37,37 0,1 0,0 74a37,37 0,1 0,0 -74"/>
-              <path android:fillColor="#F8F3E9" android:pathData="M62,29h8v36h-8zM64,63l6,5 -29,27 -6,-7z"/>
-              <path android:fillColor="#F8F3E9" android:pathData="M23,62h13v8H23zM96,62h13v8H96zM62,96h8v12h-8z"/>
-              <path android:fillColor="#E77A08" android:pathData="M66,56a10,10 0,1 0,0 20a10,10 0,1 0,0 -20"/>
-              <path android:fillColor="#FFB23E" android:pathData="M66,59a7,7 0,1 0,0 14a7,7 0,1 0,0 -14"/>
+              android:width="28dp" android:height="28dp" android:viewportWidth="48" android:viewportHeight="48">
+              <path android:fillColor="#1E2B5B" android:pathData="M21,5h6v16h16v6H27v16h-6V27H5v-6h16z"/>
           </vector>
           XML
 
@@ -1015,13 +998,16 @@ jobs:
                   android:layout_height="25dp"
                   android:layout_marginBottom="7dp"
                   android:background="@drawable/seyrbook_widget2_topbar">
-                  <ImageView
-                      android:layout_width="22dp"
-                      android:layout_height="22dp"
-                      android:layout_gravity="right|center_vertical"
-                      android:layout_marginRight="3dp"
-                      android:src="@drawable/seyrbook_widget2_dot"
-                      android:contentDescription=""/>
+                  <TextView
+                      android:id="@+id/widget2_month_name"
+                      android:layout_width="match_parent"
+                      android:layout_height="match_parent"
+                      android:gravity="center"
+                      android:fontFamily="@font/vazir_medium"
+                      android:textColor="#FFFFFF"
+                      android:textSize="14sp"
+                      android:textStyle="bold"
+                      android:text=""/>
               </FrameLayout>
               <FrameLayout
                   android:layout_width="match_parent"
@@ -1038,12 +1024,12 @@ jobs:
                       android:paddingLeft="14dp"
                       android:fontFamily="@font/vazir_medium"
                       android:textColor="#FFFFFF"
-                      android:textSize="26sp"
+                      android:textSize="40sp"
                       android:textStyle="bold"
                       android:text="۰"/>
                   <ImageView
-                      android:layout_width="82dp"
-                      android:layout_height="58dp"
+                      android:layout_width="120dp"
+                      android:layout_height="86dp"
                       android:layout_gravity="right|center_vertical"
                       android:layout_marginRight="10dp"
                       android:src="@drawable/seyrbook_widget2_train"
@@ -1064,12 +1050,12 @@ jobs:
                       android:paddingLeft="14dp"
                       android:fontFamily="@font/vazir_medium"
                       android:textColor="#FFFFFF"
-                      android:textSize="23sp"
+                      android:textSize="40sp"
                       android:textStyle="bold"
                       android:text="۰۰:۰۰"/>
                   <ImageView
-                      android:layout_width="64dp"
-                      android:layout_height="64dp"
+                      android:layout_width="90dp"
+                      android:layout_height="93dp"
                       android:layout_gravity="right|center_vertical"
                       android:layout_marginRight="11dp"
                       android:src="@drawable/seyrbook_widget2_clock"

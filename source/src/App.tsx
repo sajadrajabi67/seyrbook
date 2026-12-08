@@ -229,7 +229,7 @@ type NativeSpeechRecognitionPlugin = { listen(): Promise<{ text: string }> };
 const NativeSpeechRecognition = registerPlugin<NativeSpeechRecognitionPlugin>('NativeSpeechRecognition');
 type NativeWidgetPlugin = {
   updateRemainingDays(options: { remainingDays: number }): Promise<void>;
-  updateSummary(options: { passengerCount: number; workMinutes: number }): Promise<void>;
+  updateSummary(options: { passengerCount: number; workMinutes: number; monthName: string }): Promise<void>;
 };
 const NativeWidget = registerPlugin<NativeWidgetPlugin>('NativeWidget');
 type WrsConnectorPlugin = {
@@ -437,21 +437,19 @@ function App() {
     }).catch((error) => console.warn('به‌روزرسانی ویجت سیربوک انجام نشد:', error));
   }, [homeCalendar.remainingDays, todayTick]);
   useEffect(() => {
-    const latestMonth = sortMonthsNewestFirst(store.months).find((month) =>
-      store.services.some((service) => service.monthId === month.id)
-    );
-    const latestServices = latestMonth
-      ? store.services.filter((service) => service.monthId === latestMonth.id)
+    const activeMonth = store.months.find((month) => month.id === monthId)
+      || sortMonthsNewestFirst(store.months).find((month) => store.services.some((service) => service.monthId === month.id));
+    const monthServices = activeMonth
+      ? store.services.filter((service) => service.monthId === activeMonth.id)
       : [];
-    const latestLeaves = latestMonth
-      ? store.leaves.filter((leave) => leave.monthId === latestMonth.id)
-      : [];
-    const summary = getStats(latestServices, latestLeaves);
+    const passengerCount = monthServices.filter((service) => service.kind === 'passenger').length;
+    const workMinutes = monthServices.reduce((total, service) => total + parseDuration(service.workDuration), 0);
     void NativeWidget.updateSummary({
-      passengerCount: summary.passengerCount,
-      workMinutes: parseDuration(summary.work)
+      passengerCount,
+      workMinutes,
+      monthName: activeMonth?.name || ''
     }).catch((error) => console.warn('به‌روزرسانی آمار ویجت دوم سیربوک انجام نشد:', error));
-  }, [store]);
+  }, [store, monthId]);
   const previousPassengerCount = homeCalendar.previousStats.passengerCount; const currentPassengerCount = homeCalendar.currentStats.passengerCount; const trainBoardX = previousPassengerCount === 0 ? 310 : Math.max(54, 310 - previousPassengerCount * 8); const trainFrontX = Math.max(-55, previousPassengerCount > 0 ? 354 + (trainBoardX - 354) * (currentPassengerCount / previousPassengerCount) : 354 - currentPassengerCount * 8);
    const monthServices = useMemo(() => store.services.filter((item) => item.monthId === monthId).sort(compareServices), [store.services, monthId]);
   const filteredServices = useMemo(() => { const query = normalizeSearch(search); const visible = query ? monthServices.filter((service) => normalizeSearch([service.colleague, service.startDate, service.endDate, service.startTrain, service.endTrain, service.dutyType].join(' ')).includes(query)) : monthServices; return [...visible].sort((a, b) => b.number - a.number || a.id.localeCompare(b.id)); }, [monthServices, search]);
