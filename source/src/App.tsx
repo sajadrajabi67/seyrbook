@@ -428,10 +428,9 @@ function App() {
       remainingDays: homeCalendar.remainingDays
     }).catch((error) => console.warn('به‌روزرسانی ویجت سیربوک انجام نشد:', error));
   }, [homeCalendar.remainingDays, todayTick]);
-  // Keep Widget 2 statistics synchronized with the currently selected month.
+  // Widget 2 always shows statistics for the most recently created month, regardless of the month currently selected in the app.
   useEffect(() => {
-    const activeMonth = store.months.find((month) => month.id === monthId)
-      || sortMonthsNewestFirst(store.months).find((month) => store.services.some((service) => service.monthId === month.id));
+    const activeMonth = sortMonthsNewestFirst(store.months)[0];
     const monthServices = activeMonth
       ? store.services.filter((service) => service.monthId === activeMonth.id)
       : [];
@@ -442,7 +441,7 @@ function App() {
       workMinutes,
       monthName: activeMonth?.name || ''
     }).catch((error) => console.warn('به‌روزرسانی آمار ویجت دوم سیربوک انجام نشد:', error));
-  }, [store, monthId]);
+  }, [store]);
   const previousPassengerCount = homeCalendar.previousStats.passengerCount; const currentPassengerCount = homeCalendar.currentStats.passengerCount; const trainBoardX = previousPassengerCount === 0 ? 310 : Math.max(54, 310 - previousPassengerCount * 8); const trainFrontX = Math.max(-55, previousPassengerCount > 0 ? 354 + (trainBoardX - 354) * (currentPassengerCount / previousPassengerCount) : 354 - currentPassengerCount * 8);
    const monthServices = useMemo(() => store.services.filter((item) => item.monthId === monthId).sort(compareServices), [store.services, monthId]);
   const filteredServices = useMemo(() => { const query = normalizeSearch(search); const visible = query ? monthServices.filter((service) => normalizeSearch([service.colleague, service.startDate, service.endDate, service.startTrain, service.endTrain, service.dutyType].join(' ')).includes(query)) : monthServices; return [...visible].sort((a, b) => b.number - a.number || a.id.localeCompare(b.id)); }, [monthServices, search]);
