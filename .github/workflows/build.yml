@@ -932,13 +932,13 @@ jobs:
                       text.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
                   }
                   text.setIncludeFontPadding(false);
+                  int width = Math.max(1, (int) (widthDp * context.getResources().getDisplayMetrics().density));
+                  int height = Math.max(1, (int) (heightDp * context.getResources().getDisplayMetrics().density));
                   float availableWidth = Math.max(1, width - (int)(4 * context.getResources().getDisplayMetrics().density));
                   float measuredWidth = text.getPaint().measureText(value);
                   if (measuredWidth > availableWidth) {
                       text.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp * availableWidth / measuredWidth);
                   }
-                  int width = Math.max(1, (int) (widthDp * context.getResources().getDisplayMetrics().density));
-                  int height = Math.max(1, (int) (heightDp * context.getResources().getDisplayMetrics().density));
                   text.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                       View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
                   text.layout(0, 0, width, height);
