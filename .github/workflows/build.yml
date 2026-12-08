@@ -961,7 +961,7 @@ jobs:
                       int monthTextWidthDp = Math.max(70, widgetWidthDp - 18);
                       views.setImageViewBitmap(R.id.widget2_passenger_count, renderVazirText(context, passengerText, 38f, 50, 36, Gravity.LEFT | Gravity.CENTER_VERTICAL));
                       views.setImageViewBitmap(R.id.widget2_work_total, renderVazirText(context, workText, 38f, 60, 36, Gravity.LEFT | Gravity.CENTER_VERTICAL));
-                      views.setImageViewBitmap(R.id.widget2_month_name, renderVazirText(context, monthName, 16f, monthTextWidthDp, 30, Gravity.CENTER));
+                      views.setTextViewText(R.id.widget2_month_name, monthName == null ? "" : monthName.trim());
                       // Only the plus icon opens service registration; tapping widget backgrounds does nothing.
                       views.setOnClickPendingIntent(R.id.widget2_register, registerAction(context));
                       manager.updateAppWidget(id, views);
@@ -1030,24 +1030,33 @@ jobs:
               android:padding="4dp">
               <FrameLayout
                   android:layout_width="match_parent"
-                  android:layout_height="20dp"
-                  android:layout_marginBottom="1dp"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:layout_marginBottom="7dp"
                   android:background="@drawable/seyrbook_widget2_topbar">
-                  <ImageView
+                  <TextView
                       android:id="@+id/widget2_month_name"
                       android:layout_width="match_parent"
                       android:layout_height="match_parent"
+                      android:gravity="center"
+                      android:fontFamily="@font/vazir_medium"
+                      android:textColor="#FFFFFF"
+                      android:textSize="14sp"
+                      android:textDirection="rtl"
+                      android:singleLine="true"
+                      android:includeFontPadding="false"
                       android:contentDescription="نام ماه"/>
               </FrameLayout>
               <FrameLayout
                   android:layout_width="match_parent"
-                  android:layout_height="20dp"
-                  android:layout_marginBottom="1dp"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:layout_marginBottom="7dp"
                   android:background="@drawable/seyrbook_widget2_card">
                   <ImageView
                       android:id="@+id/widget2_passenger_count"
                       android:layout_width="50dp"
-                      android:layout_height="18dp"
+                      android:layout_height="26dp"
                       android:layout_gravity="left|center_vertical"
                       android:layout_marginLeft="14dp"
                       android:contentDescription="تعداد سرویس"/>
@@ -1061,7 +1070,8 @@ jobs:
               </FrameLayout>
               <FrameLayout
                   android:layout_width="match_parent"
-                  android:layout_height="20dp"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
                   android:layout_marginBottom="1dp"
                   android:background="@drawable/seyrbook_widget2_card">
                   <ImageView
