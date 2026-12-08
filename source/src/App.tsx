@@ -430,22 +430,28 @@ function App() {
   }, [homeCalendar.remainingDays, todayTick]);
   // Widget 2 always shows the newest created month, independent of the month selected in the app.
   useEffect(() => {
-    const activeMonth = sortMonthsNewestFirst(store.months)[0];
+    const newestMonths = sortMonthsNewestFirst(store.months);
+    const activeMonth = newestMonths.find((month) => !!month.name?.trim()) || newestMonths[0] || null;
     const monthServices = activeMonth
       ? store.services.filter((service) => service.monthId === activeMonth.id)
       : [];
     const passengerCount = monthServices.filter((service) => service.kind === 'passenger').length;
     const workMinutes = monthServices.reduce((total, service) => total + parseDuration(service.workDuration), 0);
+    const latestServiceDate = [...monthServices].sort(compareServices).slice(-1)[0]?.startDate;
+    const parsedServiceDate = latestServiceDate ? parseJalaliDate(latestServiceDate) : null;
     const monthName = activeMonth?.name?.trim()
       || (activeMonth?.startMonth
         ? (MONTH_NAMES[activeMonth.startMonth - 1] || '') + ' ' + toFa(activeMonth.startYear || '')
-        : '');
+        : '')
+      || (parsedServiceDate
+        ? (MONTH_NAMES[parsedServiceDate.month - 1] || '') + ' ' + toFa(parsedServiceDate.year)
+        : `${homeCalendar.monthName} ${toFa(homeCalendar.year)}`);
     void NativeWidget.updateSummary({
       passengerCount,
       workMinutes,
-      monthName
+      monthName: monthName.trim()
     }).catch((error) => console.warn('به‌روزرسانی آمار ویجت دوم سیربوک انجام نشد:', error));
-  }, [store.months, store.services]);
+  }, [store.months, store.services, homeCalendar.monthName, homeCalendar.year]);
   const previousPassengerCount = homeCalendar.previousStats.passengerCount; const currentPassengerCount = homeCalendar.currentStats.passengerCount; const trainBoardX = previousPassengerCount === 0 ? 310 : Math.max(54, 310 - previousPassengerCount * 8); const trainFrontX = Math.max(-55, previousPassengerCount > 0 ? 354 + (trainBoardX - 354) * (currentPassengerCount / previousPassengerCount) : 354 - currentPassengerCount * 8);
    const monthServices = useMemo(() => store.services.filter((item) => item.monthId === monthId).sort(compareServices), [store.services, monthId]);
   const filteredServices = useMemo(() => { const query = normalizeSearch(search); const visible = query ? monthServices.filter((service) => normalizeSearch([service.colleague, service.startDate, service.endDate, service.startTrain, service.endTrain, service.dutyType].join(' ')).includes(query)) : monthServices; return [...visible].sort((a, b) => b.number - a.number || a.id.localeCompare(b.id)); }, [monthServices, search]);
