@@ -1149,8 +1149,6 @@ jobs:
               content = content.replace("<application", '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application', 1)
           if "android.permission.RECEIVE_BOOT_COMPLETED" not in content:
               content = content.replace("<application", '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <application', 1)
-          if "android.permission.SCHEDULE_EXACT_ALARM" not in content:
-              content = content.replace("<application", '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <application', 1)
           if "SeyrbookWidgetProvider" not in content:
               content = content.replace("</application>", receiver + "\n    </application>")
           summary_receiver = '''
@@ -1177,10 +1175,6 @@ jobs:
           package $PACKAGE;
 
           import android.graphics.Color;
-          import android.app.AlarmManager;
-          import android.content.Intent;
-          import android.net.Uri;
-          import android.provider.Settings;
           import android.os.Build;
           import android.os.Bundle;
           import android.view.View;
@@ -1191,17 +1185,6 @@ jobs:
 
           public class MainActivity extends BridgeActivity {
               @Override
-              public void onResume() {
-                  super.onResume();
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                      AlarmManager alarmManager = getSystemService(AlarmManager.class);
-                      if (alarmManager != null && alarmManager.canScheduleExactAlarms()) {
-                          SeyrbookWidgetProvider.refreshWidgetSchedule(this);
-                      }
-                  }
-              }
-
-              @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(NativeDownloadsPlugin.class);
                   registerPlugin(NativeClipboardPlugin.class);
@@ -1210,19 +1193,6 @@ jobs:
                   registerPlugin(WrsConnectorPlugin.class);
                   // Diagnostics are exposed by the existing WrsConnector plugin.
                   super.onCreate(savedInstanceState);
-
-                  // Ask once for exact-alarm access so the widget clock can tick on the minute.
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                      AlarmManager alarmManager = getSystemService(AlarmManager.class);
-                      android.content.SharedPreferences prefs = getSharedPreferences("seyrbook_widget", MODE_PRIVATE);
-                      if (alarmManager != null && !alarmManager.canScheduleExactAlarms()
-                          && !prefs.getBoolean("exact_alarm_request_shown", false)) {
-                          prefs.edit().putBoolean("exact_alarm_request_shown", true).apply();
-                          Intent request = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                              Uri.parse("package:" + getPackageName()));
-                          startActivity(request);
-                      }
-                  }
 
                   // Resize the Android WebView when the software keyboard opens.
                   // This keeps time-entry dialogs and their action buttons above Gboard.
