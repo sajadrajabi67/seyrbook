@@ -414,9 +414,13 @@ function App() {
       const absolute = jalaliDayNumber(parsed.year, parsed.month, parsed.day);
       return absolute >= from && absolute <= to;
     };
-    // مقایسه کارت سوم فقط بر اساس ماه کاری ثبت‌شده است، نه تاریخ شروع سرویس.
-    const comparisonCurrentStats = currentStats;
-    const comparisonPreviousStats = previousStats;
+    // مقایسه کارت سوم: فقط روزهای سپری‌شده از دوره جاری با همان تعداد روز از دوره قبل سنجیده می‌شود.
+    const comparisonCurrentServices = currentServices.filter((item) => inRange(item.startDate, currentPeriodStart, todayAbsolute));
+    const comparisonPreviousServices = previousServices.filter((item) => inRange(item.startDate, previousPeriodStart, previousPeriodEnd));
+    const comparisonCurrentLeaves = currentLeaves.filter((item) => inRange(item.date, currentPeriodStart, todayAbsolute));
+    const comparisonPreviousLeaves = previousLeaves.filter((item) => inRange(item.date, previousPeriodStart, previousPeriodEnd));
+    const comparisonCurrentStats = getStats(comparisonCurrentServices, comparisonCurrentLeaves);
+    const comparisonPreviousStats = getStats(comparisonPreviousServices, comparisonPreviousLeaves);
     const monthLength = jalaliMonthLength(workYear, workMonth);
     const elapsedDays = day <= 15 ? jalaliMonthLength(month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1) - 15 + day : day - 15;
     const remainingDays = Math.max(0, monthLength - elapsedDays);
@@ -631,13 +635,13 @@ function App() {
         <div data-testid="home-card-3" className="absolute inset-x-0 top-0 flex h-[170px] flex-col rounded-[22px] border-2 border-transparent bg-white p-3 shadow-[0_0_0_1px_rgba(18,41,107,.10),0_0_14px_rgba(18,41,107,.24),0_6px_18px_rgba(18,41,107,.10)] transition-opacity duration-300 ease-in-out will-change-[opacity]" style={{ opacity: homeCardIndex === 2 ? 1 : 0, zIndex: homeCardIndex === 2 ? 10 : 0, pointerEvents: homeCardIndex === 2 ? 'auto' : 'none' }}>
           <div aria-hidden="true" className="pointer-events-none absolute -inset-[2px] z-20 rounded-[22px] border-2 border-[#12296b]" />
           <div className="flex items-center justify-start gap-2">
-            <p className="text-[13px] font-black text-[#12296b]">مقایسه ماه جاری با ماه قبل</p>
+            <p className="text-[13px] font-black text-[#12296b]">مقایسه دوره جاری با بازه مشابه دوره قبل</p>
             <span className="rounded-lg bg-[#fdf3d9] px-2 py-1 text-[10px] font-bold text-[#8a6410]">روز {toFa(homeCalendar.comparisonElapsedDays)} دوره</span>
           </div>
           <div className="mt-1 grid grid-cols-[minmax(0,1fr)_68px_68px] items-center gap-1 border-b border-[#e7ebf3] pb-1 text-center text-[10px] font-bold">
             <span className="text-right text-[#7b87a4]">شاخص</span>
-            <span className="text-[#12296b]">ماه جاری</span>
-            <span className="text-[#c18e20]">ماه قبل</span>
+            <span className="text-[#12296b]">این دوره</span>
+            <span className="text-[#c18e20]">بازه مشابه قبل</span>
           </div>
           <div className="flex min-h-0 flex-1 flex-col justify-around">
             {[
