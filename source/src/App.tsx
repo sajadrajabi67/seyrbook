@@ -415,10 +415,12 @@ function App() {
       return absolute >= from && absolute <= to;
     };
     // مقایسه کارت سوم: فقط روزهای سپری‌شده از دوره جاری با همان تعداد روز از دوره قبل سنجیده می‌شود.
-    const comparisonCurrentServices = currentServices.filter((item) => inRange(item.startDate, currentPeriodStart, todayAbsolute));
-    const comparisonPreviousServices = previousServices.filter((item) => inRange(item.startDate, previousPeriodStart, previousPeriodEnd));
-    const comparisonCurrentLeaves = currentLeaves.filter((item) => inRange(item.date, currentPeriodStart, todayAbsolute));
-    const comparisonPreviousLeaves = previousLeaves.filter((item) => inRange(item.date, previousPeriodStart, previousPeriodEnd));
+    // مقایسه بر اساس تاریخ واقعی ثبت‌ها انجام می‌شود؛ شناسه ماه فقط برای دسته‌بندی است
+    // و نباید باعث صفر شدن آمار در صورت جابه‌جایی/ساخت دیرهنگام دوره شود.
+    const comparisonCurrentServices = store.services.filter((item) => inRange(item.startDate, currentPeriodStart, todayAbsolute));
+    const comparisonPreviousServices = store.services.filter((item) => inRange(item.startDate, previousPeriodStart, previousPeriodEnd));
+    const comparisonCurrentLeaves = store.leaves.filter((item) => inRange(item.date, currentPeriodStart, todayAbsolute));
+    const comparisonPreviousLeaves = store.leaves.filter((item) => inRange(item.date, previousPeriodStart, previousPeriodEnd));
     const comparisonCurrentStats = getStats(comparisonCurrentServices, comparisonCurrentLeaves);
     const comparisonPreviousStats = getStats(comparisonPreviousServices, comparisonPreviousLeaves);
     const monthLength = jalaliMonthLength(workYear, workMonth);
