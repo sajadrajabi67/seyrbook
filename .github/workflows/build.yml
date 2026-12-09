@@ -830,7 +830,7 @@ jobs:
                   android:gravity="center"
                   android:fontFamily="@font/roboto_regular"
                   android:textColor="#FFFFFF"
-                  android:textSize="65sp"
+                  android:textSize="50sp"
                   android:textStyle="normal"
                   android:textDirection="ltr"
                   android:textLocale="en-US"
