@@ -10,6 +10,7 @@ on:
     paths:
       - '.github/workflows/build.yml'
       - 'source/src/**'
+      - 'source/assets/**'
       - 'سیربوک.zip'
 
 jobs:
