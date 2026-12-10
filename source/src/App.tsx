@@ -352,7 +352,8 @@ function App() {
           } else {
             setPage('months');
           }
-        } else if (target === 'assistant') setPage('seer');
+        } else if (target === 'home') setPage('home');
+        else if (target === 'assistant') setPage('seer');
       } catch (error) { console.warn('نشانی ویجت سیربوک معتبر نیست:', error); }
     };
     void CapacitorApp.getLaunchUrl().then((launch) => { if (active && launch?.url) handleWidgetUrl(launch.url); }).catch(() => undefined);
