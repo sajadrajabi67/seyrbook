@@ -15,7 +15,7 @@ type Service = { id: string; monthId: string; number: number; createdAt: number;
 type Leave = { id: string; monthId: string; date: string };
 type Store = { months: Month[]; services: Service[]; leaves: Leave[]; numberingVersion?: number };
 type ReportRow = { kind: 'service'; service: Service; date: string } | { kind: 'leave'; leave: Leave; date: string };
-type Page = 'home' | 'months' | 'choose-service' | 'form' | 'list' | 'report' | 'backup' | 'creator' | 'leave' | 'seer' | 'food' | 'brake' | 'siemens-cold-double' | 'atc-middle-block' | 'settings' | 'payesh' | 'wrs' | 'wrs-converter';
+type Page = 'home' | 'months' | 'choose-service' | 'form' | 'list' | 'report' | 'backup' | 'creator' | 'leave' | 'seer' | 'food' | 'brake' | 'siemens-cold-double' | 'atc-middle-block' | 'settings' | 'payesh' | 'wrs-converter';
 type ModalKind = 'month' | 'rename' | 'delete-month' | 'delete-service' | 'confirm-delete' | 'date' | 'leave-date' | 'time' | 'report-date' | 'print-settings' | 'restore-choice' | null;
 type ReportInfo = { fullName: string; personalCode: string; fromDate: string; toDate: string };
 type OutputKind = 'excel' | 'pdf' | 'jpg';
@@ -232,15 +232,7 @@ type NativeWidgetPlugin = {
   updateSummary(options: { passengerCount: number; workMinutes: number; monthName: string }): Promise<void>;
 };
 const NativeWidget = registerPlugin<NativeWidgetPlugin>('NativeWidget');
-type WrsConnectorPlugin = {
-  startLogin(options: { username: string; password: string }): Promise<{ status: string }>;
-  openReportPage(): Promise<{ status: string }>;
-  extractReport(): Promise<{ reportJson: string; pageUrl: string; title: string }>;
-  closeSession(): Promise<void>;
-};
-const WrsConnector = registerPlugin<WrsConnectorPlugin>('WrsConnector');
-
-async function fileToBase64(file: File): Promise<string> {
+WRS plugin typeasync function fileToBase64(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = '';
   const chunkSize = 0x8000;
@@ -289,49 +281,8 @@ function wrsDisplayDate(value: string): string {
 
 function App() {
   const [showReleaseNotes, setShowReleaseNotes] = useState(() => { try { return localStorage.getItem('seyrbook-release-notes-seen') !== '1.1.0'; } catch { return true; } });
-  const [store, setStore] = useState<Store>(loadStore); const [leaveMonthId, setLeaveMonthId] = useState(''); const [leaveDate, setLeaveDate] = useState(''); const [editingLeaveId, setEditingLeaveId] = useState<string | null>(null); const [page, setPage] = useState<Page>('home'); const [chooserFromList, setChooserFromList] = useState(false); const [monthAction, setMonthAction] = useState<'new' | 'list'>('new'); const [monthId, setMonthId] = useState(''); const [form, setForm] = useState<Service>(() => emptyService('', 1)); const [editing, setEditing] = useState(false); const [notice, setNoticeState] = useState<Notice | null>(null); const [modal, setModal] = useState<ModalKind>(null); const [monthName, setMonthName] = useState(''); const [activeMonth, setActiveMonth] = useState<Month | null>(null); const [serviceToDelete, setServiceToDelete] = useState<Service | null>(null); const [pendingDeletion, setPendingDeletion] = useState<PendingDeletion | null>(null); const [dateTarget, setDateTarget] = useState<'startDate' | 'endDate'>('startDate'); const [timeTarget, setTimeTarget] = useState<'startTime' | 'endTime' | 'workDuration'>('startTime'); const [search, setSearch] = useState(''); const [reportMonthId, setReportMonthId] = useState(''); const [savedName, setSavedName] = useState(loadSavedReportField('fullName')); const [savedCode, setSavedCode] = useState(loadSavedReportField('personalCode')); const [reportInfo, setReportInfo] = useState<ReportInfo>(() => ({ ...emptyReportInfo(), fullName: loadSavedReportField('fullName'), personalCode: loadSavedReportField('personalCode') })); const [manualPrintSummary, setManualPrintSummary] = useState(loadManualPrintSummary); const [reportDateTarget, setReportDateTarget] = useState<'fromDate' | 'toDate'>('fromDate'); const [outputKind, setOutputKind] = useState<OutputKind | null>(null); const [outputBusy, setOutputBusy] = useState(false); const [savedFileInfo, setSavedFileInfo] = useState<SavedNativeFile | null>(null); const [todayTick, setTodayTick] = useState(() => Date.now()); const [printColumns, setPrintColumns] = useState<PrintColumnKey[]>(loadPrintColumns); const [showDieselFields, setShowDieselFields] = useState(loadShowDieselFields); const [backupMonthIds, setBackupMonthIds] = useState<string[]>([]); const [pendingBackup, setPendingBackup] = useState<BackupFile | null>(null); const [homeCardIndex, setHomeCardIndex] = useState(0); const [wrsReport, setWrsReport] = useState(''); const [wrsRows, setWrsRows] = useState<string[][]>([]); const [wrsUsername, setWrsUsername] = useState(''); const [wrsPassword, setWrsPassword] = useState(''); const [wrsBusy, setWrsBusy] = useState(false); const [wrsLoginReady, setWrsLoginReady] = useState(false); const [wrsReportReady, setWrsReportReady] = useState(false); const [wrsPasteText, setWrsPasteText] = useState(''); const [wrsConvertedRows, setWrsConvertedRows] = useState<WrsConvertedRow[]>([]); const [wrsCompareMonthId, setWrsCompareMonthId] = useState(''); const [wrsCompareReady, setWrsCompareReady] = useState(false); const [wrsMonthPickerOpen, setWrsMonthPickerOpen] = useState(false); const [wrsGuideOpen, setWrsGuideOpen] = useState(false); const wrsGuideRef = useRef<HTMLDivElement>(null); useEffect(() => { if (!wrsGuideOpen) return; const closeGuideOnOutsideTap = (event: PointerEvent) => { if (event.target instanceof Node && !wrsGuideRef.current?.contains(event.target)) setWrsGuideOpen(false); }; document.addEventListener('pointerdown', closeGuideOnOutsideTap); return () => document.removeEventListener('pointerdown', closeGuideOnOutsideTap); }, [wrsGuideOpen]); const homeTouchStart = useRef<number | null>(null); const backupInputRef = useRef<HTMLInputElement>(null);
+  const [store, setStore] = useState<Store>(loadStore); const [leaveMonthId, setLeaveMonthId] = useState(''); const [leaveDate, setLeaveDate] = useState(''); const [editingLeaveId, setEditingLeaveId] = useState<string | null>(null); const [page, setPage] = useState<Page>('home'); const [chooserFromList, setChooserFromList] = useState(false); const [monthAction, setMonthAction] = useState<'new' | 'list'>('new'); const [monthId, setMonthId] = useState(''); const [form, setForm] = useState<Service>(() => emptyService('', 1)); const [editing, setEditing] = useState(false); const [notice, setNoticeState] = useState<Notice | null>(null); const [modal, setModal] = useState<ModalKind>(null); const [monthName, setMonthName] = useState(''); const [activeMonth, setActiveMonth] = useState<Month | null>(null); const [serviceToDelete, setServiceToDelete] = useState<Service | null>(null); const [pendingDeletion, setPendingDeletion] = useState<PendingDeletion | null>(null); const [dateTarget, setDateTarget] = useState<'startDate' | 'endDate'>('startDate'); const [timeTarget, setTimeTarget] = useState<'startTime' | 'endTime' | 'workDuration'>('startTime'); const [search, setSearch] = useState(''); const [reportMonthId, setReportMonthId] = useState(''); const [savedName, setSavedName] = useState(loadSavedReportField('fullName')); const [savedCode, setSavedCode] = useState(loadSavedReportField('personalCode')); const [reportInfo, setReportInfo] = useState<ReportInfo>(() => ({ ...emptyReportInfo(), fullName: loadSavedReportField('fullName'), personalCode: loadSavedReportField('personalCode') })); const [manualPrintSummary, setManualPrintSummary] = useState(loadManualPrintSummary); const [reportDateTarget, setReportDateTarget] = useState<'fromDate' | 'toDate'>('fromDate'); const [outputKind, setOutputKind] = useState<OutputKind | null>(null); const [outputBusy, setOutputBusy] = useState(false); const [savedFileInfo, setSavedFileInfo] = useState<SavedNativeFile | null>(null); const [todayTick, setTodayTick] = useState(() => Date.now()); const [printColumns, setPrintColumns] = useState<PrintColumnKey[]>(loadPrintColumns); const [showDieselFields, setShowDieselFields] = useState(loadShowDieselFields); const [backupMonthIds, setBackupMonthIds] = useState<string[]>([]); const [pendingBackup, setPendingBackup] = useState<BackupFile | null>(null); const [homeCardIndex, setHomeCardIndex] = useState(0); WRS login stateconst [wrsPasteText, setWrsPasteText] = useState(''); const [wrsConvertedRows, setWrsConvertedRows] = useState<WrsConvertedRow[]>([]); const [wrsCompareMonthId, setWrsCompareMonthId] = useState(''); const [wrsCompareReady, setWrsCompareReady] = useState(false); const [wrsMonthPickerOpen, setWrsMonthPickerOpen] = useState(false); const [wrsGuideOpen, setWrsGuideOpen] = useState(false); const wrsGuideRef = useRef<HTMLDivElement>(null); useEffect(() => { if (!wrsGuideOpen) return; const closeGuideOnOutsideTap = (event: PointerEvent) => { if (event.target instanceof Node && !wrsGuideRef.current?.contains(event.target)) setWrsGuideOpen(false); }; document.addEventListener('pointerdown', closeGuideOnOutsideTap); return () => document.removeEventListener('pointerdown', closeGuideOnOutsideTap); }, [wrsGuideOpen]); const homeTouchStart = useRef<number | null>(null); const backupInputRef = useRef<HTMLInputElement>(null);
   const setNotice = (message: string, kind?: NoticeKind) => setNoticeState(message ? { message, kind: kind || noticeKindFor(message) } : null);
-  const startWrsLogin = async () => {
-    if (!wrsUsername.trim() || !wrsPassword) { setNotice('کد پرسنلی و رمز عبور را وارد کنید.', 'warning'); return; }
-    setWrsBusy(true); setWrsReport(''); setWrsRows([]); setWrsLoginReady(false); setWrsReportReady(false);
-    try {
-      await WrsConnector.startLogin({ username: wrsUsername.trim(), password: wrsPassword });
-      setWrsLoginReady(true);
-      setWrsPassword('');
-      setNotice('ورود به WRS با موفقیت انجام شد. حالا دکمه «صفحه گزارش» را بزنید.', 'success');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'ورود به WRS انجام نشد.';
-      setNotice(message, 'error');
-    } finally { setWrsPassword(''); setWrsBusy(false); }
-  };
-  const openWrsReportPage = async () => {
-    if (!wrsLoginReady) { setNotice('ابتدا وارد سامانه WRS شوید.', 'warning'); return; }
-    setWrsBusy(true);
-    try {
-      await WrsConnector.openReportPage();
-      setWrsReportReady(true);
-      setNotice('صفحه گزارش آماده است. برای دریافت اطلاعات دکمه سوم را بزنید.', 'success');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'باز کردن صفحه گزارش انجام نشد.';
-      setNotice(message, 'error');
-    } finally { setWrsBusy(false); }
-  };
-  const extractWrsReport = async () => {
-    if (!wrsReportReady) { setNotice('ابتدا صفحه گزارش را باز کنید.', 'warning'); return; }
-    setWrsBusy(true); setWrsReport(''); setWrsRows([]);
-    try {
-      const result = await WrsConnector.extractReport();
-      const parsed = JSON.parse(result.reportJson) as { rows?: string[][]; tables?: string[][][]; text?: string };
-      const rows = Array.isArray(parsed.rows) ? parsed.rows : (Array.isArray(parsed.tables) ? parsed.tables.find((table) => Array.isArray(table) && table.length > 0) || [] : []);
-      const cleanRows = rows.filter((row) => Array.isArray(row) && row.some((cell) => String(cell ?? '').trim())).map((row) => row.map((cell) => String(cell ?? '')));
-      setWrsRows(cleanRows); setWrsReport(parsed.text || '');
-      if (cleanRows.length) setNotice(`گزارش دریافت شد؛ ${cleanRows.length.toLocaleString('fa-IR')} ردیف در جدول موجود است.`, 'success');
-      else setNotice('صفحه بررسی شد، اما جدول قابل استخراج نبود.', 'warning');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'دریافت گزارش انجام نشد.';
-      setWrsReport(message); setNotice(message, 'error');
-    } finally { setWrsBusy(false); }
-  };
   const openReport = () => { setReportMonthId(''); setReportInfo({ ...emptyReportInfo(), fullName: savedName, personalCode: savedCode }); setOutputKind(null); setPage('report'); };
   const saveReportField = (field: 'fullName' | 'personalCode') => { const value = reportInfo[field].trim(); if (!value) return setNotice(field === 'fullName' ? 'نام و نام خانوادگی را وارد کنید.' : 'کد انحصاری را وارد کنید.', 'warning'); try { localStorage.setItem(field === 'fullName' ? REPORT_NAME_KEY : REPORT_CODE_KEY, value); if (field === 'fullName') setSavedName(value); else setSavedCode(value); setReportInfo((current) => ({ ...current, [field]: value })); setNotice(field === 'fullName' ? 'نام و نام خانوادگی ذخیره شد.' : 'کد انحصاری ذخیره شد.', 'success'); } catch { setNotice('ذخیره اطلاعات در این دستگاه ممکن نشد.', 'error'); } };
   const deleteReportField = (field: 'fullName' | 'personalCode') => { const value = field === 'fullName' ? savedName : savedCode; if (!value) return setNotice('اطلاعات ذخیره‌شده‌ای برای حذف وجود ندارد.', 'warning'); setPendingDeletion({ kind: 'report', field }); setModal('confirm-delete'); };
