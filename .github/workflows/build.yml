@@ -42,22 +42,21 @@ jobs:
           mkdir -p public/fonts public/images
           curl -L --fail --retry 3 "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-Regular.ttf" -o public/fonts/Vazirmatn-Regular.ttf
           test -s public/fonts/Vazirmatn-Regular.ttf
-          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/b9337e22-ef79-48b1-9cc1-9193c68273cc.png" -o public/images/seyrbook-logo.png
+          cp "$GITHUB_WORKSPACE/source/assets/images/seyrbook-logo.png" public/images/seyrbook-logo.png
           test -s public/images/seyrbook-logo.png
-          # Bundle every remaining remote illustration used by the app.
-          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/3ad579be-00f7-4e59-b9c3-dddf809e50ef.png" -o public/images/luggage.png
+          # Copy the remaining app images from the repository; no image downloads are needed.
+          cp "$GITHUB_WORKSPACE/source/assets/images/luggage.png" public/images/luggage.png
           test -s public/images/luggage.png
-          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/37241dda-590d-48ca-8246-47adde4d17bb.png" -o public/images/creator-logo.png
+          cp "$GITHUB_WORKSPACE/source/assets/images/creator-logo.png" public/images/creator-logo.png
           test -s public/images/creator-logo.png
-          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/6edd2d1b-29bd-40a7-85e4-dd2366dc9c91.png" -o public/images/eitaa-icon.png
+          cp "$GITHUB_WORKSPACE/source/assets/images/eitaa-icon.png" public/images/eitaa-icon.png
           test -s public/images/eitaa-icon.png
-          # Bundle the three original images that previously loaded from the internet.
-          # Download bytes unchanged; do not resize, recompress, or otherwise edit them.
-          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/96f37f46-f7ef-4427-8430-fe17ce10ac25.jpg" -o public/images/siemens-brake-panel.jpg
+          # Copy the original Siemens images unchanged; do not resize, recompress, or otherwise edit them.
+          cp "$GITHUB_WORKSPACE/source/assets/images/siemens-brake-panel.jpg" public/images/siemens-brake-panel.jpg
           test -s public/images/siemens-brake-panel.jpg
-          curl -L --fail --retry 3 "https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/592c098b-3a69-4898-b1e0-0d218e3f0ed7.jpg" -o public/images/siemens-fentil.jpg
+          cp "$GITHUB_WORKSPACE/source/assets/images/siemens-fentil.jpg" public/images/siemens-fentil.jpg
           test -s public/images/siemens-fentil.jpg
-          curl -L --fail --retry 3 "https://cafebazaar.ir/images/home/hero-bazaar.png" -o public/images/bazaar-logo.png
+          cp "$GITHUB_WORKSPACE/source/assets/images/bazaar-logo.png" public/images/bazaar-logo.png
           test -s public/images/bazaar-logo.png
           cat >> src/index.css <<'CSS'
 
