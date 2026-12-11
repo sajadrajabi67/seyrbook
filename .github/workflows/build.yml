@@ -1,7 +1,6 @@
 name: Build Seyrbook Release APK
 # Build the Seyrbook release with native clock and service-summary home-screen widgets.
 # Build release APK for approved source updates (manual approval retained)
-# Rebuild trigger: include the latest committed main source without changing app behavior.
 
 on:
   workflow_dispatch:
@@ -13,3 +12,1160 @@ on:
       - 'source/src/**'
       - 'source/assets/**'
       - 'سیربوک.zip'
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract source archive
+        run: |
+          test -f "سیربوک.zip"
+          mkdir -p source
+          unzip -q "سیربوک.zip" -d source
+          PACKAGE_JSON="$(find source -name package.json -print -quit)"
+          test -n "$PACKAGE_JSON"
+          PROJECT_DIR="$(dirname "$PACKAGE_JSON")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Use updated extracted App.tsx
+        run: |
+          test -s source/src/App.tsx
+          cp source/src/App.tsx "$PROJECT_DIR/src/App.tsx"
+          echo "Using the committed extracted App.tsx source."
+
+      - name: Add standard Vazirmatn font and original Seyrbook logo
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          mkdir -p public/fonts public/images
+          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/ttf/Vazirmatn-Regular.ttf" -o public/fonts/Vazirmatn-Regular.ttf
+          test -s public/fonts/Vazirmatn-Regular.ttf
+          cp "$GITHUB_WORKSPACE/source/assets/images/seyrbook-logo.png" public/images/seyrbook-logo.png
+          test -s public/images/seyrbook-logo.png
+          # Copy the remaining app images from the repository; no image downloads are needed.
+          cp "$GITHUB_WORKSPACE/source/assets/images/luggage.png" public/images/luggage.png
+          test -s public/images/luggage.png
+          cp "$GITHUB_WORKSPACE/source/assets/images/creator-logo.png" public/images/creator-logo.png
+          test -s public/images/creator-logo.png
+          cp "$GITHUB_WORKSPACE/source/assets/images/eitaa-icon.png" public/images/eitaa-icon.png
+          test -s public/images/eitaa-icon.png
+          # Copy the original Siemens images unchanged; do not resize, recompress, or otherwise edit them.
+          cp "$GITHUB_WORKSPACE/source/assets/images/siemens-brake-panel.jpg" public/images/siemens-brake-panel.jpg
+          test -s public/images/siemens-brake-panel.jpg
+          cp "$GITHUB_WORKSPACE/source/assets/images/siemens-fentil.jpg" public/images/siemens-fentil.jpg
+          test -s public/images/siemens-fentil.jpg
+          cp "$GITHUB_WORKSPACE/source/assets/images/bazaar-logo.png" public/images/bazaar-logo.png
+          test -s public/images/bazaar-logo.png
+          cat >> src/index.css <<'CSS'
+
+          @font-face {
+            font-family: 'Vazirmatn';
+            src: url('/fonts/Vazirmatn-Regular.ttf') format('truetype');
+            font-style: normal;
+            font-weight: 100 900;
+            font-display: swap;
+          }
+          CSS
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/b9337e22-ef79-48b1-9cc1-9193c68273cc.png#/images/seyrbook-logo.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/3ad579be-00f7-4e59-b9c3-dddf809e50ef.png#/images/luggage.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/37241dda-590d-48ca-8246-47adde4d17bb.png#/images/creator-logo.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/6edd2d1b-29bd-40a7-85e4-dd2366dc9c91.png#/images/eitaa-icon.png#g' src/App.tsx
+          sed -i 's#https://cafebazaar.ir/images/home/hero-bazaar.png#/images/bazaar-logo.png#g' src/App.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/96f37f46-f7ef-4427-8430-fe17ce10ac25.jpg#/images/siemens-brake-panel.jpg#g' src/SiemensColdDouble.tsx
+          sed -i 's#https://s3.thr3.sotoon.ir/app-builder/owner-assets/ab16a2ba-993c-4255-8712-e24fb50e2f75/592c098b-3a69-4898-b1e0-0d218e3f0ed7.jpg#/images/siemens-fentil.jpg#g' src/SiemensColdDouble.tsx
+          echo "All app images are bundled locally; no runtime image URLs remain."
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install web dependencies and Capacitor
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          npm ci
+          npm install --save-exact @capacitor/core@7 @capacitor/app@7
+          npm install --save-dev --save-exact @capacitor/cli@7 @capacitor/android@7
+
+      - name: Build web app
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: npm run build
+
+      - name: Configure Capacitor Android
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.appbuilder.aab16a2ba",
+            "appName": "سیربوک",
+            "webDir": "dist",
+            "bundledWebRuntime": false
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Fix Android status bar and safe content insets
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          set -euo pipefail
+          MAIN_ACTIVITY="$(find android/app/src/main/java -name MainActivity.java -print -quit)"
+          test -n "$MAIN_ACTIVITY"
+          PACKAGE="$(grep '^package ' "$MAIN_ACTIVITY" | head -n 1 | sed 's/^package //; s/;$//')"
+          test -n "$PACKAGE"
+          PACKAGE_DIR="$(dirname "$MAIN_ACTIVITY")"
+          cat > "$PACKAGE_DIR/NativeDownloadsPlugin.java" <<JAVA
+          package $PACKAGE;
+
+          import android.content.ContentValues;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.os.Build;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.OutputStream;
+
+          @CapacitorPlugin(name = "NativeDownloads")
+          public class NativeDownloadsPlugin extends Plugin {
+              @PluginMethod
+              public void saveFile(PluginCall call) {
+                  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                      call.reject("ذخیره بومی در پوشه عمومی Download به اندروید ۱۰ یا بالاتر نیاز دارد.");
+                      return;
+                  }
+                  String fileName = call.getString("fileName");
+                  String mimeType = call.getString("mimeType", "application/octet-stream");
+                  String data = call.getString("data");
+                  if (fileName == null || fileName.trim().isEmpty() || data == null) {
+                      call.reject("اطلاعات فایل برای ذخیره‌سازی کامل نیست.");
+                      return;
+                  }
+                  Uri fileUri = null;
+                  try {
+                      byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+                      ContentValues values = new ContentValues();
+                      values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+                      values.put(MediaStore.Downloads.MIME_TYPE, mimeType);
+                      values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/سیربوک/");
+                      values.put(MediaStore.Downloads.IS_PENDING, 1);
+                      fileUri = getContext().getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                      if (fileUri == null) throw new Exception("اندروید نتوانست فایل را در پوشه Download ایجاد کند.");
+                      try (OutputStream output = getContext().getContentResolver().openOutputStream(fileUri)) {
+                          if (output == null) throw new Exception("دسترسی نوشتن فایل در حافظه برقرار نشد.");
+                          output.write(bytes);
+                          output.flush();
+                      }
+                      ContentValues complete = new ContentValues();
+                      complete.put(MediaStore.Downloads.IS_PENDING, 0);
+                      int updated = getContext().getContentResolver().update(fileUri, complete, null, null);
+                      if (updated <= 0) throw new Exception("ثبت نهایی فایل در پوشه Download تأیید نشد.");
+                      JSObject result = new JSObject();
+                      result.put("saved", true);
+                      result.put("uri", fileUri.toString());
+                      call.resolve(result);
+                  } catch (Exception error) {
+                      if (fileUri != null) getContext().getContentResolver().delete(fileUri, null, null);
+                      call.reject("ذخیره فایل در پوشه Download ناموفق بود: " + error.getMessage(), error);
+                  }
+              }
+
+              @PluginMethod
+              public void openFile(PluginCall call) {
+                  String uriValue = call.getString("uri");
+                  String mimeType = call.getString("mimeType", "application/octet-stream");
+                  if (uriValue == null || uriValue.trim().isEmpty()) {
+                      call.reject("نشانی فایل برای باز کردن موجود نیست.");
+                      return;
+                  }
+                  try {
+                      Intent intent = new Intent(Intent.ACTION_VIEW);
+                      intent.setDataAndType(Uri.parse(uriValue), mimeType);
+                      intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      getContext().startActivity(intent);
+                      JSObject result = new JSObject();
+                      result.put("opened", true);
+                      call.resolve(result);
+                  } catch (Exception error) {
+                      call.reject("باز کردن فایل ممکن نشد؛ برنامه مناسب برای این نوع فایل در گوشی پیدا نشد.", error);
+                  }
+              }
+          }
+          JAVA
+          cat > "$PACKAGE_DIR/NativeClipboardPlugin.java" <<JAVA
+          package $PACKAGE;
+
+          import android.content.ClipData;
+          import android.content.ClipboardManager;
+          import android.content.Context;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          @CapacitorPlugin(name = "NativeClipboard")
+          public class NativeClipboardPlugin extends Plugin {
+              @PluginMethod
+              public void readText(PluginCall call) {
+                  try {
+                      ClipboardManager clipboard = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                      if (clipboard == null || !clipboard.hasPrimaryClip()) {
+                          JSObject empty = new JSObject();
+                          empty.put("text", "");
+                          call.resolve(empty);
+                          return;
+                      }
+                      ClipData clip = clipboard.getPrimaryClip();
+                      if (clip == null || clip.getItemCount() == 0) {
+                          JSObject empty = new JSObject();
+                          empty.put("text", "");
+                          call.resolve(empty);
+                          return;
+                      }
+                      StringBuilder text = new StringBuilder();
+                      for (int i = 0; i < clip.getItemCount(); i++) {
+                          CharSequence item = clip.getItemAt(i).coerceToText(getContext());
+                          if (item != null) {
+                              if (text.length() > 0) text.append("\n");
+                              text.append(item);
+                          }
+                      }
+                      JSObject result = new JSObject();
+                      result.put("text", text.toString());
+                      call.resolve(result);
+                  } catch (Exception error) {
+                      call.reject("خواندن کلیپ‌بورد اندروید ناموفق بود.", error);
+                  }
+              }
+          }
+          JAVA
+
+          cat > "$PACKAGE_DIR/NativeSpeechRecognitionPlugin.java" <<JAVA
+          package $PACKAGE;
+
+          import android.Manifest;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.speech.RecognizerIntent;
+          import androidx.activity.result.ActivityResult;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.PermissionState;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.ActivityCallback;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.getcapacitor.annotation.Permission;
+          import com.getcapacitor.annotation.PermissionCallback;
+          import java.util.ArrayList;
+
+          @CapacitorPlugin(
+              name = "NativeSpeechRecognition",
+              permissions = {
+                  @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
+              }
+          )
+          public class NativeSpeechRecognitionPlugin extends Plugin {
+              @PluginMethod
+              public void listen(PluginCall call) {
+                  if (getPermissionState("microphone") != PermissionState.GRANTED) {
+                      requestPermissionForAlias("microphone", call, "microphonePermissionCallback");
+                      return;
+                  }
+                  launchGoogleSpeech(call);
+              }
+
+              @PermissionCallback
+              private void microphonePermissionCallback(PluginCall call) {
+                  if (call == null) return;
+                  if (getPermissionState("microphone") != PermissionState.GRANTED) {
+                      call.reject("برای باز شدن میکروفون گوگل، اجازه دسترسی به میکروفون را فعال کنید.");
+                      return;
+                  }
+                  launchGoogleSpeech(call);
+              }
+
+              private void launchGoogleSpeech(PluginCall call) {
+                  Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR");
+                  intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR");
+                  intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "نام همکار را بگویید");
+                  intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                  intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
+                  try {
+                      if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+                          call.reject("برنامه تشخیص گفتار گوگل در گوشی پیدا نشد. سرویس Google را نصب یا به‌روزرسانی کنید.");
+                          return;
+                      }
+                      startActivityForResult(call, intent, "handleSpeechResult");
+                  } catch (Exception error) {
+                      call.reject("باز کردن پنجره تشخیص گفتار گوگل ممکن نشد.", error);
+                  }
+              }
+
+              @ActivityCallback
+              private void handleSpeechResult(PluginCall call, ActivityResult result) {
+                  if (call == null) return;
+                  if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+                      call.reject("تشخیص گفتار لغو شد یا نتیجه‌ای دریافت نشد.");
+                      return;
+                  }
+                  ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                  if (matches == null || matches.isEmpty() || matches.get(0).trim().isEmpty()) {
+                      call.reject("گفتار قابل تشخیصی دریافت نشد.");
+                      return;
+                  }
+                  JSObject response = new JSObject();
+                  response.put("text", matches.get(0).trim());
+                  call.resolve(response);
+              }
+          }
+          JAVA
+
+          # Add the first native Android 2x2 home-screen widget.
+          mkdir -p "$PWD/android/app/src/main/res/layout" "$PWD/android/app/src/main/res/xml" "$PWD/android/app/src/main/res/drawable" "$PWD/android/app/src/main/res/values" "$PWD/android/app/src/main/res/font"
+          # Bundle the exact original Vazir 30.1.0 TTF files (not Vazirmatn or a system fallback).
+          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/npm/vazir-font@30.1.0/dist/Vazir-Regular.ttf" -o "$PWD/android/app/src/main/res/font/vazir_regular.ttf"
+          curl -L --fail --retry 3 "https://cdn.jsdelivr.net/npm/vazir-font@30.1.0/dist/Vazir-Medium.ttf" -o "$PWD/android/app/src/main/res/font/vazir_medium.ttf"
+          test -s "$PWD/android/app/src/main/res/font/vazir_regular.ttf"
+          test -s "$PWD/android/app/src/main/res/font/vazir_medium.ttf"
+          file "$PWD/android/app/src/main/res/font/vazir_regular.ttf" "$PWD/android/app/src/main/res/font/vazir_medium.ttf"
+
+          cat > "$PACKAGE_DIR/NativeWidgetPlugin.java" <<JAVA
+          package $PACKAGE;
+
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import com.getcapacitor.JSObject;
+
+          @CapacitorPlugin(name = "NativeWidget")
+          public class NativeWidgetPlugin extends Plugin {
+              @PluginMethod
+              public void updateRemainingDays(PluginCall call) {
+                  int remainingDays = Math.max(0, call.getInt("remainingDays", 0));
+                  getContext().getSharedPreferences("seyrbook_widget", 0).edit()
+                      .putInt("remainingDays", remainingDays)
+                      .putLong("syncDayNumber", SeyrbookWidgetProvider.todayDayNumber())
+                      .apply();
+                  SeyrbookWidgetProvider.updateAll(getContext());
+                  JSObject result = new JSObject();
+                  result.put("updated", true);
+                  call.resolve(result);
+              }
+
+              @PluginMethod
+              public void updateSummary(PluginCall call) {
+                  int passengerCount = Math.max(0, call.getInt("passengerCount", 0));
+                  long workMinutes = Math.max(0, call.getInt("workMinutes", 0));
+                  String monthName = call.getString("monthName", "");
+                  getContext().getSharedPreferences("seyrbook_widget", 0).edit()
+                      .putInt("summaryPassengerCount", passengerCount)
+                      .putLong("summaryWorkMinutes", workMinutes)
+                      .putString("summaryMonthName", monthName == null ? "" : monthName)
+                      .apply();
+                  SeyrbookSummaryWidgetProvider.updateAll(getContext());
+                  JSObject result = new JSObject();
+                  result.put("updated", true);
+                  call.resolve(result);
+              }
+          }
+          JAVA
+
+
+
+          cat > "$PACKAGE_DIR/SeyrbookWidgetProvider.java" <<JAVA
+          package $PACKAGE;
+
+          import android.app.PendingIntent;
+          import android.app.AlarmManager;
+          import android.appwidget.AppWidgetManager;
+          import android.appwidget.AppWidgetProvider;
+          import android.content.ComponentName;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.util.TypedValue;
+          import android.widget.RemoteViews;
+          import android.graphics.Bitmap;
+          import android.graphics.Canvas;
+          import android.text.Layout;
+          import android.text.StaticLayout;
+          import android.text.TextPaint;
+          import android.graphics.Typeface;
+          import androidx.core.content.res.ResourcesCompat;
+          import java.text.NumberFormat;
+          import java.text.SimpleDateFormat;
+          import java.util.Calendar;
+          import java.util.Date;
+          import java.util.Locale;
+          import java.util.TimeZone;
+
+          public class SeyrbookWidgetProvider extends AppWidgetProvider {
+              @Override
+              public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
+                  updateAll(context);
+                  scheduleMinuteUpdates(context);
+              }
+
+              @Override
+              public void onReceive(Context context, Intent intent) {
+                  super.onReceive(context, intent);
+                  String event = intent == null ? null : intent.getAction();
+                  if ("android.intent.action.MY_PACKAGE_REPLACED".equals(event)
+                      || Intent.ACTION_DATE_CHANGED.equals(event)
+                      || Intent.ACTION_TIME_CHANGED.equals(event)
+                      || Intent.ACTION_TIMEZONE_CHANGED.equals(event)
+                      || Intent.ACTION_BOOT_COMPLETED.equals(event)
+                      || "com.appbuilder.aab16a2ba.WIDGET_MINUTE_TICK".equals(event)) {
+                      updateAll(context);
+                      scheduleMinuteUpdates(context);
+                  }
+              }
+
+              public static long todayDayNumber() {
+                  Calendar local = Calendar.getInstance();
+                  Calendar utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+                  utc.clear();
+                  utc.set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH));
+                  return utc.getTimeInMillis() / 86400000L;
+              }
+
+              private static String persianDate() {
+                  Date now = new Date();
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                      android.icu.util.ULocale locale = android.icu.util.ULocale.forLanguageTag("fa-IR-u-ca-persian-nu-arabext");
+                      android.icu.text.SimpleDateFormat formatter =
+                          new android.icu.text.SimpleDateFormat("EEEE d MMMM yyyy", locale);
+                      formatter.setCalendar(android.icu.util.Calendar.getInstance(locale));
+                      return formatter.format(now);
+                  }
+                  Locale locale = Locale.forLanguageTag("fa-IR-u-ca-persian-nu-arabext");
+                  return new SimpleDateFormat("EEEE d MMMM yyyy", locale).format(now);
+              }
+
+              private static String persianDigits(String value) {
+                  return value
+                      .replace('0', '۰').replace('1', '۱').replace('2', '۲')
+                      .replace('3', '۳').replace('4', '۴').replace('5', '۵')
+                      .replace('6', '۶').replace('7', '۷').replace('8', '۸')
+                      .replace('9', '۹');
+              }
+
+          public static void refreshWidgetSchedule(Context context) {
+              updateAll(context);
+              scheduleMinuteUpdates(context);
+          }
+
+          private static void scheduleMinuteUpdates(Context context) {
+              AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+              if (alarmManager == null) return;
+              Intent tick = new Intent(context, SeyrbookWidgetProvider.class);
+              tick.setAction("com.appbuilder.aab16a2ba.WIDGET_MINUTE_TICK");
+              int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+              PendingIntent pending = PendingIntent.getBroadcast(context, 701, tick, flags);
+              long nextMinute = (System.currentTimeMillis() / 60000L + 1L) * 60000L;
+              // Use a one-shot, minute-aligned wake-up and re-align after every tick to prevent cumulative drift.
+              // This does not require the user's exact-alarm special access.
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarmManager.canScheduleExactAlarms()) {
+                  alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending);
+              } else {
+                  alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMinute, pending);
+              }
+          }
+
+          private static Bitmap renderVazir(Context context, String value, float sp, boolean medium, int widthPx) {
+                  TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
+                  paint.setColor(android.graphics.Color.WHITE);
+                  Typeface typeface = ResourcesCompat.getFont(context, medium ? R.font.vazir_medium : R.font.vazir_regular);
+                  paint.setTypeface(typeface != null ? typeface : Typeface.DEFAULT);
+                  int width = Math.max(1, widthPx);
+                  float requestedSize = sp * context.getResources().getDisplayMetrics().scaledDensity;
+                  paint.setTextSize(requestedSize);
+                  float measured = paint.measureText(value);
+                  if (measured > width - 4) {
+                      paint.setTextSize(requestedSize * (width - 4) / measured);
+                  }
+                  android.graphics.Paint.FontMetrics metrics = paint.getFontMetrics();
+                  int height = Math.max(1, (int) Math.ceil(metrics.descent - metrics.ascent) + 8);
+                  Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                  Canvas canvas = new Canvas(bitmap);
+                  canvas.drawText(value, Math.max(0f, (width - paint.measureText(value)) / 2f), 4f - metrics.ascent, paint);
+                  return bitmap;
+              }
+
+              private static Bitmap renderVazirCompact(Context context, String value, float sp, boolean medium) {
+                  TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
+                  paint.setColor(android.graphics.Color.WHITE);
+                  paint.setTextSize(sp * context.getResources().getDisplayMetrics().scaledDensity);
+                  Typeface typeface = ResourcesCompat.getFont(context, medium ? R.font.vazir_medium : R.font.vazir_regular);
+                  paint.setTypeface(typeface != null ? typeface : Typeface.DEFAULT);
+                  int width = Math.max(1, (int) Math.ceil(paint.measureText(value)) + 8);
+                  android.graphics.Paint.FontMetrics metrics = paint.getFontMetrics();
+                  int height = Math.max(1, (int) Math.ceil(metrics.descent - metrics.ascent) + 6);
+                  Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                  Canvas canvas = new Canvas(bitmap);
+                  canvas.drawText(value, 4f, 3f - metrics.ascent, paint);
+                  return bitmap;
+              }
+
+              public static void updateAll(Context context) {
+                  AppWidgetManager manager = AppWidgetManager.getInstance(context);
+                  ComponentName component = new ComponentName(context, SeyrbookWidgetProvider.class);
+                  int[] ids = manager.getAppWidgetIds(component);
+                  android.content.SharedPreferences prefs = context.getSharedPreferences("seyrbook_widget", 0);
+                  int baseRemaining = prefs.getInt("remainingDays", 0);
+                  long syncDay = prefs.getLong("syncDayNumber", -1L);
+                  long elapsedDays = syncDay < 0 ? 0 : Math.max(0L, todayDayNumber() - syncDay);
+                  int remaining = Math.max(0, baseRemaining - (int) Math.min(Integer.MAX_VALUE, elapsedDays));
+                  String remainingText = NumberFormat.getIntegerInstance(Locale.forLanguageTag("fa-IR-u-nu-arabext")).format(remaining);
+
+                  for (int id : ids) {
+                      RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.seyrbook_widget);
+                      android.util.SparseIntArray options = new android.util.SparseIntArray();
+                      android.os.Bundle widgetOptions = manager.getAppWidgetOptions(id);
+                      android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+                      int widgetWidthDp = widgetOptions == null ? 0 :
+                          widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+                      if (widgetWidthDp <= 0) widgetWidthDp = 110;
+                      // Use the full inner card width for both text rows.
+                      // The renderer draws a single line and fits text to this width.
+                      int textWidthPx = Math.max(1, (int)(widgetWidthDp * metrics.density) - (int)(18 * metrics.density));
+                      views.setImageViewBitmap(R.id.widget_date, renderVazir(context, persianDate(), 16f, true, textWidthPx));
+                      // Keep 52sp as the reference size on a 384dp-wide phone (Galaxy A36).
+                      // Only the clock scales with screen width; date and bottom row stay untouched.
+                      float screenWidthDp = metrics.widthPixels / metrics.density;
+                      views.setImageViewBitmap(R.id.widget_remaining_label, renderVazirCompact(context, remainingText + " روز تا پایان کارکرد", 13f, true));
+                      views.setOnClickPendingIntent(R.id.widget_root, action(context, "home", 701));
+                      manager.updateAppWidget(id, views);
+                  }
+              }
+
+              private static PendingIntent action(Context context, String target, int requestCode) {
+                  Intent intent = new Intent(context, MainActivity.class);
+                  intent.setAction(Intent.ACTION_VIEW);
+                  intent.setData(Uri.parse("seyrbook://widget?target=" + target));
+                  intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                  int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+                  return PendingIntent.getActivity(context, requestCode, intent, flags);
+              }
+          }
+          JAVA
+
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget_background.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#112764"/>
+              <corners android:radius="24dp"/>
+          </shape>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget_remaining_background.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#26FFFFFF"/>
+              <corners android:radius="12dp"/>
+          </shape>
+          XML
+
+          mkdir -p "$PWD/android/app/src/main/res/font"
+          curl -L --fail --retry 3 "https://raw.githubusercontent.com/PolymerElements/font-roboto-local/master/fonts/roboto/Roboto-Regular.ttf" -o "$PWD/android/app/src/main/res/font/roboto_regular.ttf"
+          test -s "$PWD/android/app/src/main/res/font/roboto_regular.ttf"
+          echo "Bundled Roboto Regular font for the native home-screen clock."
+
+          cat > "$PWD/android/app/src/main/res/layout/seyrbook_widget.xml" <<'XML'
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="vertical"
+              android:gravity="center"
+              android:layoutDirection="rtl"
+              android:background="@drawable/seyrbook_widget_background"
+              android:padding="9dp">
+              <ImageView
+                  android:id="@+id/widget_date"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginTop="10dp"
+                  android:contentDescription="تاریخ"/>
+              <TextClock
+                  android:id="@+id/widget_clock"
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:gravity="center"
+                  android:fontFamily="@font/roboto_regular"
+                  android:textColor="#FFFFFF"
+                  android:textSize="50sp"
+                  android:textStyle="normal"
+                  android:textDirection="ltr"
+                  android:textLocale="en-US"
+                  android:format24Hour="HH:mm"
+                  android:format12Hour="h:mm a"
+                  android:includeFontPadding="false"
+                  android:contentDescription="ساعت"/>
+              <LinearLayout
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:orientation="horizontal"
+                  android:gravity="center"
+                  android:layoutDirection="rtl"
+                  android:background="@drawable/seyrbook_widget_remaining_background"
+                  android:layout_marginBottom="6dp"
+                  android:paddingStart="10dp"
+                  android:paddingEnd="10dp"
+                  android:paddingTop="6dp"
+                  android:paddingBottom="6dp">
+                  <ImageView
+                      android:id="@+id/widget_remaining_label"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:contentDescription="روز تا پایان کارکرد"/>
+              </LinearLayout>
+          </LinearLayout>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/xml/seyrbook_widget_info.xml" <<'XML'
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="110dp"
+              android:minHeight="110dp"
+              android:targetCellWidth="2"
+              android:targetCellHeight="2"
+              android:resizeMode="none"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/seyrbook_widget"
+              android:widgetCategory="home_screen"/>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/values/seyrbook_widget_strings.xml" <<'XML'
+          <resources>
+              <string name="seyrbook_widget_name">سیربوک - تقویم کارکرد</string>
+          </resources>
+          XML
+
+          cat > "$PACKAGE_DIR/SeyrbookSummaryWidgetProvider.java" <<JAVA
+          package $PACKAGE;
+
+          import android.graphics.Typeface;
+          import android.view.View;
+          import android.app.PendingIntent;
+          import android.appwidget.AppWidgetManager;
+          import android.appwidget.AppWidgetProvider;
+          import android.content.ComponentName;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.graphics.Bitmap;
+          import android.graphics.Canvas;
+          import android.graphics.Color;
+          import android.util.TypedValue;
+          import android.view.Gravity;
+          import android.widget.TextView;
+          import android.widget.RemoteViews;
+          import androidx.core.content.res.ResourcesCompat;
+          import java.util.Locale;
+
+          public class SeyrbookSummaryWidgetProvider extends AppWidgetProvider {
+              @Override
+              public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
+                  updateAll(context);
+              }
+
+              @Override
+              public void onReceive(Context context, Intent intent) {
+                  super.onReceive(context, intent);
+                  if (intent != null && ("android.intent.action.MY_PACKAGE_REPLACED".equals(intent.getAction())
+                      || AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(intent.getAction()))) {
+                      updateAll(context);
+                  }
+              }
+
+              private static String faDigits(String value) {
+                  return value.replace('0','۰').replace('1','۱').replace('2','۲')
+                      .replace('3','۳').replace('4','۴').replace('5','۵')
+                      .replace('6','۶').replace('7','۷').replace('8','۸').replace('9','۹');
+              }
+
+              private static Bitmap renderVazirText(Context context, String value, float sizeSp, int widthDp, int heightDp, int gravity, boolean shrinkToFit) {
+                  android.text.TextPaint paint = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.SUBPIXEL_TEXT_FLAG);
+                  paint.setColor(Color.WHITE);
+                  Typeface vazir = ResourcesCompat.getFont(context, R.font.vazir_medium);
+                  paint.setTypeface(vazir != null ? vazir : android.graphics.Typeface.DEFAULT);
+                  float density = context.getResources().getDisplayMetrics().density;
+                  int width = Math.max(1, (int) (widthDp * density));
+                  int height = Math.max(1, (int) (heightDp * density));
+                  paint.setTextSize(sizeSp * context.getResources().getDisplayMetrics().scaledDensity);
+                  float measuredWidth = paint.measureText(value);
+                  float availableWidth = Math.max(1, width - (4f * density));
+                  if (shrinkToFit && measuredWidth > availableWidth) {
+                      paint.setTextSize(paint.getTextSize() * availableWidth / measuredWidth);
+                      measuredWidth = paint.measureText(value);
+                  }
+                  android.graphics.Paint.FontMetrics metrics = paint.getFontMetrics();
+                  float baseline = (height - (metrics.descent - metrics.ascent)) / 2f - metrics.ascent;
+                  float x = (gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL
+                      ? Math.max(0f, (width - measuredWidth) / 2f) : 0f;
+                  Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                  Canvas canvas = new Canvas(bitmap);
+                  canvas.drawText(value, x, baseline, paint);
+                  return bitmap;
+              }
+
+              public static void updateAll(Context context) {
+                  AppWidgetManager manager = AppWidgetManager.getInstance(context);
+                  ComponentName component = new ComponentName(context, SeyrbookSummaryWidgetProvider.class);
+                  int[] ids = manager.getAppWidgetIds(component);
+                  android.content.SharedPreferences prefs = context.getSharedPreferences("seyrbook_widget", 0);
+                  int passengerCount = Math.max(0, prefs.getInt("summaryPassengerCount", 0));
+                  long workMinutes = Math.max(0L, prefs.getLong("summaryWorkMinutes", 0L));
+                  String passengerText = faDigits(String.format(Locale.US, "%d", passengerCount));
+                  String workText = faDigits(String.format(Locale.US, "%d:%02d", workMinutes / 60L, workMinutes % 60L));
+                  String monthName = prefs.getString("summaryMonthName", "");
+
+                  for (int id : ids) {
+                      RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.seyrbook_summary_widget);
+                      android.os.Bundle options = manager.getAppWidgetOptions(id);
+                      int widgetWidthDp = options == null ? 110 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110);
+                      int monthTextWidthDp = Math.max(70, widgetWidthDp - 18);
+                      views.setImageViewBitmap(R.id.widget2_passenger_count, renderVazirText(context, passengerText, 38f, 56, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL, true));
+                      views.setImageViewBitmap(R.id.widget2_work_total, renderVazirText(context, workText, 38f, 112, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL, false));
+                      views.setImageViewBitmap(R.id.widget2_month_name, renderVazirText(context, monthName == null ? "" : monthName.trim(), 18f, monthTextWidthDp, 48, Gravity.CENTER, true));
+                      // Any tap on widget 2 opens the new-service flow.
+                      views.setOnClickPendingIntent(R.id.widget2_root, registerAction(context));
+                      views.setOnClickPendingIntent(R.id.widget2_register, registerAction(context));
+                      manager.updateAppWidget(id, views);
+                  }
+              }
+
+              private static PendingIntent registerAction(Context context) {
+                  Intent intent = new Intent(context, MainActivity.class);
+                  intent.setAction(Intent.ACTION_VIEW);
+                  intent.setData(Uri.parse("seyrbook://widget?target=register"));
+                  intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                  int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+                  return PendingIntent.getActivity(context, 702, intent, flags);
+              }
+          }
+          JAVA
+
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_card.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#112764"/>
+              <corners android:radius="22dp"/>
+          </shape>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_topbar.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#112764"/>
+              <corners android:radius="22dp"/>
+          </shape>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_dot.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+              <solid android:color="#1E2B5B"/>
+          </shape>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_plus.xml" <<'XML'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="28dp" android:height="28dp" android:viewportWidth="48" android:viewportHeight="48">
+              <path android:fillColor="#FFFFFF" android:pathData="M21,5h6v16h16v6H27v16h-6V27H5v-6h16z"/>
+          </vector>
+          XML
+
+          mkdir -p "$PWD/android/app/src/main/res/drawable-nodpi"
+          cp "$GITHUB_WORKSPACE/source/assets/images/widget2_train.jpg" "$PWD/android/app/src/main/res/drawable-nodpi/seyrbook_widget2_train.jpg"
+          cp "$GITHUB_WORKSPACE/source/assets/images/widget2_clock.png" "$PWD/android/app/src/main/res/drawable-nodpi/seyrbook_widget2_clock.png"
+
+          cat > "$PWD/android/app/src/main/res/drawable/seyrbook_widget2_plus.xml" <<'XML'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="28dp" android:height="28dp" android:viewportWidth="48" android:viewportHeight="48">
+              <path android:fillColor="#112764" android:pathData="M21,5h6v16h16v6H27v16h-6V27H5v-6h16z"/>
+          </vector>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/layout/seyrbook_summary_widget.xml" <<'XML'
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/widget2_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="vertical"
+              android:gravity="center_horizontal"
+              android:layoutDirection="ltr"
+              android:background="#FFFFFF"
+              android:padding="4dp">
+              <FrameLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:layout_marginBottom="7dp"
+                  android:background="@drawable/seyrbook_widget2_topbar">
+                  <ImageView
+                      android:id="@+id/widget2_month_name"
+                      android:layout_width="match_parent"
+                      android:layout_height="match_parent"
+                      android:scaleType="centerInside"
+                      android:contentDescription="نام ماه"/>
+              </FrameLayout>
+              <FrameLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:layout_marginBottom="7dp"
+                  android:background="@drawable/seyrbook_widget2_card">
+                  <ImageView
+                      android:id="@+id/widget2_passenger_count"
+                      android:layout_width="56dp"
+                      android:layout_height="32dp"
+                      android:layout_gravity="left|center_vertical"
+                      android:layout_marginLeft="14dp"
+                      android:contentDescription="تعداد سرویس"/>
+                  <ImageView
+                      android:layout_width="40dp"
+                      android:layout_height="28dp"
+                      android:layout_gravity="right|center_vertical"
+                      android:layout_marginRight="4dp"
+                      android:src="@drawable/seyrbook_widget2_train"
+                      android:contentDescription="قطار"/>
+              </FrameLayout>
+              <FrameLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:layout_marginBottom="1dp"
+                  android:background="@drawable/seyrbook_widget2_card">
+                  <ImageView
+                      android:id="@+id/widget2_work_total"
+                      android:layout_width="112dp"
+                      android:layout_height="48dp"
+                      android:layout_gravity="left|center_vertical"
+                      android:layout_marginLeft="8dp"
+                      android:contentDescription="مدت کارکرد"/>
+                  <ImageView
+                      android:layout_width="36dp"
+                      android:layout_height="36dp"
+                      android:layout_gravity="right|center_vertical"
+                      android:layout_marginRight="4dp"
+                      android:src="@drawable/seyrbook_widget2_clock"
+                      android:contentDescription="ساعت"/>
+              </FrameLayout>
+              <ImageView
+                  android:id="@+id/widget2_register"
+                  android:layout_width="18dp"
+                  android:layout_height="16dp"
+                  android:layout_gravity="center_horizontal"
+                  android:src="@drawable/seyrbook_widget2_plus"
+                  android:contentDescription="ثبت سرویس"/>
+          </LinearLayout>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/xml/seyrbook_summary_widget_info.xml" <<'XML'
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="110dp"
+              android:minHeight="110dp"
+              android:targetCellWidth="2"
+              android:targetCellHeight="2"
+              android:resizeMode="none"
+              android:updatePeriodMillis="0"
+              android:initialLayout="@layout/seyrbook_summary_widget"
+              android:widgetCategory="home_screen"/>
+          XML
+
+          cat > "$PWD/android/app/src/main/res/values/seyrbook_summary_widget_strings.xml" <<'XML'
+          <resources>
+              <string name="seyrbook_summary_widget_name">سیربوک - آمار سرویس و ساعت کار</string>
+          </resources>
+          XML
+
+          echo "Second native 2x2 Seyrbook summary widget resources created."
+
+          echo "Native 2x2 Seyrbook calendar and clock widget resources created with a native TextClock using bundled Roboto at 65sp."
+
+                    python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text(encoding="utf-8")
+          receiver = '''
+                  <receiver
+                      android:name=".SeyrbookWidgetProvider"
+                      android:exported="true"
+                      android:label="@string/seyrbook_widget_name">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="android.intent.action.DATE_CHANGED" />
+                          <action android:name="android.intent.action.TIME_SET" />
+                          <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="com.appbuilder.aab16a2ba.WIDGET_MINUTE_TICK" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.appwidget.provider"
+                          android:resource="@xml/seyrbook_widget_info" />
+                  </receiver>
+          '''
+          # Android 11+ package visibility: allow SpeechRecognizer to discover
+          # installed RecognitionService providers (Google/Samsung speech services).
+          if "<queries>" not in content:
+              content = content.replace("<application", '    <queries>\n        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>\n        <intent>\n            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />\n        </intent>\n    </queries>\n    <application', 1)
+          if "android.permission.RECORD_AUDIO" not in content:
+              content = content.replace("<application", '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application', 1)
+          if "android.permission.RECEIVE_BOOT_COMPLETED" not in content:
+              content = content.replace("<application", '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <application', 1)
+          if "SeyrbookWidgetProvider" not in content:
+              content = content.replace("</application>", receiver + "\n    </application>")
+          summary_receiver = '''
+                  <receiver
+                      android:name=".SeyrbookSummaryWidgetProvider"
+                      android:exported="true"
+                      android:label="@string/seyrbook_summary_widget_name">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.appwidget.provider"
+                          android:resource="@xml/seyrbook_summary_widget_info" />
+                  </receiver>
+          '''
+          if "SeyrbookSummaryWidgetProvider" not in content:
+              content = content.replace("</application>", summary_receiver + "\n    </application>")
+          manifest.write_text(content, encoding="utf-8")
+          PY
+          echo "Native Seyrbook home-screen widget resources and receiver created."
+
+          cat > "$MAIN_ACTIVITY" <<JAVA
+          package $PACKAGE;
+
+          import android.graphics.Color;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.view.WindowInsets;
+          import android.view.WindowInsetsController;
+          import android.view.WindowManager;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(NativeDownloadsPlugin.class);
+                  registerPlugin(NativeClipboardPlugin.class);
+                  registerPlugin(NativeSpeechRecognitionPlugin.class);
+                  registerPlugin(NativeWidgetPlugin.class);
+                  super.onCreate(savedInstanceState);
+
+                  // Resize the Android WebView when the software keyboard opens.
+                  // This keeps time-entry dialogs and their action buttons above Gboard.
+                  getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+
+                  // Keep both Android system bars visible with dark icons.
+                  getWindow().setStatusBarColor(Color.WHITE);
+                  getWindow().setNavigationBarColor(Color.WHITE);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                      getWindow().setNavigationBarContrastEnforced(false);
+                  }
+                  getWindow().getDecorView().setBackgroundColor(Color.WHITE);
+                  getWindow().getDecorView().setSystemUiVisibility(
+                      View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                          | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                          | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                          | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                  );
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                      WindowInsetsController controller = getWindow().getInsetsController();
+                      if (controller != null) controller.show(WindowInsets.Type.navigationBars());
+                  }
+
+                  // Keep WebView content clear of the status and navigation bars.
+                  final View content = findViewById(android.R.id.content);
+                  content.setOnApplyWindowInsetsListener((view, insets) -> {
+                      int topInset;
+                      int bottomInset;
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                          topInset = insets.getInsets(WindowInsets.Type.statusBars()).top;
+                          // Use the larger of the navigation-bar and IME insets so
+                          // the WebView's usable area follows Gboard as well as Samsung Keyboard.
+                          bottomInset = insets.getInsets(
+                              WindowInsets.Type.navigationBars() | WindowInsets.Type.ime()
+                          ).bottom;
+                      } else {
+                          topInset = insets.getSystemWindowInsetTop();
+                          bottomInset = insets.getSystemWindowInsetBottom();
+                      }
+                      view.setPadding(
+                          view.getPaddingLeft(),
+                          topInset,
+                          view.getPaddingRight(),
+                          bottomInset
+                      );
+                      return insets;
+                  });
+                  content.requestApplyInsets();
+              }
+          }
+          JAVA
+          echo "White status bar, dark system icons, and top safe inset configured."
+
+      - name: Apply Seyrbook launcher icon
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+          ICON="public/images/seyrbook-logo.png"
+          test -s "$ICON"
+          RES="android/app/src/main/res"
+          for item in "ldpi 36" "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+            set -- $item
+            density="$1"
+            size="$2"
+            mkdir -p "$RES/mipmap-$density"
+            convert "$ICON" -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$RES/mipmap-$density/ic_launcher.png"
+            cp "$RES/mipmap-$density/ic_launcher.png" "$RES/mipmap-$density/ic_launcher_round.png"
+          done
+          # Adaptive icons reserve a 66% central safe zone for foreground artwork.
+          # Keep the complete square logo inside that zone to prevent launcher-mask cropping.
+          for item in "mdpi 108" "hdpi 162" "xhdpi 216" "xxhdpi 324" "xxxhdpi 432"; do
+            set -- $item
+            density="$1"
+            size="$2"
+            inner=$((size * 62 / 100))
+            convert -size "${size}x${size}" xc:none \
+              \( "$ICON" -resize "${inner}x${inner}" \) -gravity center -composite \
+              "$RES/mipmap-$density/ic_launcher_foreground.png"
+          done
+          mkdir -p "$RES/values" "$RES/mipmap-anydpi-v26"
+          cat > "$RES/values/ic_launcher_background.xml" <<'XML'
+          <resources><color name="ic_launcher_background">#112764</color></resources>
+          XML
+          cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<'XML'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          XML
+          cp "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+          echo "Seyrbook adaptive icon generated with 62% foreground safe-zone padding."
+
+      - name: Prepare and verify signing key
+        working-directory: ${{ env.PROJECT_DIR }}/android
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$SIGNING_KEYSTORE_BASE64" || { echo "Missing GitHub Secret: SIGNING_KEYSTORE_BASE64"; exit 1; }
+          test -n "$SIGNING_STORE_PASSWORD" || { echo "Missing GitHub Secret: SIGNING_STORE_PASSWORD"; exit 1; }
+          test -n "$SIGNING_KEY_ALIAS" || { echo "Missing GitHub Secret: SIGNING_KEY_ALIAS"; exit 1; }
+          test -n "$SIGNING_KEY_PASSWORD" || { echo "Missing GitHub Secret: SIGNING_KEY_PASSWORD"; exit 1; }
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > app/signing-keystore.p12
+          test -s app/signing-keystore.p12
+          echo "Checking whether the PKCS12 keystore can be opened..."
+          keytool -list -keystore app/signing-keystore.p12 -storetype PKCS12 -storepass "$SIGNING_STORE_PASSWORD"
+          echo "Checking the configured key alias..."
+          keytool -list -keystore app/signing-keystore.p12 -storetype PKCS12 -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS"
+          keytool -exportcert -rfc -alias "$SIGNING_KEY_ALIAS" -keystore app/signing-keystore.p12 -storetype PKCS12 -storepass "$SIGNING_STORE_PASSWORD" -file /tmp/seyrbook-signing-cert.pem
+          ACTUAL_CERT="$(openssl x509 -in /tmp/seyrbook-signing-cert.pem -noout -fingerprint -sha256 | sed 's/.*=//' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          EXPECTED_CERT="BB566F2C786485BDE712E0B2699168849E69C6F80E983892353D5850B4D4592B"
+          if [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
+            echo "Signing certificate does not match the Bazaar-installed Seyrbook app. APK will not be released."
+            exit 1
+          fi
+          echo "Signing certificate matches the Bazaar-installed APK."
+
+      - name: Configure release signing and version
+        working-directory: ${{ env.PROJECT_DIR }}/android
+        run: |
+          cat >> app/build.gradle <<'GRADLE'
+
+          android {
+              defaultConfig {
+                  versionCode 101000
+                  versionName "1.1.0"
+              }
+              signingConfigs {
+                  release {
+                      storeFile file("signing-keystore.p12")
+                      storeType "pkcs12"
+                      storePassword project.findProperty("SIGNING_STORE_PASSWORD")
+                      keyAlias project.findProperty("SIGNING_KEY_ALIAS")
+                      keyPassword project.findProperty("SIGNING_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+              }
+          }
+          GRADLE
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+
+      - name: Build signed release APK
+        working-directory: ${{ env.PROJECT_DIR }}/android
+        env:
+          ORG_GRADLE_PROJECT_SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          test -s app/build/outputs/apk/release/app-release.apk
+
+      - name: Verify APK signature and package
+        working-directory: ${{ env.PROJECT_DIR }}/android
+        run: |
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          CERT="$( "$APKSIGNER" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED="bb566f2c786485bde712e0b2699168849e69c6f80e983892353d5850b4d4592b"
+          test "$CERT" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$BADGING" | grep -F "package: name='com.appbuilder.aab16a2ba' versionCode='101000' versionName='1.1.0'"
+          echo "APK signature, package ID, and version verified."
+
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: seyrbook-release-apk
+          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
