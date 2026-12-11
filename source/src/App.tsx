@@ -31,6 +31,63 @@ const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 const STORAGE_KEY = 'service-register-data';
 const REMOTE_HOME_LOGO_CONFIG_URL = 'https://sajadrajabi.s3.ir-central1.arvanstorage.ir/logo.json';
 const REMOTE_HOME_LOGO_IMAGE_BASE_URL = 'https://sajadrajabi.s3.ir-central1.arvanstorage.ir/';
+type CachedRemoteHomeLogo = { blob: Blob; version: number; image: string; savedAt: number };
+const REMOTE_HOME_LOGO_DB_NAME = 'seyrbook-remote-home-logo';
+const REMOTE_HOME_LOGO_DB_STORE = 'logos';
+const REMOTE_HOME_LOGO_DB_KEY = 'latest';
+
+function openRemoteHomeLogoDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') { reject(new Error('Persistent logo storage is unavailable')); return; }
+    const request = indexedDB.open(REMOTE_HOME_LOGO_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(REMOTE_HOME_LOGO_DB_STORE)) db.createObjectStore(REMOTE_HOME_LOGO_DB_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Could not open logo storage'));
+  });
+}
+
+async function readCachedRemoteHomeLogo(): Promise<CachedRemoteHomeLogo | null> {
+  const db = await openRemoteHomeLogoDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const request = db.transaction(REMOTE_HOME_LOGO_DB_STORE, 'readonly').objectStore(REMOTE_HOME_LOGO_DB_STORE).get(REMOTE_HOME_LOGO_DB_KEY);
+      request.onsuccess = () => {
+        const value = request.result as CachedRemoteHomeLogo | undefined;
+        resolve(value && value.blob instanceof Blob ? value : null);
+      };
+      request.onerror = () => reject(request.error || new Error('Could not read cached logo'));
+    });
+  } finally { db.close(); }
+}
+
+async function saveCachedRemoteHomeLogo(value: CachedRemoteHomeLogo): Promise<void> {
+  const db = await openRemoteHomeLogoDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(REMOTE_HOME_LOGO_DB_STORE, 'readwrite');
+      transaction.objectStore(REMOTE_HOME_LOGO_DB_STORE).put(value, REMOTE_HOME_LOGO_DB_KEY);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error('Could not save logo'));
+      transaction.onabort = () => reject(transaction.error || new Error('Logo save was aborted'));
+    });
+  } finally { db.close(); }
+}
+
+async function validateRemoteHomeLogoBlob(blob: Blob): Promise<void> {
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const candidate = new Image();
+      candidate.onload = () => candidate.naturalWidth > 0 && candidate.naturalHeight > 0 ? resolve() : reject(new Error('Invalid logo image'));
+      candidate.onerror = () => reject(new Error('Logo image could not be loaded'));
+      candidate.src = objectUrl;
+    });
+  } finally { URL.revokeObjectURL(objectUrl); }
+}
+
 const PRINT_SETTINGS_KEY = 'service-register-print-settings';
 const SHOW_DIESEL_FIELDS_KEY = 'service-register-show-diesel-fields';
 const BACKUP_FILE_TYPE = 'Service Register Backup';
@@ -292,6 +349,21 @@ function App() {
   const confirmPendingDeletion = () => { if (!pendingDeletion) return; if (pendingDeletion.kind === 'leave') { const id = pendingDeletion.id; updateStore((current) => ({ ...current, leaves: current.leaves.filter((item) => item.id !== id) })); if (editingLeaveId === id) { setEditingLeaveId(null); setLeaveDate(''); } setNotice('مرخصی حذف شد.', 'success'); } else { const field = pendingDeletion.field; try { localStorage.setItem(field === 'fullName' ? REPORT_NAME_KEY : REPORT_CODE_KEY, ''); if (field === 'fullName') setSavedName(''); else setSavedCode(''); setReportInfo((current) => ({ ...current, [field]: '' })); setNotice(field === 'fullName' ? 'نام حذف شد.' : 'کد انحصاری حذف شد.', 'success'); } catch { setNotice('حذف اطلاعات ذخیره‌شده در این دستگاه ممکن نشد.', 'error'); } } setPendingDeletion(null); setModal(null); };
   useEffect(() => {
     let active = true;
+    const objectUrls: string[] = [];
+    const showBlob = (blob: Blob) => {
+      const objectUrl = URL.createObjectURL(blob);
+      objectUrls.push(objectUrl);
+      if (active) setRemoteHomeLogoSrc(objectUrl);
+      else URL.revokeObjectURL(objectUrl);
+    };
+    const showLastSuccessfulLogo = async () => {
+      try {
+        const cached = await readCachedRemoteHomeLogo();
+        if (active && cached) showBlob(cached.blob);
+      } catch {
+        // If local storage is unavailable or empty, the built-in SVG remains visible.
+      }
+    };
     const loadRemoteHomeLogo = async () => {
       try {
         const response = await fetch(`${REMOTE_HOME_LOGO_CONFIG_URL}?_=${Date.now()}`, { cache: 'no-store' });
@@ -305,19 +377,27 @@ function App() {
         if (typeof config.image !== 'string' || !config.image.trim() || config.image !== config.image.trim() || !/^[A-Za-z0-9._ \u0600-\u06FF-]+$/.test(config.image) || config.image === '.' || config.image === '..') throw new Error('Invalid logo image name');
         const imageUrl = new URL(encodeURIComponent(config.image), REMOTE_HOME_LOGO_IMAGE_BASE_URL);
         imageUrl.searchParams.set('v', String(config.version));
-        await new Promise<void>((resolve, reject) => {
-          const candidate = new Image();
-          candidate.onload = () => candidate.naturalWidth > 0 && candidate.naturalHeight > 0 ? resolve() : reject(new Error('Invalid logo image'));
-          candidate.onerror = () => reject(new Error('Logo image could not be loaded'));
-          candidate.src = imageUrl.toString();
-        });
-        if (active) setRemoteHomeLogoSrc(imageUrl.toString());
+        const imageResponse = await fetch(imageUrl.toString(), { cache: 'no-store' });
+        if (!imageResponse.ok) throw new Error('Logo image download failed');
+        const blob = await imageResponse.blob();
+        await validateRemoteHomeLogoBlob(blob);
+        if (!active) return;
+        try {
+          await saveCachedRemoteHomeLogo({ blob, version: config.version, image: config.image, savedAt: Date.now() });
+        } catch {
+          // A storage failure must not prevent showing the newly downloaded logo this time.
+        }
+        if (active) showBlob(blob);
       } catch {
-        if (active) setRemoteHomeLogoSrc(null);
+        // Keep the most recent successfully saved online logo; show the SVG only if no cache exists.
+        await showLastSuccessfulLogo();
       }
     };
     void loadRemoteHomeLogo();
-    return () => { active = false; };
+    return () => {
+      active = false;
+      objectUrls.forEach((url) => URL.revokeObjectURL(url));
+    };
   }, []);
   useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(store)), [store]);
   useEffect(() => {
