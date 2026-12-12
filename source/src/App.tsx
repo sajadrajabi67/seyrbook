@@ -363,6 +363,7 @@ function App() {
   useEffect(() => {
     let active = true;
     const objectUrls: string[] = [];
+    let cacheDisplayAllowed = true;
     const showBlob = (blob: Blob) => {
       const objectUrl = URL.createObjectURL(blob);
       objectUrls.push(objectUrl);
@@ -370,12 +371,15 @@ function App() {
       else URL.revokeObjectURL(objectUrl);
     };
     const showSvg = () => {
+      cacheDisplayAllowed = false;
+      objectUrls.forEach((url) => URL.revokeObjectURL(url));
+      objectUrls.length = 0;
       if (active) setRemoteHomeLogoSrc(null);
     };
     const loadCachedLogo = async (): Promise<CachedRemoteHomeLogo | null> => {
       try {
         const cached = await readCachedRemoteHomeLogo();
-        if (active && cached) showBlob(cached.blob);
+        if (active && cacheDisplayAllowed && cached) showBlob(cached.blob);
         return cached;
       } catch {
         return null;
@@ -441,6 +445,7 @@ function App() {
       } catch {
         // A confirmed offline state uses the last successful image; online request failures use SVG.
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          cacheDisplayAllowed = true;
           const cached = await cachedLogoPromise;
           if (active && cached) showBlob(cached.blob);
           else showSvg();
