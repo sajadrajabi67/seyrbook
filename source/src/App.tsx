@@ -56,7 +56,22 @@ async function readCachedRemoteHomeLogo(): Promise<CachedRemoteHomeLogo | null> 
       const request = db.transaction(REMOTE_HOME_LOGO_DB_STORE, 'readonly').objectStore(REMOTE_HOME_LOGO_DB_STORE).get(REMOTE_HOME_LOGO_DB_KEY);
       request.onsuccess = () => {
         const value = request.result as CachedRemoteHomeLogo | undefined;
-        resolve(value && value.blob instanceof Blob ? value : null);
+        if (value === undefined) {
+          resolve(null);
+          return;
+        }
+        if (
+          !value ||
+          typeof value !== 'object' ||
+          !(value.blob instanceof Blob) ||
+          !Number.isSafeInteger(value.version) ||
+          typeof value.image !== 'string' ||
+          typeof value.savedAt !== 'number'
+        ) {
+          reject(new Error('Cached logo record is corrupted'));
+          return;
+        }
+        resolve(value);
       };
       request.onerror = () => reject(request.error || new Error('Could not read cached logo'));
     });
