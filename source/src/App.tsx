@@ -76,6 +76,19 @@ async function saveCachedRemoteHomeLogo(value: CachedRemoteHomeLogo): Promise<vo
   } finally { db.close(); }
 }
 
+async function clearCachedRemoteHomeLogos(): Promise<void> {
+  const db = await openRemoteHomeLogoDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(REMOTE_HOME_LOGO_DB_STORE, 'readwrite');
+      transaction.objectStore(REMOTE_HOME_LOGO_DB_STORE).clear();
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error('Could not clear cached logos'));
+      transaction.onabort = () => reject(transaction.error || new Error('Logo cache clearing was aborted'));
+    });
+  } finally { db.close(); }
+}
+
 async function validateRemoteHomeLogoBlob(blob: Blob): Promise<void> {
   const objectUrl = URL.createObjectURL(blob);
   try {
@@ -356,29 +369,66 @@ function App() {
       if (active) setRemoteHomeLogoSrc(objectUrl);
       else URL.revokeObjectURL(objectUrl);
     };
-    const showLastSuccessfulLogo = async () => {
+    const showSvg = () => {
+      if (active) setRemoteHomeLogoSrc(null);
+    };
+    const loadCachedLogo = async (): Promise<CachedRemoteHomeLogo | null> => {
       try {
         const cached = await readCachedRemoteHomeLogo();
         if (active && cached) showBlob(cached.blob);
+        return cached;
       } catch {
-        // If local storage is unavailable or empty, the built-in SVG remains visible.
+        return null;
       }
     };
+    const cachedLogoPromise = loadCachedLogo();
+
     const loadRemoteHomeLogo = async () => {
       try {
         const response = await fetch(`${REMOTE_HOME_LOGO_CONFIG_URL}?_=${Date.now()}`, { cache: 'no-store' });
-        if (!response.ok) throw new Error('Logo configuration request failed');
-        const config = await response.json() as { version?: unknown; image?: unknown };
-        if (typeof config.version !== 'number' || !Number.isSafeInteger(config.version) || config.version < 0) throw new Error('Invalid logo version');
-        if (config.version === 0) {
-          if (active) setRemoteHomeLogoSrc(null);
+        if (!response.ok) {
+          showSvg();
           return;
         }
-        if (typeof config.image !== 'string' || !config.image.trim() || config.image !== config.image.trim() || !/^[A-Za-z0-9._ \u0600-\u06FF-]+$/.test(config.image) || config.image === '.' || config.image === '..') throw new Error('Invalid logo image name');
+        let config: { version?: unknown; image?: unknown };
+        try {
+          config = await response.json() as { version?: unknown; image?: unknown };
+        } catch {
+          showSvg();
+          return;
+        }
+        if (typeof config.version !== 'number' || !Number.isSafeInteger(config.version) || config.version < 0) {
+          showSvg();
+          return;
+        }
+        if (config.version === 0) {
+          showSvg();
+          try {
+            await clearCachedRemoteHomeLogos();
+          } catch {
+            // Keep the built-in SVG visible even if cache cleanup is unavailable.
+          }
+          return;
+        }
+        if (typeof config.image !== 'string' || !config.image.trim() || config.image !== config.image.trim() || !/^[A-Za-z0-9._ ؀-ۿ-]+$/.test(config.image) || config.image === '.' || config.image === '..') {
+          showSvg();
+          return;
+        }
+
+        const cached = await cachedLogoPromise;
+        if (!active) return;
+        if (cached && cached.version === config.version) {
+          showBlob(cached.blob);
+          return;
+        }
+
         const imageUrl = new URL(encodeURIComponent(config.image), REMOTE_HOME_LOGO_IMAGE_BASE_URL);
         imageUrl.searchParams.set('v', String(config.version));
         const imageResponse = await fetch(imageUrl.toString(), { cache: 'no-store' });
-        if (!imageResponse.ok) throw new Error('Logo image download failed');
+        if (!imageResponse.ok) {
+          showSvg();
+          return;
+        }
         const blob = await imageResponse.blob();
         await validateRemoteHomeLogoBlob(blob);
         if (!active) return;
@@ -389,10 +439,17 @@ function App() {
         }
         if (active) showBlob(blob);
       } catch {
-        // Keep the most recent successfully saved online logo; show the SVG only if no cache exists.
-        await showLastSuccessfulLogo();
+        // A confirmed offline state uses the last successful image; online request failures use SVG.
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          const cached = await cachedLogoPromise;
+          if (active && cached) showBlob(cached.blob);
+          else showSvg();
+        } else {
+          showSvg();
+        }
       }
     };
+
     void loadRemoteHomeLogo();
     return () => {
       active = false;
