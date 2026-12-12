@@ -383,98 +383,120 @@ function App() {
   useEffect(() => {
     let active = true;
     const objectUrls: string[] = [];
-    let cacheDisplayAllowed = true;
-    let lastDisplayedBlob: Blob | null = null;
+    const controllers: AbortController[] = [];
+    const REQUEST_TIMEOUT_MS = 15000;
+    const MAX_CONFIG_BYTES = 32 * 1024;
+    const MAX_LOGO_BYTES = 5 * 1024 * 1024;
+
     const showBlob = (blob: Blob) => {
-      if (!active || lastDisplayedBlob === blob) return;
+      if (!active) return;
       const objectUrl = URL.createObjectURL(blob);
       objectUrls.push(objectUrl);
-      lastDisplayedBlob = blob;
       setRemoteHomeLogoSrc(objectUrl);
     };
     const showSvg = () => {
-      cacheDisplayAllowed = false;
-      lastDisplayedBlob = null;
       objectUrls.forEach((url) => URL.revokeObjectURL(url));
       objectUrls.length = 0;
       if (active) setRemoteHomeLogoSrc(null);
     };
-    // Read the saved image independently of the network request so it can appear as soon as local storage responds.
-    const cachedLogoPromise = readCachedRemoteHomeLogo().catch(() => null);
-    void cachedLogoPromise.then((cached) => {
-      if (active && cacheDisplayAllowed && cached) showBlob(cached.blob);
-    });
-    const keepCachedLogoOrSvg = async () => {
-      const cached = await cachedLogoPromise;
-      if (!active) return;
-      if (cached && cacheDisplayAllowed) showBlob(cached.blob);
-      else if (!cached) showSvg();
+    const fetchWithTimeout = async (url: string): Promise<Response> => {
+      const controller = new AbortController();
+      controllers.push(controller);
+      const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      try {
+        return await fetch(url, { cache: 'no-store', signal: controller.signal });
+      } finally {
+        window.clearTimeout(timeout);
+        const index = controllers.indexOf(controller);
+        if (index >= 0) controllers.splice(index, 1);
+      }
     };
+    const isJsonContentType = (value: string | null) => {
+      const type = (value || '').split(';', 1)[0].trim().toLowerCase();
+      return type === 'application/json' || type.endsWith('+json');
+    };
+    const isImageContentType = (value: string | null) =>
+      (value || '').split(';', 1)[0].trim().toLowerCase().startsWith('image/');
 
     const loadRemoteHomeLogo = async () => {
       try {
-        const response = await fetch(`${REMOTE_HOME_LOGO_CONFIG_URL}?_=${Date.now()}`, { cache: 'no-store' });
-        if (!response.ok) {
-          await keepCachedLogoOrSvg();
-          return;
-        }
-        let config: { version?: unknown; image?: unknown };
+        const response = await fetchWithTimeout(`${REMOTE_HOME_LOGO_CONFIG_URL}?_=${Date.now()}`);
+        if (!response.ok) throw new Error(`Logo configuration request failed: ${response.status}`);
+        if (!isJsonContentType(response.headers.get('content-type'))) throw new Error('Logo configuration response is not JSON');
+        const configLength = Number(response.headers.get('content-length') || 0);
+        if (configLength > MAX_CONFIG_BYTES) throw new Error('Logo configuration is too large');
+        const configText = await response.text();
+        if (!configText.trim() || new Blob([configText]).size > MAX_CONFIG_BYTES) throw new Error('Logo configuration is empty or too large');
+
+        let parsed: unknown;
         try {
-          config = await response.json() as { version?: unknown; image?: unknown };
+          parsed = JSON.parse(configText);
         } catch {
-          await keepCachedLogoOrSvg();
-          return;
+          throw new Error('Logo configuration contains invalid JSON');
         }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Logo configuration must be a JSON object');
+        const config = parsed as { version?: unknown; image?: unknown };
+
         if (typeof config.version !== 'number' || !Number.isSafeInteger(config.version) || config.version < 0) {
-          await keepCachedLogoOrSvg();
-          return;
+          throw new Error('Logo configuration version is invalid');
         }
         if (config.version === 0) {
           showSvg();
-          try {
-            await clearCachedRemoteHomeLogos();
-          } catch {
-            // Keep the built-in SVG visible even if cache cleanup is unavailable.
-          }
+          try { await clearCachedRemoteHomeLogos(); } catch { /* The built-in logo remains visible. */ }
           return;
         }
-        if (typeof config.image !== 'string' || !config.image.trim() || config.image !== config.image.trim() || !/^[A-Za-z0-9._ ؀-ۿ-]+$/.test(config.image) || config.image === '.' || config.image === '..') {
-          await keepCachedLogoOrSvg();
-          return;
+        if (
+          typeof config.image !== 'string' ||
+          !config.image.trim() ||
+          config.image !== config.image.trim() ||
+          !/^[A-Za-z0-9._ ؀-ۿ-]+$/.test(config.image) ||
+          config.image === '.' ||
+          config.image === '..'
+        ) {
+          throw new Error('Logo image filename is invalid');
         }
 
-        const cached = await cachedLogoPromise;
+        const cached = await readCachedRemoteHomeLogo();
         if (!active) return;
         if (cached && cached.version === config.version) {
-          if (cacheDisplayAllowed) showBlob(cached.blob);
+          if (!(cached.blob instanceof Blob) || cached.blob.size <= 0 || cached.blob.size > MAX_LOGO_BYTES) {
+            throw new Error('Cached logo is empty, oversized, or invalid');
+          }
+          await validateRemoteHomeLogoBlob(cached.blob);
+          if (!active) return;
+          showBlob(cached.blob);
           return;
         }
 
         const imageUrl = new URL(encodeURIComponent(config.image), REMOTE_HOME_LOGO_IMAGE_BASE_URL);
         imageUrl.searchParams.set('v', String(config.version));
-        const imageResponse = await fetch(imageUrl.toString(), { cache: 'no-store' });
-        if (!imageResponse.ok) {
-          await keepCachedLogoOrSvg();
-          return;
-        }
+        const imageResponse = await fetchWithTimeout(imageUrl.toString());
+        if (!imageResponse.ok) throw new Error(`Logo image request failed: ${imageResponse.status}`);
+        if (!isImageContentType(imageResponse.headers.get('content-type'))) throw new Error('Logo response is not an image');
+        const imageLength = Number(imageResponse.headers.get('content-length') || 0);
+        if (imageLength > MAX_LOGO_BYTES) throw new Error('Logo image is too large');
+
         const blob = await imageResponse.blob();
+        if (!(blob instanceof Blob) || blob.size <= 0 || blob.size > MAX_LOGO_BYTES) {
+          throw new Error('Downloaded logo is empty or oversized');
+        }
         await validateRemoteHomeLogoBlob(blob);
         if (!active) return;
-        try {
-          await saveCachedRemoteHomeLogo({ blob, version: config.version, image: config.image, savedAt: Date.now() });
-        } catch {
-          // A storage failure must not prevent showing the newly downloaded logo this time.
-        }
-        if (active) showBlob(blob);
+
+        // A logo is displayed only after it has been validated and safely saved.
+        await saveCachedRemoteHomeLogo({ blob, version: config.version, image: config.image, savedAt: Date.now() });
+        if (!active) return;
+        showBlob(blob);
       } catch {
-        // Temporary network failures must never replace a previously saved remote logo with the built-in SVG.
-        await keepCachedLogoOrSvg();
+        // Any network, HTTP, JSON, image, timeout, or storage error falls back to Seyrbook's built-in logo.
+        showSvg();
       }
     };
 
     void loadRemoteHomeLogo();
     return () => {
       active = false;
+      controllers.forEach((controller) => controller.abort());
       objectUrls.forEach((url) => URL.revokeObjectURL(url));
     };
   }, []);
