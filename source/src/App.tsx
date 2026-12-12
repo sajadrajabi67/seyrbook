@@ -267,7 +267,15 @@ function getTodayLabel(): { weekday: string; day: string; month: string } { cons
 function noticeKindFor(message: string): NoticeKind { if (/(موفق|آماده شد|کپی شد|ذخیره شد|ثبت شد|حذف شد|تغییر کرد|فراخوانی شد)/.test(message)) return 'success'; if (/(انجام نشد|خطا|الزامی|وجود ندارد|برقرار نیست|خالی است|معتبر نیست|پشتیبانی نمی‌شود)/.test(message)) return 'error'; if (/(ابتدا|انتخاب کنید|وارد کنید|ناقص|تذکر|حداقل)/.test(message)) return 'warning'; return 'info'; }
 function Button({ children, onClick, kind = 'primary', testId, disabled, className = '' }: { children: React.ReactNode; onClick?: () => void; kind?: 'primary' | 'soft' | 'danger'; testId?: string; disabled?: boolean; className?: string }) { const palette = kind === 'danger' ? 'bg-red-50 text-red-700 hover:bg-red-100' : kind === 'soft' ? 'bg-blue-50 text-blue-800 hover:bg-blue-100' : 'bg-blue-700 text-white shadow-lg shadow-blue-200 hover:bg-blue-800'; return <button type="button" data-testid={testId} onClick={onClick} disabled={disabled} className={`min-h-11 rounded-2xl px-4 py-2 text-sm font-extrabold transition active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-40 ${palette} ${className}`}>{children}</button>; }
 function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) { return <div className={`section-card p-4 sm:p-5 ${className}`}>{children}</div>; }
-function BrandLogo({ src, onError }: { src: string | null; onError?: () => void }) {
+function BrandLogo({ src, onError, softReveal = false }: { src: string | null; onError?: () => void; softReveal?: boolean }) {
+  if (softReveal) {
+    return <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#12296b] bg-white">
+      <style>{'@keyframes seyrbookLogoSoftReveal { from { opacity: 0; } to { opacity: 1; } }'}</style>
+      {src
+        ? <img key={src} src={src} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-contain" style={{ animation: 'seyrbookLogoSoftReveal 420ms ease-out both' }} onError={onError} />
+        : <svg key="builtin-logo" aria-hidden="true" viewBox="0 0 100 60" className="absolute inset-0 h-full w-full bg-[#12296b] p-0" style={{ animation: 'seyrbookLogoSoftReveal 420ms ease-out both' }}><path d="M5 13 H66 Q76 13 81 23 L93 42 Q96 49 87 49 H77 Q70 49 69 42 H84 M5 49 H86" fill="none" stroke="#ffffff" strokeWidth="5.5" strokeLinecap="square" strokeLinejoin="round"/><path d="M76 42 H87" fill="none" stroke="#ffffff" strokeWidth="5.5" strokeLinecap="round"/></svg>}
+    </div>;
+  }
   return src
     ? <img src={src} alt="" aria-hidden="true" className="h-12 w-12 shrink-0 rounded-xl border border-[#12296b] bg-white object-contain" onError={onError} />
     : <svg aria-hidden="true" viewBox="0 0 100 60" className="h-12 w-12 shrink-0 rounded-xl border border-[#12296b] bg-[#12296b] p-0"><path d="M5 13 H66 Q76 13 81 23 L93 42 Q96 49 87 49 H77 Q70 49 69 42 H84 M5 49 H86" fill="none" stroke="#ffffff" strokeWidth="5.5" strokeLinecap="square" strokeLinejoin="round"/><path d="M76 42 H87" fill="none" stroke="#ffffff" strokeWidth="5.5" strokeLinecap="round"/></svg>;
@@ -708,7 +716,7 @@ function App() {
 `}</style><div className="mx-auto w-full max-w-3xl px-4 pb-28 pt-5 sm:px-6 lg:px-8">
     {page === 'home' && <section className="home-shell mx-auto w-full max-w-[390px] space-y-3 px-1 pb-5 text-[#12296b]">
       <header className="flex items-center justify-between gap-3 px-1 pt-1">
-        <div className="flex min-w-0 items-center gap-2"><BrandLogo src={remoteHomeLogoSrc} onError={() => setRemoteHomeLogoSrc(null)} /><div className="min-w-0 text-right"><h1 data-testid="home-title" className="text-[29px] font-[950] leading-tight tracking-tight text-[#12296b]">سیربوک</h1><p className="text-[11px] leading-tight text-[#5b6788]">دفتر همراه سیر لکوموتیوران</p></div></div>
+        <div className="flex min-w-0 items-center gap-2"><BrandLogo src={remoteHomeLogoSrc} onError={() => setRemoteHomeLogoSrc(null)} softReveal /><div className="min-w-0 text-right"><h1 data-testid="home-title" className="text-[29px] font-[950] leading-tight tracking-tight text-[#12296b]">سیربوک</h1><p className="text-[11px] leading-tight text-[#5b6788]">دفتر همراه سیر لکوموتیوران</p></div></div>
         <div className="shrink-0 rounded-[18px] bg-white px-3 py-2 text-right shadow-[0_4px_14px_rgba(18,41,107,.08)]"><p data-testid="home-greeting" className="text-sm font-bold">{savedName.trim() ? savedName.trim().split(/\s+/)[0] + ' جان، سلام' : 'جان، سلام'}</p><p className="mt-0.5 text-xs text-[#5b6788]">تلاشت پربرکت 🌱</p></div>
       </header>
       <div data-testid="home-card-stack" className="relative h-[174px] touch-pan-y select-none" onPointerDown={(event) => { homeTouchStart.current = event.clientX; event.currentTarget.setPointerCapture(event.pointerId); }} onPointerUp={(event) => { if (homeTouchStart.current !== null) { const delta = event.clientX - homeTouchStart.current; if (Math.abs(delta) > 32) setHomeCardIndex((current) => (current + (delta > 0 ? 1 : 2)) % 3); } homeTouchStart.current = null; }} onPointerCancel={() => { homeTouchStart.current = null; }}>
