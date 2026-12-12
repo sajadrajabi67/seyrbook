@@ -384,45 +384,49 @@ function App() {
     let active = true;
     const objectUrls: string[] = [];
     let cacheDisplayAllowed = true;
+    let lastDisplayedBlob: Blob | null = null;
     const showBlob = (blob: Blob) => {
+      if (!active || lastDisplayedBlob === blob) return;
       const objectUrl = URL.createObjectURL(blob);
       objectUrls.push(objectUrl);
-      if (active) setRemoteHomeLogoSrc(objectUrl);
-      else URL.revokeObjectURL(objectUrl);
+      lastDisplayedBlob = blob;
+      setRemoteHomeLogoSrc(objectUrl);
     };
     const showSvg = () => {
       cacheDisplayAllowed = false;
+      lastDisplayedBlob = null;
       objectUrls.forEach((url) => URL.revokeObjectURL(url));
       objectUrls.length = 0;
       if (active) setRemoteHomeLogoSrc(null);
     };
-    const loadCachedLogo = async (): Promise<CachedRemoteHomeLogo | null> => {
-      try {
-        const cached = await readCachedRemoteHomeLogo();
-        if (active && cacheDisplayAllowed && cached) showBlob(cached.blob);
-        return cached;
-      } catch {
-        return null;
-      }
+    // Read the saved image independently of the network request so it can appear as soon as local storage responds.
+    const cachedLogoPromise = readCachedRemoteHomeLogo().catch(() => null);
+    void cachedLogoPromise.then((cached) => {
+      if (active && cacheDisplayAllowed && cached) showBlob(cached.blob);
+    });
+    const keepCachedLogoOrSvg = async () => {
+      const cached = await cachedLogoPromise;
+      if (!active) return;
+      if (cached && cacheDisplayAllowed) showBlob(cached.blob);
+      else if (!cached) showSvg();
     };
-    const cachedLogoPromise = loadCachedLogo();
 
     const loadRemoteHomeLogo = async () => {
       try {
         const response = await fetch(`${REMOTE_HOME_LOGO_CONFIG_URL}?_=${Date.now()}`, { cache: 'no-store' });
         if (!response.ok) {
-          showSvg();
+          await keepCachedLogoOrSvg();
           return;
         }
         let config: { version?: unknown; image?: unknown };
         try {
           config = await response.json() as { version?: unknown; image?: unknown };
         } catch {
-          showSvg();
+          await keepCachedLogoOrSvg();
           return;
         }
         if (typeof config.version !== 'number' || !Number.isSafeInteger(config.version) || config.version < 0) {
-          showSvg();
+          await keepCachedLogoOrSvg();
           return;
         }
         if (config.version === 0) {
@@ -435,14 +439,14 @@ function App() {
           return;
         }
         if (typeof config.image !== 'string' || !config.image.trim() || config.image !== config.image.trim() || !/^[A-Za-z0-9._ ؀-ۿ-]+$/.test(config.image) || config.image === '.' || config.image === '..') {
-          showSvg();
+          await keepCachedLogoOrSvg();
           return;
         }
 
         const cached = await cachedLogoPromise;
         if (!active) return;
         if (cached && cached.version === config.version) {
-          showBlob(cached.blob);
+          if (cacheDisplayAllowed) showBlob(cached.blob);
           return;
         }
 
@@ -450,7 +454,7 @@ function App() {
         imageUrl.searchParams.set('v', String(config.version));
         const imageResponse = await fetch(imageUrl.toString(), { cache: 'no-store' });
         if (!imageResponse.ok) {
-          showSvg();
+          await keepCachedLogoOrSvg();
           return;
         }
         const blob = await imageResponse.blob();
@@ -463,15 +467,8 @@ function App() {
         }
         if (active) showBlob(blob);
       } catch {
-        // A confirmed offline state uses the last successful image; online request failures use SVG.
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-          cacheDisplayAllowed = true;
-          const cached = await cachedLogoPromise;
-          if (active && cached) showBlob(cached.blob);
-          else showSvg();
-        } else {
-          showSvg();
-        }
+        // Temporary network failures must never replace a previously saved remote logo with the built-in SVG.
+        await keepCachedLogoOrSvg();
       }
     };
 
