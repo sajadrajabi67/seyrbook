@@ -399,12 +399,13 @@ function App() {
       objectUrls.length = 0;
       if (active) setRemoteHomeLogoSrc(null);
     };
-    const fetchWithTimeout = async (url: string): Promise<Response> => {
+    const fetchWithTimeout = async <T,>(url: string, readResponse: (response: Response) => Promise<T>): Promise<T> => {
       const controller = new AbortController();
       controllers.push(controller);
       const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
       try {
-        return await fetch(url, { cache: 'no-store', signal: controller.signal });
+        const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+        return await readResponse(response);
       } finally {
         window.clearTimeout(timeout);
         const index = controllers.indexOf(controller);
@@ -420,13 +421,15 @@ function App() {
 
     const loadRemoteHomeLogo = async () => {
       try {
-        const response = await fetchWithTimeout(`${REMOTE_HOME_LOGO_CONFIG_URL}?_=${Date.now()}`);
-        if (!response.ok) throw new Error(`Logo configuration request failed: ${response.status}`);
-        if (!isJsonContentType(response.headers.get('content-type'))) throw new Error('Logo configuration response is not JSON');
-        const configLength = Number(response.headers.get('content-length') || 0);
-        if (configLength > MAX_CONFIG_BYTES) throw new Error('Logo configuration is too large');
-        const configText = await response.text();
-        if (!configText.trim() || new Blob([configText]).size > MAX_CONFIG_BYTES) throw new Error('Logo configuration is empty or too large');
+        const configText = await fetchWithTimeout(`${REMOTE_HOME_LOGO_CONFIG_URL}?_=${Date.now()}`, async (response) => {
+          if (!response.ok) throw new Error(`Logo configuration request failed: ${response.status}`);
+          if (!isJsonContentType(response.headers.get('content-type'))) throw new Error('Logo configuration response is not JSON');
+          const configLength = Number(response.headers.get('content-length') || 0);
+          if (configLength > MAX_CONFIG_BYTES) throw new Error('Logo configuration is too large');
+          const text = await response.text();
+          if (!text.trim() || new Blob([text]).size > MAX_CONFIG_BYTES) throw new Error('Logo configuration is empty or too large');
+          return text;
+        });
 
         let parsed: unknown;
         try {
@@ -470,13 +473,13 @@ function App() {
 
         const imageUrl = new URL(encodeURIComponent(config.image), REMOTE_HOME_LOGO_IMAGE_BASE_URL);
         imageUrl.searchParams.set('v', String(config.version));
-        const imageResponse = await fetchWithTimeout(imageUrl.toString());
-        if (!imageResponse.ok) throw new Error(`Logo image request failed: ${imageResponse.status}`);
-        if (!isImageContentType(imageResponse.headers.get('content-type'))) throw new Error('Logo response is not an image');
-        const imageLength = Number(imageResponse.headers.get('content-length') || 0);
-        if (imageLength > MAX_LOGO_BYTES) throw new Error('Logo image is too large');
-
-        const blob = await imageResponse.blob();
+        const blob = await fetchWithTimeout(imageUrl.toString(), async (imageResponse) => {
+          if (!imageResponse.ok) throw new Error(`Logo image request failed: ${imageResponse.status}`);
+          if (!isImageContentType(imageResponse.headers.get('content-type'))) throw new Error('Logo response is not an image');
+          const imageLength = Number(imageResponse.headers.get('content-length') || 0);
+          if (imageLength > MAX_LOGO_BYTES) throw new Error('Logo image is too large');
+          return await imageResponse.blob();
+        });
         if (!(blob instanceof Blob) || blob.size <= 0 || blob.size > MAX_LOGO_BYTES) {
           throw new Error('Downloaded logo is empty or oversized');
         }
