@@ -756,7 +756,7 @@ jobs:
                       android.os.Bundle options = manager.getAppWidgetOptions(id);
                       int widgetWidthDp = options == null ? 110 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110);
                       int monthTextWidthDp = Math.max(70, widgetWidthDp - 18);
-                      views.setImageViewBitmap(R.id.widget2_passenger_count, renderVazirText(context, passengerText, 38f, 56, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL, true));
+                      views.setImageViewBitmap(R.id.widget2_passenger_count, renderVazirText(context, passengerText, 38f, 112, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL, true));
                       views.setImageViewBitmap(R.id.widget2_work_total, renderVazirText(context, workText, 38f, 112, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL, false));
                       views.setImageViewBitmap(R.id.widget2_month_name, renderVazirText(context, monthName == null ? "" : monthName.trim(), 18f, monthTextWidthDp, 48, Gravity.CENTER, true));
                       // Any tap on widget 2 opens the new-service flow.
@@ -847,7 +847,7 @@ jobs:
                   android:background="@drawable/seyrbook_widget2_card">
                   <ImageView
                       android:id="@+id/widget2_passenger_count"
-                      android:layout_width="56dp"
+                      android:layout_width="112dp"
                       android:layout_height="32dp"
                       android:layout_gravity="left|center_vertical"
                       android:layout_marginLeft="14dp"
